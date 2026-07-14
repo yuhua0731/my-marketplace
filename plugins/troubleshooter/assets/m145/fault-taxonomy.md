@@ -4,9 +4,9 @@
 
 - `omnisort.m145.can_gateway_function_code_compatibility_stop_button_display`
   - Product line: OmniSort / 慧仓闪电播.
-  - Typical symptom: M145 overview does not display feeder emergency-stop or pause buttons after relationship table upload and service restart.
-  - Primary evidence: source says old-version function codes became incompatible after CAN gateway firmware upgrade; relationship table has `PowerStopButton` / `UrgentStopButton`; IO table maps `DI03` to pause and `DI04` to emergency stop; modifying function code restores display.
-  - Primary specialists: `embedded-software`, `can-bus`; add `scheduler-traffic` only if config service/frontend binding remains suspect after function-code schema is verified.
+  - Typical symptom: M145 overview otherwise renders but feeder emergency-stop/pause controls remain absent after a structurally populated relationship table is uploaded and services restart, often following CAN-gateway firmware/schema change.
+  - Primary evidence: exact gateway firmware/schema version; raw before/after relationship rows; loader acceptance/effective config; service/frontend metadata payload; relationship node/channel/function/topic fields reconciled with physical IO semantics; post-fix screenshot and restart regression.
+  - Primary specialists: `embedded-software`, `scheduler-traffic`, and `vision-media`; add `can-bus` only for direct gateway communication or live IO-state evidence.
   - Knowledge: `knowledge/can-gateway-function-code-compatibility-stop-button-display.md`.
 
 ## Scheduler Configuration
@@ -14,7 +14,7 @@
 - `omnisort.m145.scheduler_config_hardlink_invalid_motion_command`
   - Product line: OmniSort / 慧仓闪电播.
   - Typical symptom: system starts and robot appears online, but robot does not move; map and physical position diverge; `END CMD TIMEOUT ERROR` follows.
-  - Primary evidence: runtime `move_cmd payload` with impossible `speed`/`acc`/`dec`, normal visible scheduler config, and duplicated config directories or lost hardlink.
+  - Primary evidence: runtime `move_cmd payload` with impossible `speed`/`acc`/`dec`, normal visible scheduler config, process effective-config path/inode/precedence, and source-reported duplicate directories or lost hardlink.
   - Primary specialists: `scheduler-traffic`, `embedded-software`, `network-infra`, `vision-media`.
   - Knowledge: `knowledge/scheduler-config-hardlink-loss-invalid-motion-command.md`.
 
@@ -52,14 +52,29 @@
   - Primary specialists: `vision-media`, `embedded-software`, `scheduler-traffic`; use scheduler only after actual belt speed and mechanical parameters are checked.
   - Knowledge: `knowledge/lift-belt-coefficient-roller-diameter-small-parcel.md`.
 
+## Workstation / Status Light Assembly
+
+- `omnisort.m145.status_light_strip_harness_heatshrink_warp`
+  - Product line: OmniSort / 慧仓闪电播.
+  - Typical symptom: M145 robot status indicator light strip first/last `1-3` LED beads are offset or not straight while the strip can still power on.
+  - Primary evidence: source analysis says harness bending under the light strip creates bending stress and both ends warp upward; transparent heat-shrink on both sides is too long; local images show overlong heat-shrink and reworked routing; power-on verification frame shows continuous light band after rework.
+  - Primary specialists: `workstation`, `vision-media`; add `embedded-software` only if color/brightness/power/control remains abnormal after mechanical rework.
+  - Knowledge: `knowledge/status-light-strip-harness-heatshrink-warp.md`.
+
 ## Evidence Status
 
 - Treat UI config values as expected-state evidence, not proof of what the running scheduler read.
 - Treat raw command payload as higher-value evidence than overview state when diagnosing no-move/timeout.
 - Treat screenshot-only filesystem conclusions as provisional until path/inode checks or raw deployment logs confirm them.
+- Treat runtime/visible value divergence as proof of effective-config mismatch, not automatic proof of hardlink loss; preserve cache, precedence, parser, unit-conversion, and initialization branches until file identity is established.
+- Treat scheduler ACK as receipt only; require status/position progression and `END_COMMAND_EVENT` before claiming motion completion.
 - Treat overview geometry screenshots as display/config evidence only; prove renderer root cause with raw config, frontend payload, and scale calculation.
 - Treat old function-code names as firmware-version-dependent; a relationship table that looks structurally complete can still fail after CAN gateway firmware upgrade.
-- Treat missing feeder stop/pause buttons as a config/schema compatibility branch before blaming frontend rendering or CAN wiring.
+- Treat successful upload and service restart as delivery attempts, not proof that the intended file/schema became effective or semantically bound.
+- Treat relationship channel strings and physical DI addresses as separate identifiers until the gateway schema defines their mapping.
+- Treat counterintuitive function-code names and Chinese descriptions as evidence of possible schema drift; do not invent corrected code names.
+- Treat missing feeder stop/pause buttons as a config/schema/effective-runtime binding branch before blaming frontend rendering or CAN wiring.
+- Treat source-reported recovery after modifying function codes as operational evidence, not durable closure without corrected rows, loader acceptance, restored-control screenshot, and restart regression.
 - Treat lift-module baffle/drive-shaft scrape as a local mechanical-envelope problem; do not merge it with drag-chain scrape or belt-speed coefficient cases.
 - Treat a close static photo as strong evidence of small clearance, but still require witness marks, measured clearance, or cycle video before prescribing part changes.
 - Treat drag-chain scrape as a dynamic mechanical-envelope problem; do not prove clearance from a static photo alone.

@@ -1,67 +1,90 @@
-# CAN Gateway Function-Code Compatibility Hiding Feeder Stop Buttons
+# Gateway Function-Code Schema Drift Hides Feeder Controls
 
 ## Symptoms
 
-- M145 Sort Control System overview does not show feeder emergency-stop or pause buttons.
-- Relationship/configuration table can look structurally normal, and services may have been restarted after upload.
-- Overview still shows general system state, power state, current feeder, system pause, and class-1 emergency stop status.
-- The missing UI control is specific to feeder stop/pause controls, not a full frontend outage.
+- An OmniSort/M145 overview renders normally but omits feeder emergency-stop and pause controls.
+- Relationship rows look populated, upload succeeds, and services restart without restoring the controls.
+- The symptom appears after CAN-gateway firmware or function-code schema changes.
 
 ## Fault Tree
 
-- Confirmed branch: overview button rendering depends on CAN gateway function-code mapping.
-  - `m145-pt-0157` source says the uploaded function code was an old-version function code.
-  - Source analysis says old function codes became incompatible after CAN gateway firmware upgrade.
-  - Source resolution says the button display recovered after modifying the function code.
-- Confirmed branch: compare relationship table with IO address variable table.
-  - Relationship table screenshot shows `SITE-1`, CAN Node ID `1`, channel indexes `0o03` and `0o02`, function codes `PowerStopButton` and `UrgentStopButton`, MQTT topics `/PowerStopButton/SITE-1` and `/UrgentStopButton/SITE-1`.
-  - IO address table `M145_IO地址变量表_V01.xlsx` shows feeder segment `ALL_CAN-4`, `1#9352 BUS-2`, `CAN-ID (DEC) = 1`.
-  - The same IO table shows `DI03` is `暂停（黄）NO反馈` and `DI04` is `急停（红）NO反馈`.
-- Likely branch: firmware upgrade changed accepted function-code names, semantics, or binding rules, so legacy `PowerStopButton` / `UrgentStopButton` entries no longer produce the expected frontend controls.
-- Blocked branch: exact old-to-new function-code mapping is not visible in local assets.
-  - No raw config before/after, gateway firmware version, frontend/service logs, or corrected relationship table is present.
+1. Versioned function-code compatibility
+   - Compare gateway firmware and config-schema versions.
+   - A legacy name may remain syntactically valid but no longer bind to a recognized control semantic.
+2. Effective configuration
+   - Prove the running process loaded the intended file, hash, and schema.
+   - Preserve parse, validation, filtering, cache, and binding output across restart.
+3. Control metadata pipeline
+   - Trace schema support -> config validation -> gateway/service metadata binding -> topic or payload publication -> frontend filtering -> rendered control.
+4. Relationship-to-IO mapping
+   - Reconcile node, channel, function, topic, and physical DI semantics.
+   - Do not equate a relationship channel string with a DI number without the gateway's index definition.
+5. CAN/physical input
+   - Inspect heartbeat, frames, node input state, and wiring only when direct evidence indicates a transport/IO fault or after metadata branches are excluded.
+
+## Key Rules
+
+- When general overview widgets render but one control family disappears, start with selective metadata/schema binding rather than a total frontend outage.
+- A complete-looking relationship row, successful upload, and service restart do not prove semantic acceptance by the upgraded runtime.
+- Diff raw before/after rows with gateway ID, physical location, node ID, channel index, function code, topic, schema version, and deployed file hash.
+- Treat counterintuitive or crossed function names/descriptions as version-dependent evidence; never invent the corrected names.
+- Confirm the effective config from runtime dump or loader logs, not the file users intended to upload.
+- Close the case only with corrected config, loader acceptance, restored controls, and restart/regression proof.
 
 ## Evidence Needed
 
-- CAN gateway firmware version before and after the upgrade.
-- Raw relationship configuration table before and after the fix.
-- Exact accepted function-code names for the upgraded gateway firmware.
-- Frontend/backend logs showing whether button metadata was ignored, filtered, or failed validation.
-- CAN gateway/config-loader logs around upload and service restart.
-- Post-fix overview screenshot showing feeder emergency-stop and pause buttons restored.
+- Gateway firmware before/after version and supported function-code schema.
+- Raw relationship configuration before and after correction.
+- Exact corrected function-code names and topics.
+- Loader/gateway/frontend parse, validation, binding, filtering, and cache logs.
+- Effective runtime config path, hash, and schema version after restart.
+- Post-fix overview plus repeated restart/regression result.
+- Live gateway IO state and CAN evidence only if controls remain missing after metadata validation.
 
 ## Logs And Files To Inspect
 
-- `cases/accepted/m145/0157-WTwpwso86iMoj1kCZ2ycLn6Dn6b-2026-06-11-M145供包机急停暂停按钮配置后不显示.md`: source body.
-- `assets/m145-pt-0157/retry-image-001-Xnmtb8npBoWdhexsEHfc1SFEn4g.png`: Sort Control System overview, time `2026-06-12 11:27:13`, station `M145-SITE-1`, feeder `M145-SITE-1`, missing feeder stop/pause buttons at the marked area.
-- `assets/m145-pt-0157/retry-image-002-U40BbIO97oIiwoxqDlCcTipynke.png`: relationship table with `PowerStopButton`, `UrgentStopButton`, `/PowerStopButton/SITE-1`, `/UrgentStopButton/SITE-1`, CAN Node ID `1`, and channel indexes `0o03` / `0o02`.
-- `assets/m145-pt-0157/retry-image-003-SpUabFqHkoKhrFxUub8cg1Zbn43.png`: `M145_IO地址变量表_V01.xlsx`, feeder segment `ALL_CAN-4`, `1#9352 BUS-2`, `250K Bit/sec`, `CAN-ID (DEC) = 1`, `DI03` pause yellow NO feedback, `DI04` emergency-stop red NO feedback.
-- Search terms: `PowerStopButton`, `UrgentStopButton`, `M145-SITE-1`, `/PowerStopButton/SITE-1`, `/UrgentStopButton/SITE-1`, `供包机急停`, `供包机暂停`, `功能码`, `CAN网关固件升级`, `DI03`, `DI04`.
+- Gateway firmware inventory and function-code schema/changelog.
+- Relationship config source, deployed copy, runtime dump, and before/after diff.
+- Config-loader and gateway logs around upload and restart.
+- Service/API payload that carries control metadata to the overview.
+- Frontend filtering/render logs when supported metadata arrives but controls remain absent.
+- IO address table for physical semantics, with an explicit channel-index mapping definition.
 
 ## Likely Causes
 
-- Relationship table uses old function-code names that the upgraded CAN gateway firmware no longer recognizes.
-- Function-code semantics for feeder emergency stop and pause changed across gateway firmware versions.
-- The UI does not render feeder control buttons when the gateway/config service cannot bind function-code metadata to supported topics or IO channels.
+- Legacy function-code name rejected or ignored by the upgraded gateway/config schema.
+- Function-code semantic or topic contract changed across versions.
+- Intended table uploaded but a stale path, cache, process, or schema remains effective.
+- Valid gateway metadata omitted or filtered before reaching the overview.
+- Channel/index mapping mismatch between relationship metadata and physical IO definition.
 
 ## Exclusion Checks
 
-- Exclude generic frontend outage if other overview widgets, status indicators, and system controls render normally.
-- Exclude missing relationship upload only after confirming the running service read the uploaded table, not merely that the table exists locally.
-- Exclude IO wiring or CAN electrical failure if the symptom is only missing UI buttons and there are no CAN heartbeat, input-state, or gateway communication alarms.
-- Exclude firmware incompatibility only after checking the gateway firmware version against the function-code schema and corrected table.
-- Do not infer the corrected function-code names from this case; require the fixed table or firmware schema.
+- Exclude total frontend outage when the rest of the overview and controls render.
+- Do not infer corrected codes from legacy names or human-readable descriptions.
+- Do not map channel strings directly to DI addresses without the schema/index definition.
+- Do not treat file presence, upload success, or restart as runtime acceptance.
+- Do not claim durable repair from a source statement alone; require post-fix artifacts and regression.
+- Do not blame CAN electrical state or wiring without heartbeat, frame, live-input, or communication evidence.
 
 ## Confirmed Examples
 
-- `m145-pt-0157`: M145 overview does not display feeder emergency-stop/pause buttons. Source analysis says the uploaded function code was an old version and became incompatible after CAN gateway firmware upgrade. After modifying the function code, display recovered.
+Case `m145-pt-0157` provides these bounded facts:
+
+- The overview renders general status and controls while source-marked feeder stop/pause controls are absent.
+- Legacy relationship rows show CAN node 1 with `PowerStopButton` on `0o03` and `UrgentStopButton` on `0o02`; their Chinese emergency-stop/pause descriptions are counterintuitive.
+- The IO table identifies ALL_CAN-4, bus `1#9352 BUS-2`, CAN ID 1, DI03 as pause feedback, and DI04 as emergency-stop feedback, but does not define relationship-channel mapping.
+- The source says old function codes became incompatible after gateway firmware upgrade and that changing the codes restored normal behavior.
+
+The reusable conclusion is to validate versioned schema and effective runtime binding before CAN wiring. The exact corrected codes and durable repair are not independently proven.
 
 ## Unresolved Examples
 
-- `m145-pt-0157`: exact upgraded function-code names, firmware version, raw logs, and post-fix screenshot are not present in local assets.
+- `m145-pt-0157`: gateway firmware/schema version, exact corrected rows, loader/binding logs, effective runtime hash, channel-to-DI mapping, live input state, post-fix screenshot, and restart regression remain unavailable.
 
 ## Specialist Routing
 
-- Start with `embedded-software` for CAN gateway firmware version, config-loader behavior, and function-code schema compatibility.
-- Add `can-bus` for gateway node/channel mapping and IO state only if electrical/CAN evidence is needed.
-- Add `scheduler-traffic` or frontend/service routing only if the uploaded table is correct but the overview still does not render the control.
+- `embedded-software`: gateway firmware/schema compatibility, node/channel semantics, and config-loader behavior.
+- `scheduler-traffic`: deployed service config, effective-runtime state, metadata/API flow, cache, and overview binding.
+- `vision-media`: original table and overview interpretation, especially name/description conflicts and post-fix comparison.
+- `can-bus`: add only when direct communication or live IO-state evidence makes transport/electrical diagnosis necessary.

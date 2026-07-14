@@ -22,6 +22,11 @@ description: Use when diagnosis involves embedded logs, NXP logs, firmware start
 - If logs start after the event, mark pre-event evidence missing.
 - Separate robot-side MQTT loss from AP/server path loss.
 - For self-check failures, identify module and firmware/config context.
+- For actuator profile configuration, validate motor-specific unit and
+  gear-ratio conversion before writing acceleration/deceleration objects. If a
+  required write aborts, latch initialization failure and do not continue with
+  stale/default values; prove successful write and readback before enabling
+  motion.
 - For storage issues, check overlay usage, mount failure, missing rotated logs, and recurrence.
 
 ## Output

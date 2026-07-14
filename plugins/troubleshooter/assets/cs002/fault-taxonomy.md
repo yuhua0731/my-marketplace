@@ -13,6 +13,10 @@ scheduler symptoms.
 - `lift_transition_impact_excitation`: lift reducer backlash or height mismatch
   between lift plate and horizontal rail creates impact vibration when the robot
   crosses the transition.
+- `baffle_light_curtain_bracket_wear_inspection`: light-curtain aluminum
+  bracket or baffle fixed bracket has severe wear/impact marks after long
+  runtime; inspect dynamic clearance, side-specific contact, bracket deformation,
+  and fastener condition before treating it as normal aging.
 
 ## Lower Priority Branches
 
@@ -27,3 +31,7 @@ scheduler symptoms.
 - `cs002-pt-0062`: throwing mechanism and base frame had few fixing points;
   screws loosened under severe vibration caused by lift backlash / height step;
   repeated bending fractured the sheet metal at a folded weak point.
+- `cs002-pt-0063`: after about 1600 hours, multiple CS002 baffle robots showed
+  light-curtain aluminum bracket wear and baffle fixed-bracket impact marks.
+  Original images are missing locally, so source table and image alt text are
+  useful but need photo/clearance confirmation before final mechanical closure.

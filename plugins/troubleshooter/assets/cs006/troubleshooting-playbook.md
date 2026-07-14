@@ -14,12 +14,56 @@ Use this as the human-readable entrypoint before specialist routing.
 ## Route Order
 
 - Reboot, shutdown, charging, low voltage: embedded-software first, then can-bus/scheduler/network.
+- Shutdown blocked after robot lock/manual lock: scheduler-traffic first, then embedded state-machine only if logs show command/state failure.
 - DM code loss, deviation, angle, collision precursor: robot-motion first, then embedded/can-bus/media.
 - Disconnect, AP, MQTT, Kafka, RVS, site-wide service symptoms: network-infra first.
 - Lift, tote, fork, arm, PT/PD, quick stop: handling specialist plus embedded/can-bus/media.
+- Mechanical scrape, bracket contact, drag-chain sag, rail interference: vision-media first, then robot-motion/hardware evidence; embedded only if motion logs implicate control behavior.
 - Task assignment, locks, no-action, deadlock/interlock: scheduler-traffic first.
 - Robot ALLCAN-LED or body state lights stuck on initialization color: embedded-software first, then can-bus/media if state-frame or visual evidence exists.
 - WLED/HLED/light strip, workstation sensor/display/operator station: workstation; do not classify as Ant only because an Ant was nearby.
+
+## Mantis 1000W Xinliu Retrofit Following Error And Jitter
+
+Knowledge file: `docs/cs006/knowledge/mantis-1000w-xinliu-retrofit-following-jitter.md`
+
+### First Checks
+
+1. Confirm retrofit scope before diagnosing a generic overload.
+   - Preserve old/new motor model, reducer ratio, encoder resolution, drive parameters, wiring, and code branch.
+   - `10:1` reducer ratio compatibility does not prove control compatibility.
+2. Compare motor/drive parameterization.
+   - Check electronic gear ratio, encoder direction/resolution, motor current/torque limits, speed/position loop gains, acceleration/deceleration, jerk profile, and following-error threshold.
+3. Inspect paired-motor synchronization.
+   - Capture actual/demand positions for both climb motors in the same timestamp window.
+   - If positions diverge at high speed and still jitter at low speed, inspect dual-motor synchronization controller and mechanical load sharing.
+4. Keep power-feed and mechanical branches as exclusions.
+   - Rail power/capacitor voltage must still be measured, especially for upward climb.
+   - Mechanical rail, chain, guide, coupling, or backlash issues need visual/current evidence before becoming primary.
+
+### Evidence
+
+- Raw NXP/node402/dual402/CAN logs around the following error.
+- Drive parameter dump before and after 1000W Xinliu adaptation.
+- Weichuang vs Xinliu motor and encoder specs, rated torque/current, inertia, pole pairs, and gear ratio confirmation.
+- Paired motor actual/demand positions, velocity, current/torque, and following error during vertical motion.
+- Video or frame sequence showing the abnormal jitter.
+- Rail/supercapacitor voltage and current during the same vertical motion.
+- Same-condition retest after parameter/tuning changes.
+
+### Exclusions
+
+- Do not assume `10:1` reducer ratio alone means retrofit compatibility.
+- Do not route to `rail_power_zero` without rail/capacitor voltage or cabinet wiring proof.
+- Do not classify jitter as mechanical jam without video/current/inspection evidence.
+- Do not treat lowering speed/acceleration to `0.5` as a complete fix when jitter persists or the audit requirement is higher.
+- Do not replace the motor before comparing parameters, logs, and synchronization evidence.
+
+### Examples
+
+- `cs006-pt-0003`: CS006-003 met Mantis 2.5 climb/horizontal `10:1` reducer ratio requirements, but the climb motor had been changed from Weichuang to `1000w 心流电机`. After code adaptation, vertical running at `1.5m/s`, acceleration `1.0m/ss`, produced climb-motor following error and two-motor position desynchronization. After torque analysis, reducing speed and acceleration to `0.5` still produced abnormal jitter. Local QuickLook thumbnail confirms the vertical Mantis test setup, but dynamic video details are not decoded locally.
+
+- `cs006-pt-0003`: no raw drive/CAN logs, parameter dump, motor spec comparison, torque calculation, voltage/current waveform, decoded video frame sequence, or final retest result is local.
 
 ## Mantis Climb Overtorque From Zero Rail Power
 

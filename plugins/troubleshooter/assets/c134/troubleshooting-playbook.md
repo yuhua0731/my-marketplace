@@ -14,10 +14,13 @@ Use this as the human-readable entrypoint before specialist routing.
 ## Route Order
 
 - Reboot, shutdown, charging, low voltage: embedded-software first, then can-bus/scheduler/network.
+- Shutdown blocked after robot lock/manual lock: scheduler-traffic first, then embedded state-machine only if logs show command/state failure.
 - DM code loss, deviation, angle, collision precursor: robot-motion first, then embedded/can-bus/media.
 - Disconnect, AP, MQTT, Kafka, RVS, site-wide service symptoms: network-infra first.
 - Lift, tote, fork, arm, PT/PD, quick stop: handling specialist plus embedded/can-bus/media.
+- Mechanical scrape, bracket contact, drag-chain sag, rail interference: vision-media first, then robot-motion/hardware evidence; embedded only if motion logs implicate control behavior.
 - Task assignment, locks, no-action, deadlock/interlock: scheduler-traffic first.
+- Robot ALLCAN-LED or body state lights stuck on initialization color: embedded-software first, then can-bus/media if state-frame or visual evidence exists.
 - WLED/HLED/light strip, workstation sensor/display/operator station: workstation; do not classify as Ant only because an Ant was nearby.
 
 ## C134 Ant Power Knowledge
@@ -408,6 +411,8 @@ Knowledge file: `docs/c134/knowledge/mantis-load-handling.md`
    - `c134-0259`: source concludes Mantis plane was lower than shelf/storage position at `B7-L15-T4`; adjust Mantis deposit height before chasing motor hardware.
    - `c134-0434`: FLO shows `M-A1-S1-1` `ARM_MOTOR_SINGLE#following error, 55259` while extracting `TOTE-H-100281`; source says `A1-S2-B4` pick position needs lowering `6MM`, so height/access geometry is the first branch.
    - `c134-0430`: FLO shows `M-A2-S1-1` `ARM_MOTOR_SINGLE#following error, 10040` while extracting `TOTE-L-600316`; source says `A2-S2-B6` whole pick is biased toward `B1`, matching offset/external-load before motor-hardware diagnosis.
+   - `c134-0448`: `M-A3-S2-1` failed `RETRACT_PICKUP` for `TOTE-H-101481` with `ARM_MOTOR_SINGLE#following error, 10204`. RMS creates retract command `S1020654`, NXP sends node402 id 5 target `0`, repeated `NODE402 OVERTORQUE` appears before the fault, and video shows the arm/fork not fully retracted at the rack side. Inferred CAN TPDO curves preserved in the training pack show position/velocity/load behavior consistent with overload or stall, but object labels remain inferred without EDS/DBC/SDO mapping.
+   - For cases like `c134-0448`, use a standardized CAN evidence chart when raw PDO data is available: position following (`0x6062` demand vs `0x6064` actual), speed response (`0x606B` demand vs `0x606C` actual), and load evidence (`0x6074` torque demand vs `0x6077` torque actual). Use one time axis and mark command creation, target change, first overtorque/current warning, and fault time. If no EDS/DBC or SDO PDO mapping is available, explicitly mark object labels as inferred and do not call motor hardware bad until tote/fork/shelf interference and no-load retest are checked.
 14. For command-cache errors, inspect RCS/RMS command lifecycle before hardware.
    - `c134-0013`: `"Could not get RobotCommand ... from local commands dictionary"` while mechanism had not extended; clear plus reset arms recovered.
 15. For anti-pinch sensor mismatches, verify physical obstruction and IO mapping.
@@ -425,6 +430,7 @@ Knowledge file: `docs/c134/knowledge/mantis-load-handling.md`
 - RMS/RCS command-set lifecycle with command index and timestamps.
 - NXP logs for HSM, node402, quick stop, target reached, state mismatch.
 - CAN logs for pull motor, fork, finger motors, `60FD` IO, TPDO timing.
+- For motor following-error/stall/overtorque cases with raw CAN, plot PDO object curves: position demand/actual, velocity demand/actual, torque/current demand/actual, with object IDs and units.
 - SAS task/container and available shelf/PD/tunnel selection logs.
 - access node and accessNodeOffset config for rest, load, deposit points.
 - torque curves for pull/fork/finger motors.
@@ -446,6 +452,7 @@ Knowledge file: `docs/c134/knowledge/mantis-load-handling.md`
 - If Mantis shaking clears only after an Ant below leaves, inspect reservations, mode changes, and shared access-zone occupancy before motor hardware.
 - UI says front load sensor error: verify against video and CAN/GPIO mapping before replacing the sensor.
 - UI says `ARM_MOTOR_SINGLE#following error`: inspect tote skew,挡边 contact, and arm load before concluding motor/driver failure.
+- CAN curves prove torque/current limit, velocity collapse, or position following error: confirm motor abnormal behavior, but do not call motor hardware bad until external load/interference, access-height, fork alignment, and tote posture are excluded.
 - Source says Mantis plane is lower than shelf/货位: measure and adjust deposit height/access-node offset before motor debugging.
 - UI says `ARM_MOTOR_SINGLE#stall`: inspect physical obstruction, tote side-guide contact, and torque/current before concluding motor/driver failure.
 - UI says missing `RobotCommand`: inspect command lifecycle/local dictionary/cache first; mechanical inspection is secondary if the mechanism did not move.
@@ -471,6 +478,7 @@ Knowledge file: `docs/c134/knowledge/mantis-load-handling.md`
 - `c134-0259`: A2 `B7-L15-T4` deposit failure was operationally attributed to Mantis plane lower than the shelf position; recommended action was adjusting Mantis deposit height.
 - `c134-0303`: FLO marked `Anti-pinch Rear`; field inspection found fork looseness and likely belt pressure-block looseness, making mechanical maintenance the primary branch.
 - `c134-0368`: `A2-S2-B12-L10-T3` pull failure was operationally attributed to arm bias toward `B13`; recommended offset correction was toward `B1` about `7mm`.
+- `c134-0448`: RMS and NXP align on retract command `S1020654` for `TOTE-H-101481`; NXP records node402 id 5 target `0`, repeated `NODE402 OVERTORQUE`, then `ARM_MOTOR_SINGLE#following error, 10204`. Near video shows incomplete retract at the rack side. Inferred CAN curves in `training/c134/evidence-plots/c134-0448/` show load rising to about `2000` raw before the fault. This confirms a real overload/stall/following-error event and supports external load/interference as the first branch unless no-load retest reproduces the same current/torque profile.
 - `c134-0430` and `c134-0432`: repeated `A2-S2-B6` M2 pull failures were operationally attributed to pick offset bias toward `B1`; `c134-0430` additionally records `ARM_MOTOR_SINGLE#following error, 10040`.
 - `c134-0434`: `A1-S2-B4` M1 pull failure records `ARM_MOTOR_SINGLE#following error, 55259`; source action was lowering the pick position by `6MM`.
 - `c134-0435`: `A3-S2-B5-L5-T4` pull failure source action was adjusting toward `B1` by `3-4mm`; robot label remains inconsistent between title and body.

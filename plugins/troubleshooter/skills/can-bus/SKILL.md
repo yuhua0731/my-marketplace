@@ -19,6 +19,28 @@ description: Use when diagnosis involves CAN, candump, pcap, CANopen, motor hear
 - Align CAN timestamps with NXP/system logs.
 - Identify exact state transition sequence.
 - Separate device-reported state from upper state-machine interpretation.
+- For pcapng link type `227`, decode the 16-byte SocketCAN frame directly
+  (CAN ID, DLC, payload, interface timestamp). `tcpdump` showing
+  `UNSUPPORTED` is not evidence that the capture is unreadable.
+- For CANopen command timeouts, independently prove SYNC continuity,
+  heartbeat/NMT state, SDO request and matching response, PDO/status change,
+  and application callback/completion. A matching SDO download response can
+  coexist with an application timeout; a missing SDO download response can
+  coexist with an operational heartbeat. CAN physical-layer ACK only proves
+  that at least one receiver acknowledged a frame; it is not the target-node
+  SDO response or application completion. Do not collapse these layers into
+  generic bus loss.
+- For SDO aborts, decode the exact original numeric field before assigning a
+  meaning; OCR and rendered ANSI reset bytes can append false digits. Preserve
+  request/response time separately from the physical event, and require the
+  requested value, units/scaling, object limit, response, and readback before
+  treating a profile write as accepted.
+- Resolve CAN node IDs to physical device names from the same runtime boot log
+  or configuration before attributing an EMCY/status transition to the failed
+  mechanism.
+- Keep raw EMCY codes raw unless the exact vendor alarm table is available;
+  do not infer low-voltage, overvoltage, or another named cause from a numeric
+  code or nearby event alone.
 - For motor PDO evidence, decode and label each plotted signal by CANopen
   object, not by anonymous channel names. Prefer EDS/DBC or captured SDO PDO
   mapping; if unavailable, mark object labels as inferred from CiA402 layout

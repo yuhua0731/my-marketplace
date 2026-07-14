@@ -19,17 +19,17 @@ status: runtime routing rules for VH/Flowser motor heartbeat loss, FlowCAN direc
    - If the isolated motor communicates but fails only inside the robot harness, prioritize cable, connector, termination, grounding, shielding, and power branches.
 2. Treat normal-looking static resistance as insufficient.
    - Source says CAN bus and resistance were measured without abnormality.
-   - Local photos show motor terminal/resistance measurements around `3.51kΩ` and `3.52kΩ`, supporting no obvious coil/terminal resistance difference between good and bad motors.
+   - The source says the left photo is the damaged motor. The meter shows `3.51kΩ` on that unit and `3.52kΩ` on the comparison unit across a visible connector-pin pair. The exact pin names and circuit path are not documented, so the photos support only a close static reading at unnamed points.
    - Static resistance does not prove the CAN transceiver, TVS/protection path, node power, oscillator, firmware boot state, or intermittent short is healthy.
 3. Inspect whether one failed node drags down the whole bus.
    - If plugging the failed motor makes the entire CAN bus unavailable, isolate that node before replacing other bus components.
    - Compare bus behavior with the suspect motor disconnected, with a known-good motor connected, and with FlowCAN directly attached.
 4. Inspect the motor controller PCB and CAN front end.
-   - Local photos show a `SERVO57 V006_B 20251203` board and visible CAN/front-end ICs, with no obvious burn mark in the photo.
+   - Local photos show both populated sides of a `SERVO57 V006_B 20251203` board with no obvious burn, crack, or missing component in the visible areas. The exact CAN transceiver and TVS part numbers are not reliably identifiable from the images.
    - No visible burn does not exclude ESD, TVS leakage/short, transceiver damage, solder defect, or firmware/boot failure.
 5. Use runtime evidence to decide whether this is environmental overstress or batch/board design.
    - Same-batch recurrence supports a batch/design/protection branch.
-   - The previous-batch motor that had run 300 hours but failed after replacement keeps environment/harness/power stress open.
+   - The previous-batch motor reportedly ran 300 hours before replacement but failed about two minutes after installation. This makes a batch-only theory insufficient and prioritizes common robot-side power, ground, harness, termination, surge/ESD, or thermal stress alongside any shared component/design weakness.
    - The `03-17` replacement with the same CAN chip and TVS protection running normally is retest evidence, but the run duration and final result are not recorded locally.
 
 ## Evidence Needed
@@ -37,7 +37,7 @@ status: runtime routing rules for VH/Flowser motor heartbeat loss, FlowCAN direc
 - Raw NXP/robot/motor logs around `2026-03-12 16:50:22`, `2026-03-13 10:00`, and `2026-03-13 14:00`.
 - CAN candump/pcap or FlowCAN logs for direct connection before and after failure.
 - Bus voltage/waveform capture for CANH/CANL with suspect motor connected and disconnected.
-- Exact CAN bitrate, node ID, firmware version, motor board version, CAN chip part number, and TVS/protection part number.
+- Exact CAN bitrate, node ID, firmware version, motor/throw-motor identity and serial/BOM, CAN chip part number, and TVS/protection part number.
 - Harness/connector photos and notes from S209 `401` vehicle, including power supply, ground, termination, shield, and strain points.
 - Repair or teardown result identifying whether the failed part was CAN transceiver, TVS/protection, MCU/boot, connector/solder, power, or mechanical/electrical overstress.
 - Retest duration and pass/fail result after the `03-17` replacement.
@@ -71,15 +71,15 @@ status: runtime routing rules for VH/Flowser motor heartbeat loss, FlowCAN direc
 
 ## Confirmed Examples
 
-- `component-test-pt-0088`: source text says S209 `401` vehicle replaced a VH baffle motor at `2026-03-12 16:50:22`; after about 30 minutes, the baffle motor lost connection and logs showed command-send failure. Source says CAN bus and resistance were measured with no abnormality, but FlowCAN direct connection could not communicate with the motor and could not send messages, making the whole CAN bus unavailable. Same-batch replacement reproduced after about 10 minutes at `2026-03-13 10:00`; previous-batch motor reproduced after about 2 minutes at `2026-03-13 14:00`; source notes that the previous-batch motor had run 300 hours before replacement. Local photos show two motor resistance readings around `3.51kΩ` and `3.52kΩ`, and PCB photos show `SERVO57 V006_B 20251203` with no obvious visible burn in the inspected images.
+- `component-test-pt-0088`: current revision `324` says S209 `401` vehicle reported a VH baffle-motor disconnection and command-send failure after about 30 minutes. Source claims FlowCAN direct connection also could not communicate or send messages and the entire CAN bus became unavailable. Same-batch and previous-batch replacements reportedly reproduced after about 10 and 2 minutes; the previous-batch unit had run 300 hours before installation. Four original photos show `3.51kΩ` on the source-identified damaged unit and `3.52kΩ` on the comparison unit at unnamed connector pins, plus both populated sides of `SERVO57 V006_B 20251203` without an obvious visible burn. The solution and follow-up sections are empty.
 
 ## Unresolved Examples
 
-- `component-test-pt-0088`: no raw NXP/robot/motor log, FlowCAN export, candump/pcap, oscilloscope waveform, exact node ID, motor firmware, harness inspection, chip-level failure analysis, or final retest duration is local. The case supports a strong VH/Flowser motor CAN-node failure branch, but does not prove whether the failed point is CAN transceiver, TVS/protection, MCU/firmware boot, connector/solder, harness overstress, or robot-side power/ground.
+- `component-test-pt-0088`: no raw NXP/robot/motor log, FlowCAN export, candump/pcap, oscilloscope waveform, exact node ID, direct-test setup, motor-versus-throw-motor identity map, motor firmware, harness inspection, component-level failure analysis, or final retest duration is local. The case supports a strong failed-node/common-environment branch but does not prove the failed component or damage mechanism.
 
 ## Specialist Routing
 
 - `can-bus`: FlowCAN direct-connection failure, heartbeat loss, CANH/CANL waveform, bus drag-down, node isolation, transceiver/TVS branch.
 - `embedded-software`: motor heartbeat timeout strings, command-send failure, node boot state, firmware/version, and retry behavior.
 - `vision-media`: motor resistance photos, PCB/component photos, connector/harness inspection photos.
-- `hardware`: chip-level repair, TVS/transceiver/MCU/power-front-end failure analysis.
+- `hardware`: named-pin measurements, board power/reset/clock, TVS/transceiver/MCU/front-end isolation, component substitution, upstream overstress, and loaded retest.

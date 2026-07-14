@@ -14,9 +14,11 @@ Use this as the human-readable entrypoint before specialist routing.
 ## Route Order
 
 - Reboot, shutdown, charging, low voltage: embedded-software first, then can-bus/scheduler/network.
+- Shutdown blocked after robot lock/manual lock: scheduler-traffic first, then embedded state-machine only if logs show command/state failure.
 - DM code loss, deviation, angle, collision precursor: robot-motion first, then embedded/can-bus/media.
 - Disconnect, AP, MQTT, Kafka, RVS, site-wide service symptoms: network-infra first.
 - Lift, tote, fork, arm, PT/PD, quick stop: handling specialist plus embedded/can-bus/media.
+- Mechanical scrape, bracket contact, drag-chain sag, rail interference: vision-media first, then robot-motion/hardware evidence; embedded only if motion logs implicate control behavior.
 - Task assignment, locks, no-action, deadlock/interlock: scheduler-traffic first.
 - Robot ALLCAN-LED or body state lights stuck on initialization color: embedded-software first, then can-bus/media if state-frame or visual evidence exists.
 - WLED/HLED/light strip, workstation sensor/display/operator station: workstation; do not classify as Ant only because an Ant was nearby.
@@ -149,3 +151,47 @@ Knowledge file: `docs/mantis-test/knowledge/climbing-gear-rack-nylon-wear-noise.
 - `mantis-test-pt-0118`: 003 Mantis used Xinliu 1000W motor, replaced climbing gear and harness, then ran empty-load `24h` from `05-08 10:00` to `05-09 10:00` at `1.5m/s` and `1m/s^2`. During spider mechanism up/down movement, it produced `哐哐哐` mechanical noise. Source analysis says climbing rack/gear wear caused abnormal meshing and clunking. Source further says PA66 rack plus MC901 gear formed an all-plastic nylon-on-nylon pair with fast wear. Resolution was changing gear material. Local photos show wear residue/grooves on the gear/shaft/keyway and wear/scoring context on nearby rotating interfaces.
 
 - `mantis-test-pt-0118`: no full audio transcript, no timestamped sound frame, no measured wear/backlash, no material certificate, no decoded CAN mapping, and no same-condition post-material-change retest are local.
+
+## Node402 CANopen Tx Overrun With SyncDrive Fault Reaction
+
+Knowledge file: `docs/mantis-test/knowledge/node402-canopen-tx-overrun-syncdrive-fault.md`
+
+### First Checks
+
+- Confirmed branch: earliest terminal evidence is node402 fault history.
+  - In `mantis-test-pt-0178`, node402 emits `e.type 11` with `e.error_code 33041`.
+  - The local code maps `0x8111` to `canopen tx overrun`.
+  - The same fault burst records `FOOT_MOTOR_BOTTOM_RIGHT#canopen tx overrun` and `LIFT_MOTOR_LEFT#canopen tx overrun`.
+- Confirmed branch: the drive state machine entered fault reaction.
+  - `PowerFsm` transitions `operation enabled -> fault reaction active -> fault`.
+  - Main HSM transitions `Move -> FaultReaction -> Fault`.
+- Supported branch: SyncDrive already had timing/data-latency stress before the terminal event.
+  - Repeated `Sensor 0/1/2/3 data delay too high` warnings appear in the move window.
+- Supported branch: `SyncDrive fault event received` and `NODE402 OVERTORQUE` are companion or downstream signals unless they precede the node402 fault history.
+  - In `mantis-test-pt-0178`, SyncDrive fault events and overtorque warnings follow the CANopen tx overrun history.
+- Blocked branch: physical root cause requires CAN and wiring evidence.
+  - Plausible causes include CAN bus load/timing overrun, node402 transmit queue saturation, physical-layer instability, node power transition, or drive-side communication overload.
+
+### Evidence
+
+- Full log around the first node402 `e.type 11` line, including at least 5 seconds before and 10 seconds after the fault.
+- CAN bus pcap/candump or driver counters showing bus load, arbitration loss, retransmission, bus-off, heartbeat, or TPDO timing.
+- Exact motor/node mapping for the unit, including whether observed physical side matches `FOOT_MOTOR_BOTTOM_RIGHT`, `LIFT_MOTOR_LEFT`, or another logical axis.
+- Drive manual or vendor fault table for the observed red-light blink count.
+- Power/node event timeline for node power transitions around the fault.
+- Retest after reducing command rate/load, checking CAN physical layer, or replacing suspected harness/drive.
+
+### Exclusions
+
+- Do not classify as Mantis CAN2 fork-arm belt harness intermittent CANL fault without resistance/continuity evidence tied to fork-arm movement.
+- Do not classify as climb motor brake holding-margin fault without power-off or emergency-stop descent evidence.
+- Do not classify as climbing gear-rack wear/noise without mechanical noise, wear photos, or gear/rack evidence.
+- Do not treat `NODE402 OVERTORQUE` as primary if it starts after CANopen tx overrun and `PowerFsm` fault reaction.
+- Do not translate a red blink count into a root cause unless the exact drive manual and node mapping are available.
+- Do not replace the observed physical-side motor until log node names and wiring mapping agree.
+
+### Examples
+
+- `mantis-test-pt-0178`: G-floor Mantis 3.1.0 stopped while running. Field note says the ladder lower-left motor status light flashed red 22 times and logs showed node402 errors. Local log shows a MOVE to `coordX 10235`, `coordZ 125`; repeated SyncDrive sensor-delay warnings; node402 `e.type 11` with `e.error_code 33041`; fault histories `FOOT_MOTOR_BOTTOM_RIGHT#canopen tx overrun` and `LIFT_MOTOR_LEFT#canopen tx overrun`; `PowerFsm` entered fault reaction and HSM entered `Fault`; subsequent SyncDrive fault events use `0x00003001`, and repeated `NODE402 OVERTORQUE` follows the fault reaction.
+
+- `mantis-test-pt-0178`: original image and red-blink video are unavailable locally; CAN pcap/candump, physical node mapping, drive blink manual, and post-recovery retest are missing. The source-side observation says lower-left, while local node402 histories name bottom-right foot motor and left lift motor, so side-specific replacement is not proven.

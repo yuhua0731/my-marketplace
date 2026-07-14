@@ -4,12 +4,19 @@
 
 - `omnisort.m147.photoelectric_height_limit_dio_label_miswire`
   - Product line: OmniSort / 慧仓闪电播.
-  - Typical symptom: photoelectric height-limit sensor signal line is labeled or connected to `DIO3` while the IO table expects `DIO2`.
-  - Primary evidence: `M147_IO地址变量表_V01.xlsx` maps `限高光电传感器` to `DI02`; field cable label shows `CONN No.: DIO3`; source says actual plug is inserted into `DIO3`.
-  - Primary specialists: `vision-media`, `can-bus`; add `embedded-software` only for running config or gateway mapping disputes.
+  - Typical symptom: a height-limit sensor harness label or actual socket conflicts with the project IO table, for example source-stated DIO3 label/insertion while M147 engineering data expects DI02.
+  - Primary evidence: project/revision IO mapping; harness part, endpoint labels and pinout; continuous cable-to-socket trace with readable silkscreen; live expected/adjacent input states; corrected-state and production-containment records.
+  - Primary specialists: `vision-media` and `hardware`; add `embedded-software` for effective mapping disputes and `can-bus` only for live input transport after physical identity is known.
   - Knowledge: `knowledge/photoelectric-height-limit-dio-label-miswire.md`.
 
 ## Handling And Parcel Detection
+
+- `omnisort.m147.lift_entry_belt_coordinate_boundary`
+  - Product line: OmniSort / 慧仓闪电播.
+  - Typical symptom: M147/Mini Pro site 2 no-scan feeding reports `提升机移动时上车段光幕传感器触发` while the parcel is physically entering the lift.
+  - Primary evidence: source says the upper-car light curtain was stably triggered, not false-triggered; log screenshot shows `package_tracing.c:130 pack_num: 7, package not found on belt`, `belt_end: 3.062000`, and `package_tail: 3.062833`; source analysis says upper-car segment tail coordinate `3.063` differs from belt end coordinate `3.062`.
+  - Primary specialists: `embedded-software`, `vision-media`, `scheduler-traffic`.
+  - Knowledge: `knowledge/lift-entry-belt-coordinate-boundary.md`.
 
 - `omnisort.m147.concave_parcel_multi_parcel`
   - Product line: OmniSort / 慧仓闪电播.
@@ -19,6 +26,13 @@
   - Knowledge: `knowledge/concave-parcel-multi-parcel.md`.
 
 ## Scheduler And Site Dispatch
+
+- `omnisort.m147.lift_error_force_discharge_recovery_no_repick`
+  - Product line: OmniSort / 慧仓闪电播.
+  - Typical symptom: M147/Mini Pro no-scan lift-entry light-curtain error is recovered by backward force-discharge, then robots stop at station 1 / station 2 and no robot continues receiving.
+  - Primary evidence: `m147-pt-0143` timeline, `K24A15MN`, `K24A17MN`, both station lift modules have parcels, `提升机移动时上车段光幕传感器触发`, backward force-discharge recovery, no robot continues receiving.
+  - Primary specialists: `scheduler-traffic`, `embedded-software`, `vision-media`.
+  - Knowledge: `knowledge/lift-error-force-discharge-recovery-no-repick.md`.
 
 - `omnisort.m147.multi_site_same_floor_dispatch`
   - Product line: OmniSort / 慧仓闪电播.
@@ -30,5 +44,9 @@
 ## Evidence Status
 
 - For IO/harness issues, compare IO table, cable label, and actual plug location before blaming sensor, CAN, or software.
-- For M147/M149 cross-project labeling issues, record harness part number, connector label, affected project, and corrected QA photo.
+- Treat labels and physically fitting connectors as identity claims until cable continuity and readable socket silkscreen establish the endpoint.
+- Do not equate loose-label photos with proof of actual insertion; preserve source statements separately.
+- For M147/M149 cross-project labeling issues, verify each project table and field state separately, then record harness revision, connector labels, serial/batch scope, label source, rework, trigger test, and QA containment.
+- Require expected and adjacent live input states after relabel/replug before claiming functional closure.
+- For lift-entry light-curtain alarms with `package not found on belt`, compare package tail, belt end, and segment tail coordinates before replacing the light curtain.
 - For scheduler cases, keep site timelines separate before drawing a service-side conclusion.

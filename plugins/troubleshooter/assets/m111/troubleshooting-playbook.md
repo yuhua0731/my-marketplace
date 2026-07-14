@@ -66,48 +66,94 @@ Knowledge file: `docs/m111/knowledge/baffle-added-drag-chain-bracket-interferenc
 
 - `m111-pt-0058`: exact missing initial annotated interference image, CAD/BOM revision, part number, and full motion-cycle clearance proof are not local.
 
-## Baffle Robot Boot CAN Sync Loss After Firmware Update
+## Baffle Motor Error Mapping And Offset Homing Target-Reached Judgment
+
+Knowledge file: `docs/m111/knowledge/baffle-motor-error-mapping-home-target-reached.md`
+
+### First Checks
+
+- Alarm-presentation branch: new motor-node errors exist but are not mapped.
+  - Confirmed by source analysis: `机器人电机节点错误信息没有上报，原因是新增的错误没有映射`.
+  - Confirmed by screenshots: pre-fix UI shows `未知错误`, later UI shows `恢复时电机初始化异常`.
+  - Diagnosis: treat `未知错误` as a mapping coverage problem until the underlying motor/control code is recovered from logs.
+- Motor/control evidence branch: the underlying event may still be a real motor-node or command failure.
+  - Screenshots show `END_CMD_TIMEOUT_ERROR` and urgent-stop retries for `D002`.
+  - Local NXP log repeatedly reports `CO_SDOclientUpload error: -11, index 6064 sub_index 0 node_id 1 abort code: 84148224`.
+  - `0x6064` is position actual value; repeated timeout points to CANopen/motor-node state or transport failure, not merely UI display.
+- Homing-completion branch: origin trigger is not enough when an offset is configured.
+  - Source analysis says `挡板回原点设置offset，所以需要判断target reached，不能判断原点触发`.
+  - If code closes homing on origin sensor alone, the baffle may still be short of the offset target and later recovery/init checks can alarm incorrectly.
+
+### Evidence
+
+- Error-code enum/list and UI/API mapping table before and after the fix.
+- Backend or frontend log showing the exact event code that became `未知错误`.
+- NXP log window around the popup time, including motor-node state and command sequence.
+- Homing code/config showing the baffle offset and the target-reached condition.
+- CAN capture or object dictionary if repeated `0x6064` SDO timeout remains after mapping and homing-judgment fixes.
+- Retest evidence for baffle homing, upward abnormality, and downward abnormality with readable alarm popups.
+
+### Exclusions
+
+- Exclude pure hardware replacement as the main lesson if the symptom changes from `未知错误` to readable alarm after mapping update.
+- Exclude origin-sensor-only homing success when the source or config says an offset is applied.
+- Exclude generic CAN sync-loss boot failure unless the case has boot/orange-light evidence like `CAN同步帧丢失`; this case is an alarm-code and homing-judgment test.
+- Exclude frontend-only display bug if backend/NXP logs show real motor command timeout, urgent stop retry, or node fault evidence.
+
+### Examples
+
+- `m111-pt-0101`: M111 Mini baffle motor alarm-code test. Source states new robot motor-node errors were not mapped, producing UI `未知错误`; source also states baffle homing with offset must check `target reached`. Screenshots show `未知错误` before mapping and `恢复时电机初始化异常` after mapping; log evidence contains repeated `CO_SDOclientUpload error` for `index 6064 node_id 1` plus fault/emergency transitions.
+
+- `m111-pt-0101`: exact source-code diff, mapping table, raw CAN capture, and complete frame-by-frame video evidence are not local, so the durable rule should remain mapping/homing-judgment focused rather than claiming a final motor hardware root cause.
+
+## M111 Baffle Robot Emergency-Transition CAN Loss After Firmware Update
 
 Knowledge file: `docs/m111/knowledge/baffle-robot-boot-can-sync-loss.md`
 
 ### First Checks
 
-- Confirmed branch: CANopen communication to motor node 1 is not completing.
-  - `retry-source-DFRxbVBeFobzBYxrXWycfXXAnvh.log` contains `15113` lines of `CO_SDOclientUpload error: -11`.
-  - `15097` lines target `index 6064 sub_index 0 node_id 1 abort code: 84148224`.
-  - Abort code `84148224` is `0x05040000`, consistent with CANopen SDO timeout.
-- Likely branch: firmware update exposed a CANopen boot/sync/initialization incompatibility.
-  - The case source explicitly ties the symptom to `更新固件`.
-  - The same log contains repeated bootloader/reboot markers, `Proceed to reset all nodes`, and node heartbeat timeouts for nodes `1`, `2`, and `3`.
-- Likely branch: motor node 1 does not reach a stable operational state before the application reads object `0x6064`.
-  - The failing object `0x6064` is the CANopen position actual value.
-  - Repeated reads every about 100 ms should be treated as a diagnostic symptom, not as proof that position feedback is the root cause.
-- Excluded branch: orange flashing alone proves firmware defect.
-  - Orange flashing is only a state indicator for CAN sync loss; it must be paired with logs or CAN frames.
-- Blocked branch: video-confirmed LED sequence and physical boot timing.
-  - Local MOV exists, but this environment has no `ffmpeg`/`ffprobe`, and ImageMagick cannot decode it without ffmpeg.
+1. Emergency-stop motor-power or recovery path.
+   - In seven complete failures, the controller enters and acknowledges `Emergency`; within about 0.3-0.5 seconds nodes 1/2/3 report CAN errors and all three CiA-402 state machines change `operation enabled -> fault`.
+   - Node-1 `0x6064:00` polling then times out at roughly 100-ms intervals; nodes 1/2/3 heartbeat timeouts follow about 9-10 seconds later.
+   - Measure contactor, servo/motor-node supply, enable, and controller supply on both emergency entry and release. The log alone cannot distinguish intended power removal from failed restoration or an unintended drop.
+2. Firmware emergency-state timing/recovery regression.
+   - The case is reported after update, the failure chain repeats around Emergency, and reset reports include software-reset and CPU-lockup flags.
+   - Test the observed build against a known-good build on identical hardware/configuration; preserve reset registers before issuing another software reset.
+3. Shared CAN/SYNC/controller path.
+   - Nodes 1/2/3 fail together and orange indicates SYNC loss. Capture raw SYNC, heartbeat, SDO, NMT, and CAN error frames before deciding whether missing SYNC is the initiating event or a consequence of node power/state loss.
+4. Shared wiring, termination, or node-group supply.
+   - Inspect the physical segment and supply common to nodes 1/2/3 and compare nodes that remain present. A single high-rate node-1 poll does not prove node 1 is the origin.
+5. Upper-layer ACK timeout.
+   - The UI ACK timeout is visually confirmed, while the NXP emergency-entry ACK succeeds. Correlate protocol layer, sequence number, and timestamp before treating them as one failed acknowledgment.
 
 ### Evidence
 
-- Raw CAN frames or candump/pcap from boot through the first orange flashing state.
-- Exact firmware version, commit, build target, object dictionary/EDS, node-ID map, bitrate, SYNC producer settings, and heartbeat timeout settings.
-- Successful-boot comparison log from the same robot and same firmware.
-- Confirmation that `retry-source-CS3tbdsMToP1k3xf5ntcysFXnSc.hex` is the exact firmware flashed to the failing device.
-- Decodable video frames or onsite observation showing boot sequence, LED state changes, and timing relative to log timestamps.
-- Wiring, termination, power-rail, and node-1 motor/controller inspection if the failure remains after firmware rollback or config correction.
+- Raw CAN/candump/pcap from before emergency entry/release through node error, SDO timeout, heartbeat loss, and recovery.
+- Synchronized contactor, motor-node/servo supply, controller supply, enable, CANH, and CANL measurements.
+- Node-ID/topology/power-domain map, bitrate, SYNC producer/settings, heartbeat configuration, and EDS/object dictionary.
+- Known-good and failing firmware runs on the same robot with identical configuration and repeated emergency/cold-start cycles.
+- Runtime image hash and build manifest; reconcile logged app version with the image build string.
+- UI request/ACK trace aligned with NXP log and video.
 
 ### Exclusions
 
-- Exclude pure network/MQTT fault only if CANopen SDO timeout and node heartbeat loss are absent; `mqtt_service: iface ... not ready` appears during boot but is not the strongest symptom here.
-- Exclude LED-board/display fault only if logs and CAN frames show normal SYNC, heartbeat, and SDO reads while the LED still flashes orange.
-- Exclude motor position sensor fault only if node 1 is operational and CAN transport is healthy but object `0x6064` returns invalid position values.
-- Exclude firmware regression only after reproducing both old and new firmware with the same hardware, node-ID map, and CAN capture.
+- Exclude a pure position-sensor value fault when SDO transport times out and three nodes lose heartbeat.
+- Exclude an isolated node-1 fault only after raw frames and shared power prove nodes 2/3 are independently healthy.
+- Exclude firmware regression only with an A/B test on the same hardware/configuration and synchronized evidence.
+- Exclude electrical/power loss only with dynamic rail/contactor/CAN measurements through both emergency edges.
+- Do not equate the UI `ACK TIMEOUT ERROR` with NXP emergency ACK without sequence/protocol correlation.
+- Do not treat the attached HEX as byte-for-byte flashed solely because commit/build time match; require runtime image hash.
 
 ### Examples
 
-- `m111-pt-0116`: after firmware update, M111 baffle robot probabilistically failed to boot and flashed orange. Log from `2026-05-07T08:30:35Z` through `09:39:34Z` repeatedly reports `CO_SDOclientUpload error: -11, index 6064 sub_index 0 node_id 1 abort code: 84148224`; the same log includes bootloader/reboot markers and node heartbeat timeout events.
+- `m111-pt-0116`: eight node-1 `0x6064:00` SDO-timeout episodes contain 15,097 failures with abort `0x05040000`; seven complete episodes begin around Emergency and later include node 1/2/3 heartbeat timeouts.
+- `m111-pt-0116`: nine boot sequences show nodes 1/2/3 reaching operational state before later failure, so available evidence does not show simple CANopen initialization failure at every boot.
+- `m111-pt-0116`: video confirms alternating green/orange indication and D002 `ACK TIMEOUT ERROR`; the status table maps orange flashing to CAN SYNC loss.
+- `m111-pt-0116`: attached HEX and runtime log share commit/build time while exposing a version-label mismatch.
 
-- `m111-pt-0116`: root cause remains unresolved because raw CAN frames, firmware version mapping, successful-boot comparison, and decodable video evidence are missing.
+- `m111-pt-0116`: no raw CAN or dynamic power evidence identifies missing SYNC, node power, wiring, controller state, or firmware timing as root cause.
+- `m111-pt-0116`: no runtime image hash, known-good A/B run, final fix, or recurrence test is available.
+- `m111-pt-0116`: the video does not show the complete power-on/emergency sequence and UI/NXP clocks are not directly aligned.
 
 ## Conveyor Recovery Race After Load Failure
 
@@ -267,6 +313,169 @@ Knowledge file: `docs/m111/knowledge/lift-belt-motor-noise-red-blink-no-load.md`
 
 - `m111-pt-0032`: during Mini M111 lift-module debugging, belt motor made abnormal noise and stuttered during continuous script operation; Xinliu motor status light red-blinked during stutter. After removing the synchronous belt, motor-only control still had a squeaking sound. Local videos are present with audio tracks and representative frames, but audio content, driver logs, blink code, current/torque data, and final repair are missing.
 
+## Lift To Feeder Transfer Light Curtain Missing Causes Parcel Lost
+
+Knowledge file: `docs/m111/knowledge/lift-feeder-transfer-light-curtain-missing.md`
+
+### First Checks
+
+- Confirmed branch: missing transfer light-curtain coverage.
+  - In `m111-pt-0033`, the source explicitly says no Keyence light-curtain sensor was installed between the lift module and feeder.
+  - The local image shows the lift-module / feeder transfer area with red boxes marking the side positions around the transfer boundary.
+  - The source resolution says the feeder worked normally after installing the light curtain.
+- Likely branch: package-tracing state loses the parcel-presence handoff between lift and feeder.
+  - The alarm appears when the parcel reaches the `拉锯段`, which is consistent with an expected sensor transition missing at the transfer boundary.
+- Blocked confirmation branch: controller logs and sensor-state proof.
+  - No local feeder log, CANIO input trace, wiring drawing, or post-fix validation image/log is available.
+
+### Evidence
+
+- Feeder package-tracing logs around `包裹丢失`.
+- CANIO or controller input trace for the transfer light-curtain signal before and after installation.
+- Electrical drawing / IO table showing the expected Keyence light-curtain position and input mapping.
+- Post-fix image or video showing the installed light curtain and parcel crossing test.
+
+### Exclusions
+
+- Exclude feeder sensor-position configuration only after verifying all required light curtains are physically present and controller input states toggle.
+- Exclude robot or scheduler root cause when installing the missing light curtain restores normal feeder supply.
+- Exclude J5/J6 feeder panel power wiring unless the immediate evidence is sensor port no-voltage rather than absence of the sensor at the boundary.
+- Exclude workstation/WLED routing; this is feeder/lift transfer detection.
+
+### Examples
+
+- `m111-pt-0033`: Mini M111 new feeder installation lacked the Keyence light curtain between the lift module and feeder. During throwing, parcels reached the `拉锯段` and triggered `包裹丢失`, preventing throwing. The source states that after installing the light curtain, feeder supply was normal.
+
+- `m111-pt-0033`: missing feeder logs, CANIO input traces, IO/wiring drawing, and post-fix media keep the controller-side confirmation blocked, even though the operational resolution is clear.
+
+## RCS Dispatcher TCP Newline Framing Version Skew
+
+Knowledge file: `docs/m111/knowledge/rcs-dispatcher-tcp-newline-framing-version-skew.md`
+
+### First Checks
+
+1. Dispatcher connectivity branch.
+   - Confirm whether Sort/RCS has a TCP connection to dispatcher and whether unregister/register calls retry.
+2. Version-skew branch.
+   - Compare the working branch, failing branch, and dispatcher branch. In `m111-pt-0165`, `release-mini` merged a Sort release change that made the receiver require newline-delimited messages.
+3. TCP framing branch.
+   - Inspect whether receiver logic buffers incoming chunks and splits complete messages by `\n`.
+   - Inspect whether dispatcher sender appends a stable newline delimiter to every JSON message.
+4. JSON chunking branch.
+   - If receiver parses each data chunk directly, TCP packet coalescing/splitting can corrupt JSON boundaries.
+   - If receiver requires `\n` but sender omits it, buffered messages never complete and registration/unregister flows fail.
+5. Startup symptom branch.
+   - Treat startup failure as downstream of dispatcher link/protocol failure when unregister/register retries are already visible.
+
+### Evidence
+
+- RCS/Sort logs around RCS restart and startup click, including unregister/register retry counts.
+- Dispatcher logs showing accepted TCP connection, outbound frames, delimiters, and parse errors.
+- Exact Jenkins build artifacts and Git commit hashes for RCS/Sort and dispatcher.
+- Packet capture or socket debug showing whether JSON messages include `\n`.
+- Post-fix startup log proving unregister/register succeeds with the compatible dispatcher.
+
+### Exclusions
+
+- Do not diagnose robot hardware, CAN, or motion startup when all robots fail due to dispatcher unregister/register retry.
+- Do not diagnose Jenkins deployment failure until version/branch compatibility and TCP framing are checked.
+- Do not fix by adding arbitrary retry delays; a framing mismatch needs a protocol-version alignment.
+- Do not mix this with feeder/robot boot failures where logs show CAN sync loss, motor alarms, or robot-local errors.
+
+### Examples
+
+- `m111-pt-0165`: after Jenkins updated M111 to `I-1312-recover-error` and RCS was restarted at `2026-06-16 09:55:09`, the page repeatedly reported `send unRegisterRobots to dispatcher fail retry X times` and startup failed. Branch comparison showed Sort/RCS receiver logic now buffers TCP data and splits messages by newline. The source conclusion says dispatcher and Sort control versions became stricter; the compatible dispatcher branch `origin/release/release-lift-mini-protobuf` sends TCP packets with stable separators and resolved startup.
+
+- `m111-pt-0165`: no raw RCS log, dispatcher log, packet capture, exact commit hashes, or post-fix startup log is local. The source text and screenshots prove the compatibility pattern but not the byte-level failing frame.
+
+## M111 Reported Position And Receive-slot Mismatch
+
+Knowledge file: `docs/m111/knowledge/reported-position-receive-slot-mismatch.md`
+
+### First Checks
+
+1. Confirm the recovery blocker.
+   - If the UI says `没有空闲机器人`, inspect robot availability, station occupancy, and reservation state before tuning conveyor sensors.
+   - Capture the overview timestamp and the involved robot IDs.
+2. Compare reported position with expected receive slot.
+   - Check whether the robot shown in overview is at the station lane, a neighboring grid, a layer boundary, or a stale predicted cell.
+   - Compare UI overview, scheduler position state, robot telemetry, and physical video if available.
+3. Inspect forced-discharge cleanup.
+   - Startup forced discharge can leave stale reservation, station occupancy, load/throw transaction, or predicted-position state.
+   - Verify that the robot participating in forced discharge is released before feeder abnormal recovery asks for an idle robot.
+4. Keep upstream conveyor alarms secondary until linked.
+   - Safety light curtain and parcel overlength can trigger recovery, but the no-idle-robot prompt depends on robot/station eligibility.
+   - Only promote the conveyor/sensor branch if logs prove package length or light-curtain state remains wrong after robot availability is correct.
+5. Distinguish from nearby M111 branches.
+   - Sensor-position branch requires evidence such as `/etc/station_config/sensor.json`, light-curtain geometry, `LENGTH_SENSOR_ERROR`, package slide, or multi-package logs.
+   - Conveyor-recovery race branch requires timestamped ordering between conveyor recovery and robot load/throw failure acknowledgement.
+
+### Evidence
+
+- UI operation log for startup, forced discharge, safety light curtain/overlength trigger, feeder abnormal recovery, and no-idle-robot prompt.
+- RCS/scheduler logs for robot idle state, lock state, station occupancy, reservations, and assigned task/order.
+- Robot telemetry/localization report for actual versus reported position.
+- Feeder/conveyor logs for the light-curtain and overlength trigger.
+- Physical video or site confirmation of robot position relative to the receive station.
+
+### Exclusions
+
+- Exclude feeder sensor-position configuration until `/etc/station_config/sensor.json`, physical light-curtain order, or package-tracing logs support it.
+- Exclude pure conveyor recovery race unless timestamped logs show recovery ordering raced robot load/throw failure acknowledgement.
+- Exclude WRS lift no-action unless WRS scan/exception-slot/lift receiving evidence is present.
+- Exclude robot localization hardware fault until raw position telemetry or physical video proves actual/report divergence.
+
+### Examples
+
+- `m111-pt-0036`: M111 startup at `2026-04-09 15:16:53`; at `15:24:09`, `D002` began assisting startup forced discharge. After forced discharge, the system did not perform scan-and-deliver. Safety light curtain was triggered, the UI reported parcel overlength, and recovery of feeder abnormal state prompted `没有空闲机器人`.
+  - Overview screenshot at `2026-04-09 16:33:54` for `M111-SITE-1` shows `D002` near the right-side `A2-11` / `B2-15` boundary with an orange top band, while `D004` and `D001` are displayed in central station lanes.
+  - The visible evidence supports a robot-position/receive-slot mismatch diagnosis path, but not a final root cause.
+
+- `m111-pt-0036` lacks RCS/scheduler logs, robot telemetry, task IDs, operation logs, physical video, feeder logs, and final resolution. Use it as a diagnostic routing pattern, not a confirmed final root cause.
+
+## Robot Direction Config Migration Collision
+
+Knowledge file: `docs/m111/knowledge/robot-direction-config-migration-collision.md`
+
+### First Checks
+
+1. Confirm robot provenance.
+   - Identify whether the robot came from M123, another layer, or another project with different direction conventions.
+   - Record robot ID, source project, target project, layer, and station/lane.
+2. Inspect persisted direction configuration.
+   - Check walking direction and receiving/throwing direction, not only robot model or firmware.
+   - Treat persisted configuration as live state after power loss; rebooting the robot does not prove the value was reset.
+3. Compare central-control feature parity.
+   - If the source project can set direction during add-robot but destination M111 cannot, this is version/feature skew.
+   - Upgrade or add the Mini Pro-style add-robot direction configuration flow for Mini Plus/M111.
+4. Validate traffic release.
+   - Before releasing robots into traffic, run a low-speed direction sanity test and confirm receive/throw orientation against the map and station layout.
+   - Include this in robot replacement and field maintenance handover.
+5. Continue only if direction is verified correct.
+   - If direction is correct, investigate map orientation, scheduler reservations, localization, obstacle handling, and robot-motion logs.
+
+### Evidence
+
+- Robot ID and source/target project or layer record.
+- Central-control add-robot configuration screenshots or API/config export for walking direction and receiving/throwing direction.
+- Robot parameter dump proving the persisted direction value before and after migration.
+- Startup collision video/photos and damaged anti-collision-post photos.
+- Scheduler/RCS and robot-motion logs around startup and collision.
+- Post-fix retest showing direction configuration can be set in the M111/Mini Plus add-robot flow and prevents recurrence.
+
+### Exclusions
+
+- Do not diagnose generic scheduler collision first when the source names reversed walking and receiving/throwing direction.
+- Do not treat damaged anti-collision posts as the root cause; they are collision consequences.
+- Do not classify this as embedded motion-control failure unless logs show configured and commanded direction are correct but physical motion is still wrong.
+- Do not blame field operation alone when the destination UI lacks the required direction configuration path.
+
+### Examples
+
+- `m111-pt-0057`: M111 used M123Pro robots and collided after startup, damaging two anti-collision posts. Source analysis says M123 upper layer had two robots with opposite running directions; direction was configured during central-control add-robot and persisted after power loss. A robot with opposite direction configuration was moved to M111, whose older central-control version lacked the add-robot direction configuration function, causing mismatch and collision risk.
+
+- `m111-pt-0057`: no local collision video/photos, central-control configuration screenshot, robot parameter dump, traffic logs, robot-motion logs, or post-fix retest are available. Use this as a configuration-provenance and feature-parity diagnostic pattern.
+
 ## M111 WRS Lift Module No Action After Second Scan
 
 Knowledge file: `docs/m111/knowledge/wrs-lift-module-no-action-after-second-scan.md`
@@ -309,6 +518,49 @@ Knowledge file: `docs/m111/knowledge/wrs-lift-module-no-action-after-second-scan
 - `m111-pt-0039`: visible text records first parcel at `15:13:47`, exception-slot fallback from layer 3 to layer 2 because no robot existed on layer 3, second scan at `15:13:49`, lift module received parcel but did not act, and a system unresponsive popup appeared about 1 minute later. Local image shows D002 on layer 2 with voltage `56.1`, state `完成抛送货品`, not restarting, and not locked.
 
 - `m111-pt-0039`: missing service logs, lift controller command/ack timeline, RF/CAN evidence, timeout popup screenshot, task/barcode/container IDs, robot availability, physical video, and final resolution.
+
+## WRS Return-plan Fixed System ID Mismatch
+
+Knowledge file: `docs/m111/knowledge/wrs-return-plan-fixed-system-id-mismatch.md`
+
+### First Checks
+
+1. Confirm the business object and site.
+   - The case is about WRS return plans, not robot movement or feeder hardware.
+   - Preserve the current site/corpus: M111.
+2. Confirm the wrong execution system ID.
+   - Screenshot shows return-plan list at `2026/04/13 10:32:23`.
+   - The selected plan is `未激活` and execution system is `M115`.
+3. Confirm activation failure.
+   - Screenshot at `2026/04/13 10:29:09` shows activation failed.
+   - Browser network panel shows request `POST /api/return-plans/1/activate`.
+4. Inspect creation-time system ID assignment.
+   - If API/import payload does not allow custom system ID, inspect service configuration or hard-coded default.
+   - In this case, source resolution says a fixed code configuration value was corrected and service rebuilt.
+5. Verify after fix.
+   - Create a new return plan in M111 by both Excel and API if both paths are supported.
+   - Confirm execution system ID is M111, activation succeeds, and no M115 records remain active for the M111 site.
+
+### Evidence
+
+- Return-plan list screenshot or DB row showing `执行系统` / system ID.
+- Create-return-plan request payload and service logs showing whether system ID was absent or overridden.
+- Activation request/response body for `/api/return-plans/{id}/activate`.
+- Config/code location of the fixed system ID.
+- Post-rebuild retest proving new plans use the correct M111 system ID and activate.
+
+### Exclusions
+
+- Do not start from robot, feeder, or WRS physical workflow when the plan system ID is wrong before activation.
+- Do not classify as browser/network failure solely because `/activate` fails; inspect the return-plan system ID first.
+- Do not ask operators to input system ID if the create flow intentionally does not expose that field.
+- Do not treat import success as plan correctness; verify persisted execution system ID before activation.
+
+### Examples
+
+- `m111-pt-0038`: M111 WRS return plan created successfully, but the list showed `执行系统` as `M115`, status `未激活`, and activation failed through `/api/return-plans/1/activate`. Source resolution was to change the fixed value in code configuration and rebuild the service.
+
+- `m111-pt-0038`: raw API payload/response, backend logs, DB row, code diff, deployment config, and post-rebuild retest record are not local. Root cause confidence is medium-high because source resolution directly names fixed-value config/code correction.
 
 ## M111 WRS Timeout Rollback Versus Physical Parcel Delivery Divergence
 

@@ -68,3 +68,50 @@ Knowledge file: `docs/s321/knowledge/loading-belt-scan-stop-position-overlap.md`
 - `s321-pt-0137`: parcel `000158096177` / `1778217254335-12` scanned successfully, but because loading-belt stop and scan stop positions were effectively identical, the head stopped at `0.579878 m` while the waiting/scan boundary was `0.580000 m`; `0x02 包裹过扫描段` was not emitted. Source fix is to set loading-belt stop position 5 mm greater than scan stop position.
 
 - `s321-pt-0137`: missing raw full controller log, exact before/after config dump, and post-fix retest artifacts. The visible log and source analysis are enough for a high-value diagnostic rule, but final verification evidence is incomplete.
+
+## S321 RFID Small Tag Belt Transfer Read Window
+
+Knowledge file: `docs/s321/knowledge/rfid-small-tag-belt-transfer-read-window.md`
+
+### First Checks
+
+1. Confirm whether the fault is before or after scan acquisition.
+   - This branch is for low read-rate or delayed RFID acquisition.
+   - If logs already show `RFID-mqtt` receive and `parcel receive scan barcode`, use the scan-state/position branch instead.
+2. Compare static and dynamic read behavior.
+   - Static/top-down placement success but dynamic horizontal transfer delay points to read-window geometry.
+   - Investigate antenna field exposure time, tag orientation, package edge position, and transfer speed before blaming RCS scheduling.
+3. Inspect tag/package variables.
+   - Small `5cm x 3cm` tag.
+   - Transparent garment bag, folds, glare, and tag near the package surface/edge.
+   - Supplier feedback says RFID tag quality varies and some garments contain silver thread that may affect reads.
+4. Evaluate mitigation candidates.
+   - Tilting the RFID reader did not solve the low read-rate in this case.
+   - A fixed wait after unread scan can reduce efficiency and still fail when the tag is outside the readable field.
+   - Moving the RFID reader/read gate to the throwing/first segment lets the system hold unread parcels before release and lets the operator reposition them.
+5. Verify the gated-release flow.
+   - RFID read success should occur before RCS releases/controls the throwing segment belt.
+   - If unread, the package remains on the first segment and can be repositioned.
+   - Retest must cover both read success and throughput against the `1200件/小时` target.
+
+### Evidence
+
+- Raw RFID reader logs or vendor software screenshots showing failed/successful reads and latency.
+- RCS/MQTT logs proving whether and when the RFID code was reported.
+- Reader antenna mounting position/angle before and after relocation.
+- Feeder speed, package path, tag side/orientation, and package edge position.
+- Tag sample matrix across tag type, garment material, and silver-thread garments.
+- Throughput test evidence after the relocation, especially whether `1200件/小时` is reached.
+
+### Exclusions
+
+- Do not merge with S321 scan-success/position-threshold failures; this case is about RFID acquisition before reliable scan success.
+- Do not diagnose robot pickup or mission assignment first when the evidence is unread/delayed RFID acquisition.
+- Do not claim the fixed-delay approach solves the case unless the unread edge/orientation cases become readable and throughput remains acceptable.
+- Do not call closure from the `1060件/小时` result alone because the source records a `1200件/小时` contract target.
+
+### Examples
+
+- `s321-pt-0138`: a `5cm x 3cm` small RFID label on a transparent garment bag read successfully when placed top-down on the reader belt, but often delayed during horizontal belt-to-belt transfer. Tilting the reader did not solve the issue. The operationally useful fix was moving the RFID read gate to the throwing/first segment so unread packages stay accessible until RFID read success.
+
+- `s321-pt-0138`: raw RFID/RCS/MQTT logs, reader configuration, controlled tag/material tests, and formal post-change `1200件/小时` throughput proof are missing.

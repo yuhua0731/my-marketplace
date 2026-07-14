@@ -5,7 +5,9 @@
 - In the OmniFlow 2F dispatch test area, one Ant reports `DM code lost` / `FUTURE_STATE_NOT_MATCH` and stops near a path node.
 - Another Ant receives a route through the same node or corridor and physically collides with the stopped robot.
 - Follow-on robots may then collide in sequence because the first stopped robot becomes an unplanned obstacle.
-- Normal ping to robot IPs can still show 0% loss, while the robot-local `lan1` / DM camera link is flapping.
+- Ordinary ping to some robot IPs can remain low-loss/low-latency while the
+  robot-local `lan1` / DM camera link is flapping. Treat ping as path evidence,
+  not as proof that the camera Ethernet segment is healthy.
 - Robot-side failure may occur before the upstream command-status view catches up when MQTT disconnects during or after the DM loss window.
 
 ## Fault Tree
@@ -14,6 +16,7 @@
   - In `test-floor-traffic-pt-0008`, source text says A3772 reported `DM code lost` at `01:59:37` and stopped near `N3`.
   - A3767 then executed `A3767-S46169-2026-04-08T17:59:37.818Z-command-label-6` from `N1` toward `N3` and collided with A3772.
   - The monitoring video thumbnail shows the relevant 2F area at `2026-04-09 02:03:28`, but the collision point is a blind spot.
+  - Recovered whiteboard `014` is a post-collision photograph labeling A3772 at the front and A3767 immediately behind; whiteboard `015` is a route sketch labeling N1/N2/N3, A3772 nearest N3, and A3767 immediately behind toward N2. These support the source-reported physical layout, not dynamic order or scheduler reservation state.
 - Confirmed branch: A3772 had local DM/barcode link symptoms before the stop.
   - `011-source-O2T4bo311oT5LOxJuJGcPKybn5e.log` shows `gvsp poll timeout`, `gvcp poll timeout`, `failed to receive success ack`, and barcode heartbeat failures before the final stop.
   - At `2026-04-08T17:59:36Z`, A3772 logs `DM LOST, distance without barcode update: 3005.832722 mm`.
@@ -22,6 +25,9 @@
 - Confirmed branch: A3772 local `lan1` link flapped during and after the failure window.
   - `010-source-Jv0zbRPa0okCzzxfCs1czK0UnWf.log` shows dense `lan1: Link is Down` / `Link is Up - 100Mbps/Full` events from `2026-04-08T17:59:34Z` through the following minutes.
   - Image evidence also shows the same `lan1` flapping around the event.
+  - For `test-floor-traffic-pt-0008`, the revision-522 proof pack reviewed 4 logs and 9 images: `010` has 19 `lan1: Link is Down` and 17 `lan1: Link is Up` events; `011` has 14 `gvsp poll timeout`, 13 `gvcp poll timeout`, 3 heartbeat/packet failure groups, one `DM LOST` at `2026-04-08T17:59:36Z`, and one `COMPLETE_FAILURE` at `17:59:37Z`; `012` has 1,432 down and 1,450 up events through `2026-04-13`; `013` has 520 down and 491 up events on `2026-04-15` after cable-swap context.
+  - Newly visible image `016-image-QJDkbXZFkobiPPxN36ecd7RonOh.png` independently shows repeated A3772/Wormhole `lan1` Down/Up transitions from `2026-04-12T22:01:26Z` through `2026-04-13T05:45:14Z`; it corroborates persistence but still does not isolate the failed component.
+  - Training pack: `training/test-floor-traffic/case-packs/test-floor-traffic-pt-0008.md`.
 - Confirmed branch: A3778 repeated the same failure pattern in `test-floor-traffic-pt-0107`.
   - A3778 command `A3778-S55772-2026-05-05T16:29:51.767Z-command-label-0` starts as `PROCESSING` for a `MOVE` to `coordY=102000`.
   - At `2026-05-05T16:29:58Z`, A3778 logs dense `gvsp poll timeout` and `gvcp poll timeout`; at `16:29:59Z`, barcode heartbeat logs `failed to receive success ack`, `failed to send packet`, and `failed to get heartbeat status`.
@@ -37,8 +43,10 @@
   - Determine whether scheduler knew A3772 was failed near `N3`, whether reservation/future-state occupancy was released incorrectly, and whether the blind spot/route segment had conflict protection.
   - In `test-floor-traffic-pt-0107`, source text says A3769 hit A3778 around `00:30:28`; this needs A3769 route/reservation logs to prove the scheduling branch.
 - Excluded branch for this case: broad robot network outage as the primary explanation.
-  - Screenshots show ordinary ping to A3767/A3772 IPs around `02:02` with 0% loss and low latency.
+  - Around `02:02`, screenshots show A3767 addresses `.134/.135` at `0%` rolling loss and A3772 addresses `.140/.141` at `5%` rolling loss, all with low single-digit-millisecond average latency.
+  - These narrow samples do not establish a whole-site/AP outage and do not prove the robot-local camera Ethernet segment healthy.
   - This does not exclude DM camera local link failure on A3772 `lan1`.
+- Media boundary for this case: the local video is useful as 2F test-area scene/time evidence, but the source says the collision point is a monitoring blind spot. The recovered whiteboards show post-collision lineup and source-reported route geometry; neither proves dynamic order or scheduler state by itself.
 
 ## Evidence Needed
 
@@ -48,7 +56,7 @@
 - A3778 robot logs before first stop: `A3778-S55772`, DM/barcode, `lan1`, MQTT disconnect/reconnect, future-state, and command status.
 - A3769 command timeline and scheduler decision logs around local `2026-05-06 00:30:01` to `00:30:39` to confirm why it entered A3778's stopped/conflict area.
 - RCS/RMS/SAS reservation state for `N1`, `N2`, `N3`, and the relevant corridor before and after A3772 failure.
-- Full video or whiteboard export if physical collision sequence or blind spot boundary matters.
+- Full camera coverage of the blind spot if physical collision sequence matters; recovered whiteboards provide only post-collision layout and a source-authored route sketch.
 - Hardware swap results: DM camera cable, camera, Wormhole board, switch port, and whether the fault follows the robot or component.
 
 ## Logs And Files To Inspect
@@ -61,6 +69,8 @@
   - `assets/test-floor-traffic-pt-0008/012-source-LlJPbOjo4obliexL2FscHoibnHb.log`
   - `assets/test-floor-traffic-pt-0008/013-source-MXzDbI40foEYDsxRQxEcJbsrnKd.log`
   - `assets/test-floor-traffic-pt-0008/*image*`
+  - `assets/test-floor-traffic-pt-0008/014-whiteboard-UkWFw17PFhaxwNbhxCmcTZe4nuf.{png,json}`
+  - `assets/test-floor-traffic-pt-0008/015-whiteboard-GzqswIgtAhISdhbKO75cchoSnke.{png,json}`
 - Local case: `cases/accepted/test-floor-traffic/0107-IweOwFgkRi9Qx6kkDPocdJjtnaf-2026-05-06-二楼蚂蚁调度测试撞击问题.md`.
 - Local assets:
   - `assets/test-floor-traffic-pt-0107/007-source-EjSGbn7lLo8xBRxgGTyc6T2AnPg.log`
@@ -91,7 +101,7 @@
 - Do not treat `MQTT client connected!` after recovery as proof the movement was safe; compare failure time, reconnect time, and command-status publish time.
 - Do not treat `Missing block(s)` after reconnect as root cause by itself; it is usually recovery/stale stream evidence after local link loss.
 - Do not claim physical link root cause from one event alone; confirm with cable/camera/board swaps and whether lan1 flapping follows the component.
-- Do not use blind-spot video as proof of collision order; use logs for order and video only for scene/time support.
+- Do not use blind-spot video or post-collision whiteboards as proof of dynamic collision order; use robot and scheduler timelines, while media supports scene and geometry only.
 
 ## Confirmed Examples
 
@@ -107,5 +117,7 @@
 
 - Start with `robot-motion` for DM read loss, future-state mismatch, stopped pose, and collision order.
 - Add `network-infra` for `lan1`, GVSP/GVCP, camera Ethernet, connector, and board-port instability.
+- Add `embedded-software` for NXP barcode heartbeat/GVSP/GVCP handling,
+  `DM LOST`, future-state checks, command completion, and recovery state.
 - Add `scheduler-traffic` for reservation/interlock behavior after a robot stops near `N3`.
 - Add `vision-media` only to confirm scene, blind spot, and physical sequence when the video covers it.

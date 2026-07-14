@@ -14,58 +14,67 @@ Use this as the human-readable entrypoint before specialist routing.
 ## Route Order
 
 - Reboot, shutdown, charging, low voltage: embedded-software first, then can-bus/scheduler/network.
+- Shutdown blocked after robot lock/manual lock: scheduler-traffic first, then embedded state-machine only if logs show command/state failure.
 - DM code loss, deviation, angle, collision precursor: robot-motion first, then embedded/can-bus/media.
 - Disconnect, AP, MQTT, Kafka, RVS, site-wide service symptoms: network-infra first.
 - Lift, tote, fork, arm, PT/PD, quick stop: handling specialist plus embedded/can-bus/media.
+- Mechanical scrape, bracket contact, drag-chain sag, rail interference: vision-media first, then robot-motion/hardware evidence; embedded only if motion logs implicate control behavior.
 - Task assignment, locks, no-action, deadlock/interlock: scheduler-traffic first.
+- Robot ALLCAN-LED or body state lights stuck on initialization color: embedded-software first, then can-bus/media if state-frame or visual evidence exists.
 - WLED/HLED/light strip, workstation sensor/display/operator station: workstation; do not classify as Ant only because an Ant was nearby.
 
-## Leisai Lift Homing Torque Retry Failure
+## Leisai Lift Homing Controlword Parse Loss
 
-Knowledge file: `docs/m129/knowledge/leisai-lift-homing-torque-retry.md`
+Knowledge file: `docs/m129/knowledge/leisai-lift-homing-controlword-parse-loss.md`
 
 ### First Checks
 
-1. Start from homing sequence and torque evidence.
-   - If logs show repeated homing torque checks or retry limits, prioritize homing firmware/control logic before scheduler task logic.
-   - If no torque or homing logs exist, require raw motor/controller logs before confirming this pattern.
-2. Check Leisai drive firmware and model.
-   - Record drive model, firmware version, communication port, and whether the same version is used on a known-good project.
-   - In this case, Motion Studio showed `iSV2-CAN8075`, firmware `1.06`, `IN:6, OUT:3`.
-3. Inspect CAN/controlword sequence around homing.
-   - Use raw candump when available; screenshot-only CAN evidence is not enough for full decoding.
-   - Look for repeated motor command/status frames before and after the downward travel, reverse, and stall.
-4. Separate drive firmware bug from mechanical obstruction.
-   - If the lift hits the physical limit before reversing and the drive has no persistent alarm, firmware/homing logic remains high-priority.
-   - If mechanical jam, sensor damage, or drive alarm is visible, inspect hardware before firmware replacement.
-5. Verify remediation with the same homing test.
-   - Updating Leisai firmware or replacing the drive with a known-good M123-equivalent software version must be followed by repeated homing attempts without physical-limit impact or mid-travel stall.
+1. Separate command generation from command application.
+   - Verify the host emits the complete controlword sequence and that CANopen SDO/PDO traffic is present.
+   - Successful SDO write responses prove wire-level acceptance into the object dictionary, not that the drive's internal state machine consumed every transition.
+2. Decode drive state only with an explicit mapping.
+   - Preserve CAN IDs, bytes, timestamps, and source labels.
+   - If the source identifies a standard CiA402 statusword, inspect `operation enabled`, `fault`, `target reached`, `homing attained`, and `homing error`; keep the decode provisional until EDS/DBC/PDO mapping confirms it.
+3. Use a cross-swap matrix to localize the fault.
+   - Record project, drive/motor serial, firmware checksum/build, retained parameter set, cables, and mechanical load for every swap.
+   - If the symptom follows the moved unit to a known-good project, prioritize drive firmware, retained parameters, and unit hardware over host scheduling or project wiring.
+4. Compare firmware and parameters independently.
+   - A displayed version difference is a clue, not enough to separate firmware from parameter drift.
+   - Compare full parameter exports, homing method, speeds, acceleration, torque threshold, retry limit, origin/limit polarity, firmware build, and checksum.
+5. Correlate the physical sequence with state transitions.
+   - Capture downward travel, hard-stop contact, torque threshold crossing, reverse, origin input transition, retry counter, statusword, and final stop.
+   - Repeated torque snapshots without the transition window do not establish what triggered reverse or stall.
+6. Verify closure.
+   - After firmware correction or unit replacement, run repeated cold- and warm-start homing with synchronized CAN, embedded log, sensor, position, speed, and torque evidence.
+   - Require no physical-limit impact, no mid-travel stall, homing-attained state, stable origin, and no hidden alarm.
 
 ### Evidence
 
-- Raw NXP/embedded logs around homing start, torque detection, reverse, retry count, and stall.
-- Raw candump or pcap around the fault, not only screenshots.
-- Leisai drive model, firmware version, parameter export, and comparison with known-good project configuration.
-- Video or photo sequence of the lift moving down, touching physical limit, reversing, and stopping.
-- Retest evidence after firmware update or drive replacement.
+- Raw candump/pcap with EDS/DBC/PDO map and bus error counters.
+- Exact host controlword writes, SDO responses, drive statusword, and homing bits in one synchronized timeline.
+- Drive/motor serials, exact swapped-component inventory, firmware checksum/build, and complete parameter exports.
+- Origin/limit inputs, position demand/actual, speed, current/torque, retry state, and physical video.
+- Vendor defect report or firmware diff plus repeated post-fix homing results.
 
 ### Exclusions
 
-- If a drive alarm other than `Err000` is active, inspect the alarm reason before applying this rule.
-- If torque/current evidence is absent, do not infer this pattern from "回原点失败" alone.
-- If the lift fails before downward travel or never reaches the physical limit, inspect origin sensor, wiring, CAN communication, and motion enable sequence.
-- If the same drive firmware works after parameter export/import but without firmware replacement, check parameter mismatch before concluding a firmware bug.
+- Do not classify successful SDO acknowledgements as successful command application or successful homing.
+- Do not blame the host for a missing command when the exact command and write response are visible in the relevant cycle.
+- Do not classify all `回原点失败` cases as this fault; require the hard-stop/reverse/stall pattern plus command, version, vendor, or swap evidence.
+- Do not interpret `Err000 / 没有报警` as a healthy homing state machine.
+- Do not decode `0x18F/0x28F/0x48F` into engineering signals without EDS/DBC/PDO mapping.
+- Do not conclude firmware alone from a swap test unless retained parameters and swapped hardware are controlled.
+- Do not claim closure without exact fixed build identity and repeated post-fix homing evidence.
 
 ### Examples
 
-- `m129-pt-0055`: M129 No.1 lift module homing kept moving downward until hitting the physical limit; after excessive torque triggered reverse-up origin search, it could stall halfway.
-  - Source resolution: ask Leisai to fix the bug and update M129, or replace the M129 Leisai motor with one using the same software version as M123.
-  - Log screenshot at `2026-03-19T10:50:31.530721+0800` repeatedly shows `ERROR general_functions.c:773 torque = -290, exception_torque = 1000, max_homing_retry_count = 2`.
-  - CAN screenshot around `2026-03-19 10:47:22` shows repeated `can0 28F [4] 37 07 C0 FE` with related `18F` and `48F` frames.
-  - CAN/control screenshot around `2026-03-19 10:46:50` shows repeated `can0 40F [2] 0B 00` and later `60F/58F` frames annotated as command/status values including `0B`, `00`, `80`, `06`, `07`, and `0F`.
-  - Motion Studio screenshot shows drive model `iSV2-CAN8075`, firmware `1.06`, `IN:6, OUT:3`.
-  - Motion Studio alarm page shows `Err000 / 没有报警`, so no persistent drive alarm is visible in that screenshot.
-  - Chat screenshot gives the stop-location clue `1F-b-80-7-F-1F`.
+- `m129-pt-0055`: M129 No.1 lift intermittently hit the physical limit, reversed, and stopped mid-travel.
+  - The source reports about one reproduction in ten M129 homing attempts.
+  - The visible host sequence sends `0B -> 00 -> 80 -> 00 -> 06 -> 07 -> 0F -> 1F`; SDO writes receive successful responses.
+  - The source labels `28F` bytes `37 07` as statusword `0x0737`; provisional CiA402 interpretation has no fault and no homing-attained bit.
+  - Motion Studio shows `iSV2-CAN8075` firmware `1.06`; M123 is source-reported as `1.04` and did not reproduce in 50 attempts.
+  - Installing the M129 unit on M123 reportedly reproduced the same issue, strongly localizing the problem to the moved unit/firmware/parameters.
+  - Leisai personnel reported controlword parsing loss; the source proposes a vendor firmware fix or an M123-equivalent software version.
 
-- `m129-pt-0055`: Raw candump, raw embedded logs, drive parameter export, and post-fix retest logs are not local; available CAN/log evidence is screenshot-based.
-- `m129-pt-0055`: The final fixed Leisai firmware version is not stated in the local case body.
+- `m129-pt-0055`: no raw capture, PDO map, full parameter comparison, exact swapped-component inventory, vendor defect artifact, fixed firmware build, or post-fix retest is available.
+- `m129-pt-0055`: two visible cycles write homing method `0x17` and `0x1B`; the reason and expected behavior are undocumented.

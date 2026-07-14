@@ -1,94 +1,111 @@
 # Component Test Motor Drive Emergency Stop Knowledge
 
 source_set: `component-test-pt-0077`, `component-test-pt-0079`
-case_count: 2 focused 1000W climb-motor emergency-stop cases
-status: runtime routing rules for motor braking/disable behavior under physical emergency stop
+case_count: 2 focused 1000W climb/vertical motor emergency-stop cases
+status: runtime rules for braking, holding, CANopen disable, and loaded safety
+runtime_area: `omniflow.component_test.motor_drive_emergency_stop`
+runtime_knowledge: `component-test/knowledge/motor-drive-emergency-stop.md`
 
 ## Symptoms
 
-- Mantis/Spider vertical axis carries load, descends, then a physical emergency stop is triggered.
-- Drive does not immediately hold/brake; payload continues falling or overspeeding.
-- Descending E-stop may generate back EMF/regenerative voltage and drive overvoltage alarms.
-- Example `component-test-pt-0077`: Mantis/spider `003`, Flowser/Xinliu `1000W` climb motor, `30KG` load, descending physical E-stop, overvoltage error, about `4cm` slide.
-- Example `component-test-pt-0079`: J38A11SP, 30 kg load, descending at about `2201 rpm` when E-stop was triggered; speed rose up to `4153 rpm` before hitting the lower limit block.
-- Later empty-load tests still showed delayed stopping at about `2500 rpm` / `2275 rpm` under some parameter/firmware combinations.
+- Mantis/Spider vertical mechanism descends under load and continues falling or overspeeding after physical E-stop.
+- Drive may report overvoltage during regenerative descent, fail to hold immediately, or show application-level controlword timeout.
+- `component-test-pt-0077`: Flowser/Xinliu 1000W motor, 30KG descent, overvoltage and about 4cm slide.
+- `component-test-pt-0079`: WECON 1000W, E-stop near 2201rpm, source-reported rise to 4153rpm and lower-limit impact.
 
 ## Fault Tree
 
-1. Preserve the mechanical safety sequence first.
-   - Record load, direction, speed, acceleration, trigger time, and whether the lower limit block was hit.
-   - Do not treat E-stop as proof that the drive entered torque-holding/braking immediately.
-2. Check motor/drive parameter set before firmware or mechanism replacement.
-   - `component-test-pt-0079` field resolution tested `605A:00 = 2`, `pn00b` back to default `10ms`, and `pn00A 2000 -> 3000`.
-   - After `pn00A -> 3000`, empty-load descent at about `2447 rpm` stopped immediately in the visible source record.
-3. Correlate NXP disable/enable controlword behavior.
-   - Downloaded NXP log `assets/component-test-pt-0079/023-source-OyADb5RPqoFnkUxMrp0c7bYWnPb.log` contains repeated `node402: failed to set control word timeout` and `failed to disable foot motor 1/2/3/4`.
-   - The same log later shows `Reset cause: External pin reset` and CANopen stack re-initialization.
-4. Check regenerative overvoltage branch for descending E-stop.
-   - `component-test-pt-0077` source says descending physical E-stop produced back EMF; detected voltage exceeded threshold and triggered overvoltage warning.
-   - No overvoltage module: voltage rose to `90V`, with damage risk.
-   - With overvoltage protection module: voltage rose to `82V`, lower but still with optimization margin.
-   - If warnings remain after module installation, inspect drive thresholds, deceleration/braking parameters, and module sizing/mounting.
-5. Separate four branches:
-   - drive braking parameter branch: E-stop command received, but stopping/braking parameter behavior is unsafe;
-   - CANopen/controlword branch: NXP cannot disable or command the drive in time;
-   - power/reset branch: E-stop or related wiring causes controller/drive reset and invalidates normal disable sequence.
-   - regenerative overvoltage branch: descending load energy raises DC bus above threshold during E-stop.
-6. Use video and oscilloscope/drive plots for physical confirmation.
-   - In this case, videos and drive parameter screenshots are essential evidence; log text alone does not prove whether the payload fell or held.
+1. Preserve physical safety evidence first.
+   - Record load, direction, speed, acceleration, trigger point, fall distance, lower-limit clearance, and brake/holding state.
+   - An E-stop input or quick-stop state is not proof that a loaded vertical axis stopped safely.
+2. Separate drive brake-command parameter behavior from CAN/application behavior.
+   - For WECON 34.57, capture `605A:00`, `Pn00A`, `Pn00B`, and `PnA87.13` from the tested drive.
+   - In `component-test-pt-0079`, baseline `Pn00A=2000`, `Pn00B=120`, `PnA87.13=enabled`; chat says `605A:00=0` and recommends mode `2` plus `Pn00B=10ms`.
+   - `Pn00B=10` alone still had delayed empty-load stopping and a visible minimum near `-4247rpm`.
+   - `Pn00A=3000`, `Pn00B=10` had the best visible empty-load result: E-stop near `-2447rpm`, minimum near `-2580rpm`, source-reported immediate stop.
+   - Returning to `Pn00A=2000` with later firmware again showed delayed stop and minimum near `-4091rpm`. This makes `Pn00A` a high-value controlled variable, not a loaded safety conclusion or a confirmed direct root cause.
+   - Preserve the exact WECON UI labels: `Pn00A` is `旋转时，电磁制动器抱闸解除时速度设定`; `Pn00B` is `伺服ON时制动器指令松开延迟时间`. They are electromagnetic-brake release parameters, not braking-resistor power/resistance.
+3. Decode CAN before accepting an application timeout string.
+   - The four pt-0079 pcapng files are SocketCAN link type `227`, not unusable payloads.
+   - During all four event windows, SYNC continues at about 10ms and nodes 1-6 retain heartbeat state `0x05`; complete bus loss is excluded.
+   - The same NXP boot log maps nodes 1-4 to `FOOT_MOTOR_BOTTOM/TOP/LEFT/RIGHT` and nodes 5/6 to `ARM_MOTOR_RIGHT/LEFT`.
+   - Shutdown SDO `0x6040=0x0006` is sent sequentially to FOOT nodes 1-4. Nodes 1-3 return matching SDO download responses within 0.34ms; FOOT_RIGHT node 4 returns no matching SDO download response in the next second in any capture, although its heartbeat remains operational.
+   - NXP still logs `failed to set control word timeout` for nodes 1-3 despite their SDO download responses. Inspect SDO transaction matching, callback/event delivery, expected post-write state, and timeout ownership separately from CAN physical-layer ACK and protocol response.
+4. Keep ARM quick-stop faults separate from FOOT vertical evidence.
+   - ARM nodes 5/6 transition from a statusword-like `0x0037` to `0x0017`, then emit CANopen EMCY error code `0x3121` (decimal `12577`) and reach `0x0538` roughly 3.1s later.
+   - This is a concurrent ARM branch. Do not label it as the FOOT_RIGHT node-4 root cause without a causal link.
+   - The vendor meaning of `0x3121` is not proven by the available assets. Do not label it low-voltage, overvoltage, or another named drive fault without the exact WECON alarm table.
+5. Time-align reset and power evidence.
+   - pt-0079 log `023` contains `Reset cause: External pin reset`, but it follows an earlier INIT failure and occurs about 134s before the later E-stop event in that file.
+   - Treat it as a separate power/reset branch, not proof that the later E-stop immediately rebooted the controller.
+6. Check regenerative energy independently.
+   - pt-0077 source attributes its alarm to descending-load back EMF/DC-bus voltage above threshold and records `90V` without versus `82V` with a protection module.
+   - pt-0079 does not prove a calibrated WECON overvoltage alarm or DC-bus peak. Do not import the pt-0077 cause solely because both cases involve descending E-stop.
 
 ## Evidence Needed
 
-- Operation video covering the E-stop trigger, load fall/hold, and lower-limit impact.
-- NXP log around trigger time, including node402 controlword writes, disable attempts, and reset cause.
-- CAN pcap/candump around trigger time for controlword/statusword changes.
-- Drive parameter screenshots or export for `605A:00`, `pn00A`, `pn00b`, and braking/deceleration parameters.
-- Speed, torque, DC-link voltage, and motor voltage/current curves from the drive tool.
-- Overvoltage module specification, wiring, rated clamp/dissipation ability, and mounting plan.
-- Before/after DC bus peak captures for no-module versus protected runs, including repeated tests.
-- Firmware version used in each test round.
+- Synchronized video showing physical trigger and vertical-axis motion in one view.
+- Repeated loaded post-change tests at the original speed/acceleration, with fall distance and lower-limit clearance.
+- Raw drive export with signal definitions, parameter export, firmware version, statusword, torque/current, speed, and DC-link voltage.
+- CAN pcap/candump around the trigger, including `0x6040` request/response, heartbeat, EMCY, and PDO/status transitions.
+- NXP event window plus SDO client transaction/callback traces and expected statusword condition.
+- Node-4 wiring/connector/termination checks under motion and a controlled node/drive swap if permitted.
+- For regenerative cases, protection-module rating, wiring, clamp/dissipation data, alarm threshold, and repeated waveform captures.
 
 ## Logs And Files To Inspect
 
-- `assets/component-test-pt-0079/023-source-OyADb5RPqoFnkUxMrp0c7bYWnPb.log`
-- `assets/component-test-pt-0079/019-source-XB3XbLMNfoGlGAxYBNFcQB8Tni5.pcap`
-- `assets/component-test-pt-0079/022-source-SmgsbhTSoo5koZxDu8ucnuZEn1e.pcap`
-- `assets/component-test-pt-0079/025-source-JVgHbShGAohXvFxYhbhc6tXWnXc.pcap`
-- Operation videos under `assets/component-test-pt-0079/`.
-- Drive screenshots under `assets/component-test-pt-0079/*.png`.
+- NXP: `014-source-T750...log`, `020-source-EvHW...log`, `023-source-OyAD...log`, `026-source-AZL...log`.
+- CAN: `015-source-VdF...pcap`, `019-source-XB3...pcap`, `022-source-Smgs...pcap`, `025-source-JVg...pcap`.
+- WECON images: recovered baseline speed plot `027-image-SjH...png`, parameter images `002/003/007/009`, and follow-up plots `008/010/011`.
+- Video: original loaded-looking movement `013`, button close-up `018`, empty-load follow-ups `021/024`.
 
 ## Likely Causes
 
-- Unsafe or mismatched emergency-stop/braking parameter set on the WECON 1000W drive.
-- Descending load regenerative energy raises DC bus voltage above drive threshold.
-- Overvoltage protection module is undersized, poorly mounted, or not paired with correct braking/deceleration parameters.
-- Controlword timeout during disable path, causing delayed or failed motor disable.
-- Controller/drive external reset during the E-stop window.
-- Firmware/drive parameter combination that only partially resolves unloaded behavior and must still be verified under load.
+- These are investigation branches, not a confirmed or ranked root cause. The evidence does not justify naming `Pn00A`, node 4, application timeout handling, or ARM EMCY as the single initiating cause.
+- Unsafe or mismatched drive stop/braking parameters for the tested load and firmware.
+- FOOT_RIGHT node-4 SDO/control path that does not return the matching SDO download response even while heartbeat/PDO traffic remains active.
+- NXP SDO completion or post-write state handling that times out despite valid node 1-3 responses.
+- Mechanical brake/holding torque margin insufficient for loaded descent.
+- Separate ARM-node quick-stop/EMCY behavior during whole-machine E-stop.
+- In regenerative cases, DC-bus energy above drive/protection limits.
 
 ## Exclusion Checks
 
-- If loaded vertical-axis video is missing, do not claim the revised parameter set is safe under load.
-- If only peak values such as `90V` and `82V` are visible, do not claim final closure without rated limits, alarm threshold, waveform duration, and repeated retest.
-- If overvoltage warning remains after adding a protection module, do not call the module-only fix complete.
-- If NXP can set controlword and statusword changes immediately, focus on drive braking parameter behavior rather than CAN timeout.
-- If `Reset cause: External pin reset` appears near the event, do not analyze the case as pure drive parameter behavior.
-- If the motor stops immediately after `pn00A -> 3000` only in empty-load testing, keep load-bearing verification open.
-- Do not collapse lower-limit impact into a mechanical fault until drive braking and disable timing are checked.
+- If SYNC and all node heartbeats remain operational, do not diagnose total CAN loss.
+- If a node returns an immediate SDO response but the application reports timeout, do not describe it as wire-level no-response; inspect client/state handling.
+- If node 4 lacks the matching SDO download response but heartbeat remains `0x05`, do not call it fully offline; isolate SDO server/config/state and physical-path causes.
+- Do not map node 5/6 ARM EMCY `0x3121` onto the FOOT vertical mechanism without the boot-time device map and a causal trace.
+- Do not assign vendor semantics such as low-voltage or overvoltage to `0x3121` without the exact drive alarm table.
+- Do not use `tcpdump: UNSUPPORTED` as proof that SocketCAN pcapng cannot be decoded.
+- Do not call `Pn00B=10` a fix when the empty-load plot still overspeeds.
+- Do not call `Pn00A=3000` safe from one empty-load run; repeat the original 30KG condition.
+- Do not call `Pn00A` mismatch the direct root cause while loaded proof is absent and the node-4/application branches remain unresolved.
+- Do not reinterpret `Pn00A/Pn00B` as regenerative-braking resistor power/resistance. Use the original UI labels and keep the pt-0077 overvoltage branch separate.
+- Do not associate a reset with an event unless timestamps place it in that event sequence.
+- Firmware/config files prove contents, not installation; require runtime version evidence.
+- Do not import the pt-0077 overvoltage cause into pt-0079 without calibrated WECON alarm/voltage evidence.
 
 ## Confirmed Examples
 
-- `component-test-pt-0077`: Flowser/Xinliu 1000W climb motor on Mantis/spider `003`. With `30KG` load descending, physical E-stop caused overvoltage error and about `4cm` slide. Source analysis attributes the alarm to back EMF/regenerative voltage exceeding threshold. Supplier recommended an overvoltage protection module; follow-up comparison records `90V` without the module and `82V` with the module, but notes module installation difficulty and remaining overvoltage warning that may need parameter tuning.
-- `component-test-pt-0079`: WECON 1000W motor under physical E-stop. Source text records unsafe descent under 30 kg load, parameter experiments, and a later immediate stop when `pn00A` was changed to `3000` in empty-load testing. NXP evidence includes controlword timeout and external reset markers.
+- `component-test-pt-0077`: source-reported regenerative overvoltage during 30KG descending E-stop, about 4cm slide, and `90V` versus `82V` comparison with a protection module. Final loaded closure remains absent.
+- `component-test-pt-0079`: current Feishu revision 673 and all 27 visible evidence items were reviewed. Baseline drive settings and speed plot confirm unsafe behavior; four NXP/CAN pairs reproduce the same node-specific shutdown sequence.
+- `component-test-pt-0079`: all four CAN captures show continuous bus operation, immediate SDO download responses from FOOT nodes 1-3, no matching shutdown response from FOOT_RIGHT node 4, and ARM-node 5/6 EMCY `0x3121`.
 
 ## Unresolved Examples
 
-- `component-test-pt-0077`: local assets are absent; waveform screenshots, voltage/current logs, module specification, exact drive thresholds, final parameter values, and loaded post-fix retest are missing.
-- `component-test-pt-0079`: final loaded verification after parameter/firmware changes is not proven by the visible text; treat loaded safety as unresolved until video/logs confirm it.
+- `component-test-pt-0077`: exact drive thresholds, protection-module sizing, raw waveforms, and repeated loaded post-fix result remain missing.
+- `component-test-pt-0079`: cause of node-4 SDO no-response and the application timeouts despite node 1-3 SDO responses remains unresolved.
+- `component-test-pt-0079`: no synchronized trigger/motion video, official parameter semantics for the exact firmware, or repeated 30KG post-change safety result exists.
+
+## Operational Conclusion
+
+- Root cause is not confirmed. The operationally sufficient conclusion is that the original loaded E-stop behavior is unsafe and remains unclosed.
+- `Pn00A=3000` is the strongest empty-load parameter lead, while node-4 SDO no-response and NXP timeout handling are independently confirmed abnormal branches. Current evidence cannot rank one as the initiating cause.
+- Final closure requires a synchronized, repeated 30KG test with the actual parameter/firmware export and aligned drive/CAN/application traces.
 
 ## Specialist Routing
 
-- `can-bus`: CANopen controlword/statusword timing, SDO/heartbeat, pcap alignment.
-- `embedded-software`: NXP reset cause, node402 state machine, firmware version.
-- `mantis-handling`: vertical load, fall distance, lower-limit impact, mechanical safety.
-- `vision-media`: E-stop video and drive plot screenshots.
+- `can-bus`: SocketCAN decode, SDO request/response, heartbeat, EMCY, node-4 isolation.
+- `embedded-software`: SDO callback/state handling, timeout ownership, reset alignment, firmware/runtime version.
+- `mantis-handling`: vertical load, brake/holding margin, lower-limit clearance, loaded retest.
+- `vision-media`: synchronized E-stop/motion review and drive plot evidence boundaries.

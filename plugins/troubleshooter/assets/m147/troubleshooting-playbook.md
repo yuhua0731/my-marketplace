@@ -14,9 +14,11 @@ Use this as the human-readable entrypoint before specialist routing.
 ## Route Order
 
 - Reboot, shutdown, charging, low voltage: embedded-software first, then can-bus/scheduler/network.
+- Shutdown blocked after robot lock/manual lock: scheduler-traffic first, then embedded state-machine only if logs show command/state failure.
 - DM code loss, deviation, angle, collision precursor: robot-motion first, then embedded/can-bus/media.
 - Disconnect, AP, MQTT, Kafka, RVS, site-wide service symptoms: network-infra first.
 - Lift, tote, fork, arm, PT/PD, quick stop: handling specialist plus embedded/can-bus/media.
+- Mechanical scrape, bracket contact, drag-chain sag, rail interference: vision-media first, then robot-motion/hardware evidence; embedded only if motion logs implicate control behavior.
 - Task assignment, locks, no-action, deadlock/interlock: scheduler-traffic first.
 - Robot ALLCAN-LED or body state lights stuck on initialization color: embedded-software first, then can-bus/media if state-frame or visual evidence exists.
 - WLED/HLED/light strip, workstation sensor/display/operator station: workstation; do not classify as Ant only because an Ant was nearby.
@@ -54,6 +56,91 @@ Knowledge file: `docs/m147/knowledge/concave-parcel-multi-parcel.md`
 - None. `m147-pt-0147` remains `needs-assets` because IO logs were not present.
 
 - `m147-pt-0147`: station 2 concave parcel caused multi-parcel alarm; source claims upper-car light curtain triggered once, but root cause needs IO timeline confirmation.
+
+## M147 Lift-entry Belt Coordinate Boundary Causes Package-not-found And Light-curtain Alarm
+
+Knowledge file: `docs/m147/knowledge/lift-entry-belt-coordinate-boundary.md`
+
+### First Checks
+
+1. Confirm this is a lift-entry/package-tracking boundary fault, not a simple light-curtain false trigger.
+   - UI screenshot shows the exact alarm `提升机移动时上车段光幕传感器触发` at `2026-06-18 10:10:13`.
+   - Source text says the upper-car light curtain did not false-trigger; it was stably triggered.
+2. Inspect package-tracking coordinates at the same timestamp.
+   - Local log screenshot shows `pack_num: 7, package not found on belt`.
+   - The same screenshot shows `belt_start: 2.042000`, `belt_end: 3.062000`, `package_length: 0.243600`, and `package_tail: 3.062833`.
+3. Compare configured belt end with package tail and upstream boundary configuration.
+   - Source analysis says the upper-car segment tail coordinate is `3.063`, while belt end coordinate is `3.062`.
+   - The package tail `3.062833` is just beyond `belt_end: 3.062000`, so the tracker can judge the package tail outside the belt even though the light curtain remains physically triggered.
+4. Separate configuration boundary mismatch from sensor hardware failure.
+   - If a package is physically at lift entry and light curtain is stably triggered, but package tracing says not found on belt, prioritize coordinate/config consistency.
+5. Confirm package discharge/clearance state.
+   - Source note says package 7 did not discharge correctly from the feeder (`7号包裹没有正确排出供包机`).
+
+### Evidence
+
+- Raw feeder/conveyor logs around `2026-06-18 10:10:12` to `10:10:14`, not only screenshots.
+- Running configuration values for upper-car segment tail coordinate, belt start/end, scan/measure points, and lift-entry handoff point.
+- IO timeline for upper-car light curtain and lift-entry sensors at the same timestamp.
+- Video/frame sequence showing package 7 entering the lift and whether it remains on the feeder belt.
+- Post-config-change retest with `pack_num` trace showing no `package not found on belt` and no `提升机移动时上车段光幕传感器触发` alarm.
+
+### Exclusions
+
+- Do not diagnose light-curtain false trigger if source/video says the curtain is stably triggered by the parcel.
+- Do not replace the light-curtain sensor before comparing package tail and belt-end coordinates.
+- Do not route to concave-parcel multi-parcel unless evidence shows multiple detection windows or package geometry split; this case's key evidence is coordinate boundary mismatch.
+- Do not route to same-floor site dispatch unless robot/site reassignment logs appear; this case is feeder/lift-entry package tracking.
+- Do not close from UI popup alone; require coordinate/log evidence or a post-config-change retest.
+
+### Examples
+
+- `m147-pt-0145`: M147 Mini Pro site 2 parcel entered the lift at `2026-06-18 10:10:13` and UI reported `提升机移动时上车段光幕传感器触发`. Source analysis says upper-car segment tail coordinate `3.063` and belt end `3.062` are inconsistent. Local log screenshot shows `pack_num: 7, package not found on belt`, `belt_end: 3.062000`, and `package_tail: 3.062833`, supporting a coordinate-boundary mismatch rather than pure sensor false trigger.
+
+- `m147-pt-0145`: local evidence lacks raw text logs, running config file, IO waveform/sensor timeline, video of package 7 entering the lift, exact corrected value, and post-fix retest.
+
+## Lift Error Force-discharge Recovery No Repick
+
+Knowledge file: `docs/m147/knowledge/lift-error-force-discharge-recovery-no-repick.md`
+
+### First Checks
+
+1. Preserve the initial lift-entry fault.
+   - If logs show `package not found on belt`, `package_tail`, `belt_end`, or segment-tail mismatch, use `lift_entry_belt_coordinate_boundary` for the first alarm.
+   - If IO logs show true light-curtain blockage, inspect parcel position, sensor state, and lift motion timing.
+2. Freeze the two-site state before recovery.
+   - Record station 1 parcel, station 2 parcel, lift-module states, robot IDs, site missions, shuttle dispatch records, and parcel ownership.
+3. Inspect force-discharge recovery ordering.
+   - Recovery should clear the failed site without corrupting the other site's active mission or robot assignment.
+   - Backward force-discharge can change parcel physical state before service state catches up.
+4. Inspect stopped robots.
+   - `K24A15MN` at station 1 and `K24A17MN` at station 2 must each be explainable: idle, assigned, blocked, waiting for parcel, or stopped by active error.
+   - If neither robot is eligible for receiving, inspect stale locks, station occupancy, shuttle dispatch info, and mission state.
+5. Re-trigger or repair dispatch.
+   - After recovery, the system should either resume receiving for remaining parcels or explicitly expose the blocking state.
+   - Silent stopped robots with parcels still present point to stale recovery state.
+
+### Evidence
+
+- RCS/scheduler logs around `09:32:10` to `09:33:10`.
+- Feeder/lift package-tracking logs and IO timeline for upper-car light curtain and lift movement.
+- Operation log for backward force-discharge and error recovery.
+- Parcel IDs, destination grids, station/site UUIDs, robot IDs, and shuttle dispatch state before and after recovery.
+- UI screenshots or video showing station 1/station 2 parcels and robot positions.
+- Post-fix or workaround evidence proving dispatch resumes after the recovery sequence.
+
+### Exclusions
+
+- Do not stop at light-curtain hardware diagnosis unless IO evidence proves the light curtain is wrong and dispatch state recovers correctly.
+- Do not use only `lift_entry_belt_coordinate_boundary` when the unresolved symptom is robots stopped and no robot continues receiving after recovery.
+- Do not use only `multi_site_same_floor_dispatch` unless logs show pre-recovery site-to-site reassignment is the primary failure.
+- Do not blame robot hardware without command/state logs showing valid commands and failed motion.
+
+### Examples
+
+- `m147-pt-0143`: at `09:32:10`, M147 no-scan infeed sent a left-side parcel to station 2 and `K24A15MN` went to station 2. The parcel entering the lift triggered `提升机移动时上车段光幕传感器触发`; both station 1 and station 2 lift modules had parcels. At `09:33:10`, after backward force-discharge and station 2 lift-error recovery, `K24A15MN` moved to station 1 and stopped, `K24A17MN` stopped at station 2, and no robot continued receiving.
+
+- `m147-pt-0143`: no local logs, screenshots, videos, parcel IDs, robot state dumps, scheduler state, fix, or retest evidence are available. Treat this as a recovery-state diagnostic pattern, not a confirmed code root cause.
 
 ## Multi-Site Same-Floor Dispatch
 
@@ -95,39 +182,56 @@ Knowledge file: `docs/m147/knowledge/multi-site-same-floor-dispatch.md`
 
 - `m147-pt-0148`: exact code fix is not recorded in the source case.
 
-## Photoelectric Height-Limit Sensor DIO Label Miswire
+## Photoelectric Height-Limit Harness Label And DIO Misconnection
 
 Knowledge file: `docs/m147/knowledge/photoelectric-height-limit-dio-label-miswire.md`
 
 ### First Checks
 
-- Confirmed branch: IO address table defines the expected DIO port.
-  - `m147-pt-0177` IO table screenshot `M147_IO地址变量表_V01.xlsx` shows node type `ALL CAN-4`, bus `9352 BUS-1`, baud `1MHZ Bit/sec`, `CAN-ID (DEC) = 12`.
-  - The same table highlights `DI02` / `DIO2` for `限高光电传感器`.
-- Confirmed branch: field cable label points to the wrong DIO port.
-  - Local images show cable label `P/N: M001-H5I-224B` and `CONN No.: DIO3`.
-  - Source text says the IO-signal plug should be on `DIO2`, but was actually connected to `DIO3`, and the wire label was also `DIO3`.
-- Likely branch: assembly or harness-label generation used the wrong connector number, causing technicians to follow the label into the wrong DIO socket.
-- Blocked branch: downstream runtime symptom and recurrence scope.
-  - No raw IO state log, CAN frame, gateway diagnostic, sensor trigger test, or corrected-label retest is present.
+1. Engineering mapping
+   - Confirm project, revision, device, input function, DI/DIO address, board type, bus, and node ID from the authoritative IO table or schematic.
+2. Harness and label identity
+   - Record harness part/revision, both endpoint labels, pinout, label template, BOM, ECN, and supplier/assembly batch.
+   - A label is an identity claim, not proof of the cable's electrical endpoint.
+3. Actual socket and continuity
+   - Preserve the as-found state and readable board silkscreen.
+   - Trace the cable continuously or use continuity testing under safe isolation.
+4. Effective runtime mapping
+   - Verify software/gateway mapping when runtime configuration can differ from the engineering table.
+5. Functional behavior
+   - Trigger the sensor and record expected and adjacent input states before and after correction.
+6. Cross-project and production containment
+   - Verify each project separately, then identify affected serials, WIP/inventory, label source, supplier/assembly lots, and rework/QA scope.
 
 ### Evidence
 
-- Corrected harness label or engineering drawing showing the intended connector number.
-- Photo after correction showing the height-limit sensor signal cable on `DIO2`.
-- IO/gateway log or manual input test proving `DIO2` changes when the height-limit sensor is triggered.
-- Whether M149 has the same harness label batch and same IO table mapping.
-- Production/QA scope: affected serial numbers, harness part numbers, and whether labels were generated from an old template.
+- Project/revision-specific IO table, schematic, harness drawing/BOM, pinout, ECN, and authoritative label template.
+- Clear as-found and corrected photos with cable continuity and board silkscreen visible.
+- Continuity or endpoint trace identifying the sensor lead.
+- Before/after live input states while triggering the sensor.
+- Effective runtime IO mapping if software/gateway configuration can override the table.
+- Project-specific evidence for every named project or model.
+- Affected serial/batch, WIP/inventory scope, supplier/assembly records, rework instruction, and QA result.
 
 ### Exclusions
 
-- Do not replace the photoelectric height-limit sensor until IO table, cable label, and physical plug location have been compared.
-- Do not call this a CAN electrical fault without CAN/IO state evidence; the visible evidence points to wrong DIO assignment.
-- Exclude software configuration only after confirming the running configuration expects the same `DI02` mapping as the IO table.
-- Exclude one-off installation error only after checking whether the cable label itself is wrong and whether M149 shares the same label batch.
+- Do not infer actual socket insertion from loose-label photos without readable silkscreen or continuity.
+- Do not infer a cable's function from its label alone.
+- Do not replace the sensor before mapping function, harness, socket, and live input.
+- Do not change firmware or CAN wiring to compensate for an unverified physical identity mismatch.
+- Do not infer runtime effect or adjacent-channel function without input-state evidence.
+- Do not extend a finding to another project from a shared title or part number alone.
+- Do not claim correction or safety closure without functional retest and containment.
 
 ### Examples
 
-- `m147-pt-0177`: visible source says the photoelectric height-limit sensor IO plug should connect to `DIO2`, but was actually connected to `DIO3`, and the wire label was also `DIO3`. Local photos confirm the `DIO3` label and IO table `DI02` mapping.
+Case `m147-pt-0177` provides these bounded facts:
 
-- `m147-pt-0177`: final correction photo, IO trigger retest, M149 scope, and raw IO/CAN evidence are not present.
+- The M147 IO table maps `限高光电传感器` to DI02 on feeder-segment ALL CAN-4, `9352 BUS-1`, 1 MHz, CAN ID 12.
+- Two field photos show `DIO2` and `DIO3` labels under visible part number `M001-K51-224B`, but do not independently identify which lead is the sensor or which socket it occupies.
+- The source states the height-limit signal lead should be on DIO2 but was labeled and connected as DIO3.
+- The title also names M149, but no M149 table, field photo, batch, or confirmation exists.
+
+The reusable conclusion is to trace engineering identity through the harness and actual socket before runtime diagnosis. Actual insertion, runtime effect, correction, M149 scope, and production containment remain unverified.
+
+- `m147-pt-0177`: clear socket/cable trace, drawings and label source, DI02/DI03 trigger state, corrected state, M149 evidence, affected serial/batch, and QA containment are absent.

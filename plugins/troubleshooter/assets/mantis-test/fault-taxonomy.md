@@ -29,10 +29,21 @@
   - Secondary specialists: `embedded-software`, `can-bus` only when brake/drive command or status logs are available.
   - Knowledge: `knowledge/climb-motor-brake-holding-margin.md`.
 
+## Node402 CANopen Tx Overrun With SyncDrive Fault Reaction
+
+- `omniflow.mantis_test.node402_canopen_tx_overrun_syncdrive_fault`
+  - Product line: OmniFlow / 慧仓穿云箭.
+  - Typical symptom: Mantis 3.1.0 stops during MOVE; motor status light flashes red; logs show node402 `e.type 11`, `canopen tx overrun`, `PowerFsm` fault reaction, `SyncDrive fault event received`, or post-fault `NODE402 OVERTORQUE`.
+  - Primary evidence: earliest node402 history names `FOOT_MOTOR_BOTTOM_RIGHT#canopen tx overrun` / `LIFT_MOTOR_LEFT#canopen tx overrun`; local code maps `0x8111` to `canopen tx overrun`; repeated SyncDrive sensor-delay warnings precede the fault; SyncDrive and overtorque messages follow the fault reaction.
+  - Primary specialists: `can-bus`, `embedded-software`.
+  - Secondary specialists: `mantis-handling`, `vision-media` for axis/node mapping and red-light visual confirmation.
+  - Knowledge: `knowledge/node402-canopen-tx-overrun-syncdrive-fault.md`.
+
 ## Evidence Status
 
 - For Mantis climbing noise after endurance tests, inspect gear/rack wear, material pairing, backlash, alignment, and bearing/shaft support before replacing motors or boards.
 - For Mantis CAN2 resistance anomalies, perform dynamic measurements while moving the fork arm; static resistance can miss intermittent harness faults.
 - For Mantis descent after emergency stop or power-off, inspect brake holding torque, reducer ratio, side load sharing, and load safety margin before diagnosing software hold.
+- For Mantis runtime stop with node402 red-light/fault logs, locate the earliest node402 fault-history line and decode `e.error_code` before treating later SyncDrive or overtorque lines as root cause.
 - Measure board sockets and the removed harness separately before replacing ALLCAN boards.
 - Record CANH/CANL separately; a single intermittent conductor can destabilize the whole CAN2 resistance reading.

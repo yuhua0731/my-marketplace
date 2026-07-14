@@ -2,66 +2,91 @@
 
 ## Symptoms
 
-- Mini drag-chain baffle robot intermittently fails to lower the baffle during parcel throwing.
-- Example symptom: at `09:52:43`, robot `D004` had a roughly `5%` probability that the baffle did not descend during throw-off.
-- The failure can appear mechanical at first, but the stronger evidence is motor parameter write failure during acceleration/deceleration configuration.
+- Mini drag-chain baffle robot intermittently fails to lower the baffle during parcel throw-off.
+- A fixed-camera clip may show the robot translate away while its front baffle assemblies remain raised.
+- CANopen configuration may report `CO_SDOClientDownload error: -10` on `0x6083` and `0x6084` with abort `0x06090031`.
+
+## First Checks
+
+1. Align the physical event clock with configuration logs.
+   - Preserve the camera time and log timezone separately.
+   - A later SDO abort proves an investigation/configuration problem, not failure-time motor behavior.
+2. Decode the exact original abort value.
+   - Decimal `101253169` equals `0x06090031`, value too high.
+   - Do not trust OCR or generated image alt text that appends ANSI reset characters and produces `1012531699`; that number equals `0x3c5a01f3`.
+3. Validate both motion-profile objects.
+   - Under CiA 402, `0x6083` is profile acceleration and `0x6084` is profile deceleration.
+   - Collect requested value, units, gear-ratio conversion, object limit, SDO response, and post-write readback for each object.
+4. Validate the motor-specific template.
+   - Do not reuse a `1:1` throw/parabolic-motor profile for a `1:18` baffle motor without motor-side unit conversion and range checking.
+5. Fail closed on configuration errors.
+   - Both writes must succeed and read back before motion is enabled.
+   - If either write aborts, latch initialization/configuration failure; do not continue silently with stale/default profile values.
+6. Reconstruct the physical command lifecycle.
+   - Align baffle-down command, controlword/statusword, target, lower-limit input, timeout, current/torque, and observed motion.
 
 ## Fault Tree
 
-- Confirmed branch: acceleration/deceleration SDO writes exceed the motor object range.
-  - Log screenshot shows `conopen_stack: CO_SDOClientDownload error: -10`.
-  - The same screenshot shows object `index 6083 sub_index 0 node_id 3 abort code: 1012531699`.
-  - It also shows `index 6084 sub_index 0 node_id 3 abort code: 1012531699`.
-  - Decimal `1012531699` corresponds to CANopen abort `0x06090031`, parameter value too high.
-- Confirmed branch: wrong motor parameter template is used for the baffle motor.
-  - Source analysis says the baffle motor reduction ratio is `1:18`.
-  - Acceleration/deceleration was configured according to the throw/parabolic motor `1:1` parameter set.
-  - This made the acceleration/deceleration subdivision exceed the motor's maximum limit.
-- Likely branch: failed parameter writes leave the baffle motor with stale/default motion limits, so the baffle intermittently fails to descend during the throw sequence.
-- Blocked branch: exact command-to-motion timeline.
-  - No raw CAN dump, full NXP log, motor state sequence, or full video frame review is available locally.
-
-## Evidence Needed
-
-- Raw CANopen SDO log around object `0x6083` and `0x6084` writes, including requested values and motor accepted limits.
-- Motor reduction ratio and configured acceleration/deceleration values before and after the fix.
-- Full baffle command lifecycle: throw command, baffle-down command, motor enable/state, target reached, timeout or no-motion result.
-- Video frames covering the exact failure moment, not only a representative thumbnail.
-- Post-fix retest logs showing `0x6083`/`0x6084` writes succeed and 50+ parcels pass without recurrence.
-
-## Logs And Files To Inspect
-
-- `cases/accepted/minisort-test/0100-LJn6wuWIeiRW0pkTjiucUaAUn2b-2026-04-15-Mini拖链档板机器人-抛货时档板不下降问题.md`: source body.
-- `assets/minisort-test-pt-0100/001-image-95dd88cdbfb5.png`: robot version table, including `D004`, RF/network `02049F31A1C8`, serial `SRW400 2.0.0`, `stm-commit 514a24`, `stm-tag 2.0.8`.
-- `assets/minisort-test-pt-0100/002-image-fec036229550.png`: log snippet at `2026-04-15T02:47:49Z`, `UPTIME:65607`, `CO_SDOClientDownload error: -10`, `index 6083`, `index 6084`, `node_id 3`, `abort code: 1012531699`.
-- `assets/minisort-test-pt-0100/003-source-P8Zeb0TDCo468fxqLuectzLinWf.mp4`: 16.276s H.264/AAC video; QuickLook representative frame shows monitor time `2026-04-15 09:52:49` and the Mini robot lane, but full frame extraction was unavailable locally.
-- Search terms: `挡板不下降`, `抛货`, `D004`, `CO_SDOClientDownload error`, `6083`, `6084`, `0x06090031`, `1012531699`, `node_id 3`, `减速比`, `1:18`, `1:1`, `加减速`.
+- Highest priority: requested `0x6083/0x6084` values exceed the accepted range because ratio/unit/template conversion is wrong.
+- Plausible but unproven: software continues after a failed write and uses stale/default motion-profile values.
+- Open: baffle-down command, state-machine gating, target, or lower-limit feedback is missing or late.
+- Lower priority: physical obstruction, linkage, sensor, or motor load after valid profile writes are proved.
+- Lower priority: generic CAN transport failure; an object-specific SDO abort is node-level protocol exchange, not heartbeat loss or timeout.
+- Unsupported from a version table alone: firmware-commit regression.
 
 ## Likely Causes
 
-- Baffle motor uses a `1:18` reduction ratio but receives acceleration/deceleration parameters intended for a `1:1` throw/parabolic motor.
-- CANopen objects `0x6083` and `0x6084` reject out-of-range values, so the motor does not receive the intended motion profile.
-- Intermittent baffle non-descent occurs when the throw sequence depends on a baffle-down movement configured with invalid or stale acceleration/deceleration limits.
+- Wrong motor-specific scaling: a `1:18` baffle motor receives profile values derived from a `1:1` throw-motor template.
+- Configuration failure is not latched, allowing the actuator sequence to continue with stale/default profile values; this remains unproven without readback and state-machine logs.
+- If valid writes are proved, investigate missing command/state gating, lower-limit feedback, linkage, obstruction, or abnormal load.
+
+## Evidence Needed
+
+- Raw SDO request/response bytes or full NXP/CAN log for `0x6083` and `0x6084`, including requested values and object limits.
+- Motor-specific unit/scaling formula, `1:18` ratio conversion, and post-write readback before and after the fix.
+- Synchronized baffle-down command, controlword/statusword, target, lower-limit input, timeout, current/torque, and video timeline.
+- Fix diff/deployment record and controlled repeated throw test with exact count and recurrence result.
+
+## Evidence Boundaries
+
+- Video can prove missing physical motion, not the internal CANopen or firmware cause.
+- A cropped SDO screenshot without request bytes, values, limits, and readback proves rejection but not the complete scaling mechanism.
+- A version-table difference is context, not causal evidence.
+- A reported 50+ no-recurrence test after a configuration change supports improvement but does not replace successful write/readback logs and a controlled repeated throw sequence.
 
 ## Exclusion Checks
 
-- Do not replace the baffle motor until `0x6083`/`0x6084` parameter writes and accepted ranges are checked.
-- Do not classify as pure mechanical jam unless video or motor current/torque evidence shows obstruction after valid parameters are written.
-- Do not blame firmware version solely from the version table; D004's version is context evidence, not root-cause proof.
-- Exclude CAN transport only if other SDO writes succeed and the abort is specifically `0x06090031`.
-- Exclude this pattern if the abort code is heartbeat loss, timeout, or communication reset instead of value range violation.
+- Do not replace the motor before profile writes, ratio conversion, and readback are checked.
+- Do not classify as a confirmed mechanical jam without obstruction or current/torque evidence after valid profile writes.
+- Do not classify an object-specific `0x06090031` abort as generic CAN loss.
+- Do not blame a firmware commit solely because one robot's commit differs.
+- Do not confuse baffle non-descent with conical-object belt-edge drift/jam; that branch requires object-geometry and capture-point evidence.
+- Do not present later configuration logs as synchronized failure telemetry.
 
 ## Confirmed Examples
 
-- `minisort-test-pt-0100`: D004 baffle failed to lower during throw-off with around `5%` probability. Setting baffle motor acceleration/deceleration produced CANopen SDO errors on `6083` and `6084`, abort `1012531699` / `0x06090031`. Source analysis says the baffle motor ratio is `1:18` but was configured with `1:1` throw-motor parameters; changing baffle motor acceleration/deceleration configuration resolved the issue, with 50+ parcels tested without recurrence.
+- `minisort-test-pt-0100`: source reports `D004` baffle non-descent around `09:52:43` at roughly 5% probability. The 16.28-second video shows robot translation without a visible downward baffle stroke. A later screenshot shows node `3` rejecting `0x6083/0x6084` with decimal `101253169` / `0x06090031`. Source diagnosis says a `1:18` baffle motor received acceleration/deceleration scaling from a `1:1` throw-motor template. Source reports 50+ parcels without recurrence after changing the configuration. Exact values, readback, synchronized command/state logs, and controlled retest records remain missing.
 
 ## Unresolved Examples
 
-- `minisort-test-pt-0100`: raw CAN dump, exact before/after parameter values, full video failure sequence, and long-run recurrence beyond the first 50+ parcels are not present.
+- `minisort-test-pt-0100`: exact requested/accepted values, successful readback, failure-time command/state trace, and logged long-run retest remain unavailable; the source diagnosis is consistent and likely, not independently reconstructed end to end.
+
+## Logs And Files To Inspect
+
+- `assets/minisort-test-pt-0100/003-source-P8Zeb0TDCo468fxqLuectzLinWf.mp4`: physical event window.
+- `assets/minisort-test-pt-0100/002-image-fec036229550.png`: original-pixel SDO abort lines.
+- `assets/minisort-test-pt-0100/001-image-95dd88cdbfb5.png`: robot/version context only.
+- Current or recovered raw NXP/CAN logs: search for both object writes, their exact values, response, readback, baffle command, statusword, limit input, timeout, current, and torque.
+
+## Search Terms
+
+- `挡板不下降`, `档板不下降`, `抛货`, `D004`
+- `CO_SDOClientDownload error`, `6083`, `6084`, `0x06090031`, `101253169`, `node_id 3`
+- `减速比`, `1:18`, `1:1`, `抛物电机`, `加减速`, `细分`, `参数写入值超出限制`
 
 ## Specialist Routing
 
-- Start with `can-bus` for CANopen SDO objects `0x6083`/`0x6084`, abort decoding, and node `3`.
-- Add `embedded-software` for parameter template selection, motor config write sequence, and state-machine handling after SDO failure.
-- Add handling specialist for baffle mechanical movement only after parameter writes are valid.
-- Add `vision-media` for video proof of baffle state and throw timing.
+- Start with `can-bus` for abort decoding, object identity, SDO response, and readback.
+- Add `embedded-software` for template selection, unit conversion, initialization failure handling, and command/state sequence.
+- Add `vision-media` for physical baffle state and cross-clock alignment.
+- Add `hardware` only for obstruction, linkage, limit-input, current, or torque branches after valid profile writes are proved.

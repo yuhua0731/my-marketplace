@@ -7,6 +7,7 @@ M133 belongs to OmniSort / 慧仓闪电播. Classify by observed failure chain, 
 - `scanner_focus_or_distance_mismatch`: barcode is readable only at a narrower physical distance, or small labels fail near the feeder surface.
 - `manual_scan_trailing_byte_truncation`: manual/fixed scanner mode reads a full barcode, but parser normalization strips a valid final byte such as `0x65` (`e`) instead of only CR/LF/NUL terminators.
 - `barcode_pool_association_timing`: scanned barcode, barcode pool, and parcel UUID do not align across `push barcode to pool`, `pull barcode from pool`, scan finish, and parcel leave.
+- `scan_outside_parcel_acceptance_window`: `rollerScan` reports a valid barcode before the next parcel's `send to rollerScan parcel` window, but no validation, barcode-pool push, or socket notice follows; verify handler gating before blaming focus.
 - `scan_timeout_empty_barcode`: parcel reaches leave/mission creation with `barcode:""` after scan timeout.
 
 ## Frontend Result Handling

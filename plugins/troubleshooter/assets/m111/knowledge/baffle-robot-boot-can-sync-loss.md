@@ -1,69 +1,91 @@
-# Baffle Robot Boot CAN Sync Loss After Firmware Update
+# M111 Baffle Robot Emergency-Transition CAN Loss After Firmware Update
+
+source_set: `m111-pt-0116`
+case_count: 1 M111 baffle-robot case
+status: runtime diagnosis for orange flashing and motor-node loss around emergency transition after firmware update
 
 ## Symptoms
 
-- M111 baffle robot probabilistically fails to boot after a firmware update.
-- Source symptom says the robot flashes orange light at `2026-05-07 16:42:39`.
-- The visible status table maps `橙色闪烁` to `CAN同步帧丢失` and `需要人工处理`.
-- NXP log repeatedly reports CANopen SDO upload failures to `node_id 1`, `index 6064`, `sub_index 0`.
+- Operator report: after firmware update, the M111 baffle robot probabilistically fails to start.
+- The robot light bar alternates green/orange; the indicator table maps orange flashing to `CAN同步帧丢失` and manual handling.
+- UI shows robot `D002`, `ACK TIMEOUT ERROR`, type `reset`, and asks to check robot power after the emergency-stop/start sequence.
+- NXP logs repeatedly show node-1 SDO upload timeout for object `0x6064:00`, followed by nodes 1/2/3 heartbeat timeout and reboot/recovery attempts.
 
 ## Fault Tree
 
-- Confirmed branch: CANopen communication to motor node 1 is not completing.
-  - `retry-source-DFRxbVBeFobzBYxrXWycfXXAnvh.log` contains `15113` lines of `CO_SDOclientUpload error: -11`.
-  - `15097` lines target `index 6064 sub_index 0 node_id 1 abort code: 84148224`.
-  - Abort code `84148224` is `0x05040000`, consistent with CANopen SDO timeout.
-- Likely branch: firmware update exposed a CANopen boot/sync/initialization incompatibility.
-  - The case source explicitly ties the symptom to `更新固件`.
-  - The same log contains repeated bootloader/reboot markers, `Proceed to reset all nodes`, and node heartbeat timeouts for nodes `1`, `2`, and `3`.
-- Likely branch: motor node 1 does not reach a stable operational state before the application reads object `0x6064`.
-  - The failing object `0x6064` is the CANopen position actual value.
-  - Repeated reads every about 100 ms should be treated as a diagnostic symptom, not as proof that position feedback is the root cause.
-- Excluded branch: orange flashing alone proves firmware defect.
-  - Orange flashing is only a state indicator for CAN sync loss; it must be paired with logs or CAN frames.
-- Blocked branch: video-confirmed LED sequence and physical boot timing.
-  - Local MOV exists, but this environment has no `ffmpeg`/`ffprobe`, and ImageMagick cannot decode it without ffmpeg.
+1. Emergency-stop motor-power or recovery path.
+   - In seven complete failures, the controller enters and acknowledges `Emergency`; within about 0.3-0.5 seconds nodes 1/2/3 report CAN errors and all three CiA-402 state machines change `operation enabled -> fault`.
+   - Node-1 `0x6064:00` polling then times out at roughly 100-ms intervals; nodes 1/2/3 heartbeat timeouts follow about 9-10 seconds later.
+   - Measure contactor, servo/motor-node supply, enable, and controller supply on both emergency entry and release. The log alone cannot distinguish intended power removal from failed restoration or an unintended drop.
+2. Firmware emergency-state timing/recovery regression.
+   - The case is reported after update, the failure chain repeats around Emergency, and reset reports include software-reset and CPU-lockup flags.
+   - Test the observed build against a known-good build on identical hardware/configuration; preserve reset registers before issuing another software reset.
+3. Shared CAN/SYNC/controller path.
+   - Nodes 1/2/3 fail together and orange indicates SYNC loss. Capture raw SYNC, heartbeat, SDO, NMT, and CAN error frames before deciding whether missing SYNC is the initiating event or a consequence of node power/state loss.
+4. Shared wiring, termination, or node-group supply.
+   - Inspect the physical segment and supply common to nodes 1/2/3 and compare nodes that remain present. A single high-rate node-1 poll does not prove node 1 is the origin.
+5. Upper-layer ACK timeout.
+   - The UI ACK timeout is visually confirmed, while the NXP emergency-entry ACK succeeds. Correlate protocol layer, sequence number, and timestamp before treating them as one failed acknowledgment.
 
 ## Evidence Needed
 
-- Raw CAN frames or candump/pcap from boot through the first orange flashing state.
-- Exact firmware version, commit, build target, object dictionary/EDS, node-ID map, bitrate, SYNC producer settings, and heartbeat timeout settings.
-- Successful-boot comparison log from the same robot and same firmware.
-- Confirmation that `retry-source-CS3tbdsMToP1k3xf5ntcysFXnSc.hex` is the exact firmware flashed to the failing device.
-- Decodable video frames or onsite observation showing boot sequence, LED state changes, and timing relative to log timestamps.
-- Wiring, termination, power-rail, and node-1 motor/controller inspection if the failure remains after firmware rollback or config correction.
+- Raw CAN/candump/pcap from before emergency entry/release through node error, SDO timeout, heartbeat loss, and recovery.
+- Synchronized contactor, motor-node/servo supply, controller supply, enable, CANH, and CANL measurements.
+- Node-ID/topology/power-domain map, bitrate, SYNC producer/settings, heartbeat configuration, and EDS/object dictionary.
+- Known-good and failing firmware runs on the same robot with identical configuration and repeated emergency/cold-start cycles.
+- Runtime image hash and build manifest; reconcile logged app version with the image build string.
+- UI request/ACK trace aligned with NXP log and video.
 
 ## Logs And Files To Inspect
 
-- `assets/m111-pt-0116/retry-source-DFRxbVBeFobzBYxrXWycfXXAnvh.log`: strip ANSI escapes, then search `CO_SDOclientUpload error`, `index 6064`, `node_id 1`, `abort code: 84148224`, `heartbeat timeout`, `Proceed to reset all nodes`, `Booting MCUboot`, and `main task exception`.
-- `assets/m111-pt-0116/retry-image-001-KKZ0bWNlXogsZYxTy4lcMdcKnLQ.png`: status table only; use it to interpret orange flashing as `CAN同步帧丢失`, not as root-cause evidence.
-- `assets/m111-pt-0116/retry-source-IZBhbnwAaoJkKlxXkJ1cX9ywnHd.MOV`: video attachment; needs ffmpeg or another decoder before visual facts can be claimed.
-- `assets/m111-pt-0116/retry-source-CS3tbdsMToP1k3xf5ntcysFXnSc.hex`: firmware artifact; no readable diagnostic strings were found in basic ASCII inspection.
+- Search `IntoEmergency`, `Ack -> MainController::Emergency`, `err:0x0005 reg:0x43 bit:0x3121`, `operation enabled -> fault`, `CO_SDOclientUpload error`, `0x6064`, `0x05040000`, and node 1/2/3 heartbeat timeout.
+- Preserve every MCUboot marker, `system will reboot after 100ms`, reset-reason flag, application version, commit, and build time.
+- Inspect the full indicator/UI video, not only its first frame; record the sampling interval and whether power-on/emergency actuation is visible.
+- Parse the Intel HEX rather than searching its text encoding. Validate checksums, reconstruct address ranges, and compare embedded commit/build metadata with runtime logs.
 
 ## Likely Causes
 
-- Firmware/config mismatch after update: wrong object dictionary, node-ID expectation, heartbeat/SYNC timing, bitrate, or boot order.
-- CANopen node 1 reset or pre-operational state while the application repeatedly reads `0x6064`.
-- CAN bus or node power instability that manifests during boot and causes node heartbeat timeouts.
-- Application startup loop that treats repeated SDO timeout as a recoverable poll instead of failing fast with a clear CAN sync diagnostic.
+- Emergency-state power/enable sequencing leaves the motor-node group unavailable or fails to restore it.
+- Firmware state-machine/timing regression around Emergency or recovery.
+- Shared CAN controller/SYNC producer, wiring, termination, or node-group supply instability.
+- Reset/lockup handling that reboots instead of recovering the CANopen node group.
+
+## Diagnostic Rules
+
+- Treat `开机失败` as an operator symptom until MCU boot, CANopen initialization, and operational emergency recovery are separated.
+- Do not diagnose node-1 position feedback from repeated `0x6064` timeouts when nodes 1/2/3 fault and lose heartbeat together; the first high-rate poll may only expose a shared outage.
+- Build the temporal chain: emergency command/edge -> internal ACK -> node error -> CiA-402 fault -> SDO timeout -> heartbeat timeout -> LED/UI -> reset.
+- Orange flashing is an indicator mapping, not root-cause proof. Require raw CAN to classify SYNC loss as cause or consequence.
+- Compare shared power and CAN paths whenever multiple motor nodes fail together.
+- Match firmware with commit, build time, and runtime hash. In this case, commit `952ee812a9db` and build time match the attached image, but logged `App version 2.0.8` conflicts with embedded `V2.0.9-15`.
+- Multiple reset-reason flags are observations, not mutually exclusive root-cause labels.
+- Do not make MQTT/AP the primary branch when MQTT connects and the failure remains motor-node/CANopen-specific.
 
 ## Exclusion Checks
 
-- Exclude pure network/MQTT fault only if CANopen SDO timeout and node heartbeat loss are absent; `mqtt_service: iface ... not ready` appears during boot but is not the strongest symptom here.
-- Exclude LED-board/display fault only if logs and CAN frames show normal SYNC, heartbeat, and SDO reads while the LED still flashes orange.
-- Exclude motor position sensor fault only if node 1 is operational and CAN transport is healthy but object `0x6064` returns invalid position values.
-- Exclude firmware regression only after reproducing both old and new firmware with the same hardware, node-ID map, and CAN capture.
+- Exclude a pure position-sensor value fault when SDO transport times out and three nodes lose heartbeat.
+- Exclude an isolated node-1 fault only after raw frames and shared power prove nodes 2/3 are independently healthy.
+- Exclude firmware regression only with an A/B test on the same hardware/configuration and synchronized evidence.
+- Exclude electrical/power loss only with dynamic rail/contactor/CAN measurements through both emergency edges.
+- Do not equate the UI `ACK TIMEOUT ERROR` with NXP emergency ACK without sequence/protocol correlation.
+- Do not treat the attached HEX as byte-for-byte flashed solely because commit/build time match; require runtime image hash.
 
 ## Confirmed Examples
 
-- `m111-pt-0116`: after firmware update, M111 baffle robot probabilistically failed to boot and flashed orange. Log from `2026-05-07T08:30:35Z` through `09:39:34Z` repeatedly reports `CO_SDOclientUpload error: -11, index 6064 sub_index 0 node_id 1 abort code: 84148224`; the same log includes bootloader/reboot markers and node heartbeat timeout events.
+- `m111-pt-0116`: eight node-1 `0x6064:00` SDO-timeout episodes contain 15,097 failures with abort `0x05040000`; seven complete episodes begin around Emergency and later include node 1/2/3 heartbeat timeouts.
+- `m111-pt-0116`: nine boot sequences show nodes 1/2/3 reaching operational state before later failure, so available evidence does not show simple CANopen initialization failure at every boot.
+- `m111-pt-0116`: video confirms alternating green/orange indication and D002 `ACK TIMEOUT ERROR`; the status table maps orange flashing to CAN SYNC loss.
+- `m111-pt-0116`: attached HEX and runtime log share commit/build time while exposing a version-label mismatch.
 
 ## Unresolved Examples
 
-- `m111-pt-0116`: root cause remains unresolved because raw CAN frames, firmware version mapping, successful-boot comparison, and decodable video evidence are missing.
+- `m111-pt-0116`: no raw CAN or dynamic power evidence identifies missing SYNC, node power, wiring, controller state, or firmware timing as root cause.
+- `m111-pt-0116`: no runtime image hash, known-good A/B run, final fix, or recurrence test is available.
+- `m111-pt-0116`: the video does not show the complete power-on/emergency sequence and UI/NXP clocks are not directly aligned.
 
 ## Specialist Routing
 
-- Start with `embedded-software` for firmware build, boot order, reset loop, object dictionary, and startup state machine.
-- Add `can-bus` for SYNC, heartbeat, SDO timeout, node-ID, bitrate, termination, and bus capture.
-- Use `vision-media` only after the MOV can be decoded to confirm LED sequence and boot timing.
+- `embedded-software`: emergency/recovery state machine, version/build mismatch, reset/lockup registers, and A/B firmware test.
+- `can-bus`: SYNC, heartbeat, SDO request/response, NMT, error frames, topology, and timing.
+- `hardware`: emergency contactor/enable, motor-node supply, controller supply, wiring, termination, and dynamic measurement.
+- `vision-media`: indicator sequence, UI error, timestamp, and evidence-window limitations.

@@ -36,6 +36,7 @@ Knowledge file: `docs/m133/knowledge/scanner-focus-frontend-scan-result-convey-f
 - Nonexistent barcode to convey-fail: confirmed when a barcode such as `123458` is used for mission query and the order lookup returns `ORDER_NOT_FOUND_IN_ORDER_GROUP`, followed by `createMissionByConveyFailAndSet` and mission type `conveyFail`.
 - Empty barcode after missed scan: confirmed when a parcel has `barcode:""`, hits `parcel scan timeout`, then mission creation fails with `LACK_PARAMS`, followed by `createMissionByConveyFailAndSet`.
 - Barcode-pool or parcel association timing mismatch: likely when `rollerScan` reports one barcode but the arriving/leaving parcel carries a different barcode or empty barcode. Compare `push barcode to pool`, `pull barcode from pool`, parcel UUID, `finish scan`, `parcel arrive`, and `onParcelBeginLeaveEvent` timestamps.
+- Scan result outside the active parcel acceptance window: likely when `rollerScan` reports a valid barcode before the next parcel's `send to rollerScan parcel` event and no validation, pool push, or socket notice follows. The barcode was physically decoded, so inspect handler/window gating before changing focus.
 
 ### Evidence
 
@@ -44,6 +45,7 @@ Knowledge file: `docs/m133/knowledge/scanner-focus-frontend-scan-result-convey-f
 - Scanner normalization code and debug output: `normalizeScannerData`, `rollerScanV2.js`, raw hex bytes, decoded `original`, decoded `afterSlice`, `lastByte`, `0x0d`, `0x0a`, `0x00`.
 - Frontend/backend result logs: `formateSocketNotice`, `SCAN_SUCCESS`, `CONVEYOR_SCAN_BARCODE_EXISTS`, UI screenshots.
 - Parcel flow logs: parcel UUID, `parcel finish scan`, `parcel scan timeout`, `barcode`, `originalBarcode`, `onParcelBeginLeaveEvent`.
+- Acceptance-window ordering: `rollerScan: scan result`, `send to rollerScan parcel`, `checkIfBarcodeLockInOtherSite`, `push barcode to pool`, `pull barcode from pool`, and `formateSocketNotice`.
 - Mission flow logs: `ORDER_NOT_FOUND_IN_ORDER_GROUP`, `LACK_PARAMS`, `createMissionByConveyFailAndSet`, mission type, grid UUID.
 - Video or screenshots showing barcode position, scanner distance, screen result, and abnormal-port behavior.
 
@@ -57,8 +59,8 @@ Knowledge file: `docs/m133/knowledge/scanner-focus-frontend-scan-result-convey-f
 
 ### Examples
 
-- `m133-pt-0099`: source reports four problems: close-to-feeder barcode scan miss, red popup after successful scan, duplicate scan not reported as existing barcode, and nonexistent package causing later packages to go abnormal. Evidence shows `2026-04-24T17:39:07.550+0800` backend sent `SCAN_SUCCESS` for `L 09mil 0.23mm abcde`; `2026-04-24T17:39:08.105+0800` duplicate scan returned `CONVEYOR_SCAN_BARCODE_EXISTS`; `2026-04-24T17:39:38.442+0800` barcode `123458` failed with `ORDER_NOT_FOUND_IN_ORDER_GROUP`; `2026-04-24T17:39:40.419+0800` empty barcode failed with `LACK_PARAMS`. Both failure paths created `conveyFail` missions to `M133-WALL-A-1-3-1`.
+- `m133-pt-0099`: source reports four problems: close-to-feeder barcode scan miss, red popup after successful scan, duplicate scan not reported as existing barcode, and abnormal flow after test barcode `123458`. Evidence shows `17:39:07.550` backend `SCAN_SUCCESS` and `17:39:08.105` `CONVEYOR_SCAN_BARCODE_EXISTS`. `123458` is explicitly pushed/pulled, then fails active-order lookup and receives expected `conveyFail`. A later valid `L 09mil...abcde` result at `17:39:38.152` precedes the next parcel scan request at `17:39:38.659` and has no check/push/notice; two later parcels carry `barcode:""`, return `LACK_PARAMS`, and receive their own `conveyFail` missions. This supports a scan-window/parcel-association branch, not a claim that `123458` contaminated later missions.
 - `m133-pt-0098`: manual scan mode used the automatic scanner as a fixed scanner. Screenshots show active order barcodes such as `P 12mil 0.30mm abcde` and `P 18mil 0.45mm abcde`, while scan-failure events and order queries use truncated values `P 12mil 0.30mm abcd` and `P 18mil 0.45mm abcd`. Debug evidence shows raw hex `502031326d696c20302e33306d6d206162636465` decodes to `P 12mil 0.30mm abcde`, but unconditional slicing removes `lastByte: 101` (`e`), causing `ORDER_NOT_FOUND_IN_ORDER_GROUP` and `createMissionByConveyFailAndSet`. The fix strips only trailing `0x0d`, `0x0a`, or `0x00`.
 
-- `m133-pt-0099`: full video frame-by-frame inspection was not available in local tooling; only visible thumbnails and screenshot evidence were inspected. Supplier focus-adjustment records and the exact S311 frontend diff were not present locally.
+- `m133-pt-0099`: all three videos were fully decoded and full-span representative frames were inspected. Supplier focus-adjustment records, measured focus retest, exact S311 frontend diff/deployment proof, and scanner acceptance-window code were not present locally.
 - `m133-pt-0098`: raw backend log files, the exact `rollerScanV2.js` commit, and post-fix production logs were not present locally. Video was available, but only QuickLook thumbnail inspection was performed because local `ffmpeg`/`ffprobe` were unavailable.

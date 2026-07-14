@@ -1,70 +1,99 @@
-# ALLCAN-LED State Color Stuck On Initialization Color
+# Robot ALLCAN-LED State Mismatch And Firmware Flash Failure
+
+## Scope
+
+Use this branch when a robot-body `ALLCAN-LED` remains in an initialization-like sequence or does not follow robot state, especially when a firmware update cannot complete through Wormhole. Do not use it for workstation WLED/HLED.
 
 ## Symptoms
 
-- M135 robot `ALLCAN-LED` light strip stays at the initialization color.
-- Light color does not follow robot states such as running, fault, standby, or idle.
-- Field video shows robot/track light colors are visible on site, but local tools only extracted a representative frame, not full state-transition proof.
-- Source analysis says the robot firmware is wrong and the firmware could not be flashed through Wormhole.
+- Robot-body `ALLCAN-LED` remains in an initialization-like sequence or repeatedly pulses one color instead of following robot state.
+- The light does not track running, fault, standby or idle transitions.
+- Wormhole reports transfer or setup progress but cannot complete target firmware programming.
 
 ## Fault Tree
 
-- Confirmed branch: robot-side firmware/version evidence must be checked before treating this as workstation WLED.
-  - Case `m135-pt-0170` title and symptom both refer to robot `ALLCAN-LED`.
-  - The archive field says `WLED/workstation light strip`, but the source text and media point to robot/device state lighting.
-  - Version screenshot highlights robot `J51A76MN`; nearby rows show different visible firmware/tag values, and the exact expected baseline is not visible.
-- Confirmed branch: normal Wormhole flashing path failed.
-  - Source text says `通过虫洞无法烧录固件到机器人`.
-  - Flash screenshot shows `fill-memory` and `configure-memory` responses succeed, then `flash-image` returns `kStatus_FlexSPINOR_CommandFailure`.
-- Likely branch: wrong robot firmware or wrong firmware package prevents ALLCAN-LED state mapping from matching runtime robot states.
-  - Source analysis explicitly says `机器人固件不对`.
-  - Resolution says `使用jlink处理`.
-- Blocked branch: whether the issue is pure firmware mismatch, flash storage/NOR failure, bootloader incompatibility, or package mismatch.
-  - No raw flashing log, firmware package checksum, expected version matrix, or post-J-Link retest is present.
-- Blocked branch: CAN device-state propagation.
-  - The case is archived as CAN, but no CAN frame, heartbeat, node ID, or status-PDO evidence is available.
+1. State-to-color evidence
+   - Align expected robot state, expected color, generated LED command or frame, and observed color on one timeline.
+   - Video color alone proves only visible behavior; it does not prove the commanded state or mapping.
+2. Firmware identity and compatibility
+   - Compare robot ID, target board/controller, commit and tag against the approved project matrix.
+   - Preserve raw table/export data when screenshot headers or generated descriptions disagree.
+3. Flashing pipeline
+   - Separate file transfer and RAM staging from target flash programming.
+   - A successful write-file, fill-memory or configure-memory response does not override a later `flash-image` failure.
+4. FlexSPI NOR command failure
+   - Preserve package hash, board, target region/offsets, flash layout, bootloader/HAB state and every command status.
+   - Test package/layout/configuration, bootloader compatibility, target flash access and hardware as separate branches.
+5. State propagation
+   - Inspect embedded command generation first.
+   - Add CAN/status-frame analysis only when direct transport evidence exists or command generation is known good.
+6. Fallback programmer closure
+   - Record J-Link image, target, offsets, connect/program/verify status, reboot and version readback.
+   - Retest repeated running/fault/standby/idle transitions before declaring the LED issue fixed.
+
+## Key Rules
+
+- Classify by the physical light and source evidence: robot `ALLCAN-LED` is not workstation WLED/HLED.
+- Original pixels or raw exports outrank AI-generated image descriptions when exact values conflict.
+- Treat outer `烧录完成` and inner `Write File complete` as staging evidence only. Final target program, verify, reboot and readback determine success.
+- `20106 (0x4e8a) kStatus_FlexSPINOR_CommandFailure` localizes failure to the target flash command but does not by itself prove NOR hardware damage.
+- A visible version outlier supports a mismatch branch only after its component column and approved baseline are unambiguous.
+- `使用jlink处理` records an action, not successful repair.
+- CAN is a conditional specialist branch, not an automatic root-cause label.
 
 ## Evidence Needed
 
-- Expected M135 firmware baseline and version matrix for `J51A76MN`.
-- Raw robot/NXP/STM logs around the observed LED state mismatch.
-- Raw flashing log from Wormhole and J-Link, including firmware package name, checksum, bootloader version, and target storage layout.
-- CAN capture or ALLCAN status frames showing whether robot state changes are published to the LED device.
-- Full video frame review covering at least two robot state transitions, not only a representative thumbnail.
-- Post-J-Link verification that the ALLCAN-LED follows running, fault, standby, and idle states.
+- Robot ID, board/controller and approved firmware matrix.
+- Package name, hash, offsets, bootloader/HAB state and flash layout.
+- Raw Wormhole and J-Link connect/program/verify logs.
+- Before/after version readback and reboot result.
+- Timestamped robot state, expected color, generated LED command/frame and observed color.
+- Robot/NXP/STM logs and CAN/status frames only where the state boundary requires them.
+- Repeated post-update transition test across running, fault, standby and idle.
 
 ## Logs And Files To Inspect
 
-- `cases/accepted/m135/0170-CVSAweTqQiHOt3kidfwca53Yn1b-2026-06-16-M135-机器人ALLCAN-LED颜色与机器人状态不符.md`: source body.
-- `assets/m135-pt-0170/retry-image-001-IIJebS4Pbo4zn7xzdJucInWkntb.png`: robot version table; `J51A76MN` row is highlighted, and visible firmware/tag values differ from nearby rows.
-- `assets/m135-pt-0170/retry-image-002-DeIEbCgleoiGbXx7qLncSL8nnWe.png`: flashing output; `flash-image` returns `Response status = 20106 (0x4e8a) kStatus_FlexSPINOR_CommandFailure`.
-- `assets/m135-pt-0170/retry-source-UkNkbQaU4oOWZXxMm6pcX5NrnKI.mp4`: 91.034s H.264/AAC video; representative frame shows M135/OmniSort site lighting, but full frame extraction was unavailable locally.
-- Search terms: `ALLCAN-LED`, `初始化颜色`, `不跟随机器人运行`, `机器人固件不对`, `虫洞无法烧录`, `JLink`, `flash-image`, `kStatus_FlexSPINOR_CommandFailure`, `FlexSPINOR`, `J51A76MN`.
+- Approved project firmware matrix or raw robot-version export.
+- Original-resolution version-table and flash-output images; do not rely on generated descriptions for exact columns or command values.
+- Raw Wormhole and J-Link logs with package hash, target, offsets and all command statuses.
+- Robot/NXP/STM logs plus timestamped robot-state and LED-command records.
+- CAN/status capture only when the state-propagation boundary is under test.
+- Before/after version readback and repeated state-transition retest record.
 
 ## Likely Causes
 
-- Robot firmware image or version does not match the M135 ALLCAN-LED state protocol.
-- Wormhole flashing path cannot write the target image because of FlexSPI NOR command failure, bootloader/storage mismatch, or wrong flashing flow.
-- LED state mapping remains at initialization because the robot-side firmware never publishes or interprets the expected state updates.
+- Wrong image, controller target, version or project package.
+- Package layout, offset or flash-configuration mismatch.
+- Bootloader/HAB or programmer compatibility issue.
+- Target FlexSPI NOR access failure; hardware remains only one branch until controlled retries isolate it.
+- Correct firmware state generation with a downstream command/transport/execution failure, requiring direct state evidence.
 
 ## Exclusion Checks
 
-- Do not route to workstation WLED/HLED unless evidence names a workstation light strip; robot `ALLCAN-LED` is a robot/device branch.
-- Do not declare a CAN root cause without CAN frames, node IDs, heartbeat/status-PDO evidence, or robot logs showing CAN propagation failure.
-- Do not treat a visible `Write File complete` line as successful firmware flashing when the later `flash-image` command fails.
-- Do not treat J-Link handling as verified resolution unless a post-flash state-transition test is available.
-- Exclude wrong firmware/package only after comparing the robot ID, target board, firmware package, tag, commit, and expected M135 baseline.
+- Do not route by stale workstation or CAN metadata when source media shows a robot-body indicator.
+- Do not infer exact firmware columns from generated alt text when the original table geometry conflicts.
+- Do not treat host transfer or memory-configuration success as target flashing success.
+- Do not infer a flash-chip hardware failure from one FlexSPI command status.
+- Do not infer a color-state mismatch from unsynchronized video.
+- Do not declare J-Link repair or CAN root cause without direct verification evidence.
 
 ## Confirmed Examples
 
-- `m135-pt-0170`: M135 robot `ALLCAN-LED` remains at initialization color and does not follow running/fault/standby states. Source analysis says robot firmware is wrong. Wormhole flashing is reported unavailable; attached flashing screenshot shows `flash-image` fails with `kStatus_FlexSPINOR_CommandFailure`. Resolution says J-Link was used.
+Case `m135-pt-0170` provides these bounded facts:
+
+- A 91.034-second robot video shows initialization-like multicolor cycling for roughly 0-17 seconds followed by repeated orange-red on/off pulses, without synchronized robot-state evidence.
+- A version table highlights `J51A76MN` with visible differing values, but original column geometry conflicts with the generated description and the approved baseline is absent.
+- Wormhole output transfers `88876 (0x15b2c)` bytes, reports `0x88888888 Write File complete`, succeeds at fill/configure stages, then fails at `flash-image` with `20106 (0x4e8a) kStatus_FlexSPINOR_CommandFailure`.
+- The source claims wrong firmware and says J-Link was used, but provides no J-Link log, before/after version readback or post-flash LED retest.
+
+The reusable conclusion is a staged-versus-target flashing rule and a synchronized state-to-color verification workflow. The exact firmware mismatch, FlexSPI cause and repair remain unconfirmed.
 
 ## Unresolved Examples
 
-- `m135-pt-0170`: final exact firmware target, J-Link raw log, post-flash retest, and CAN status propagation remain missing.
+- `m135-pt-0170`: exact NXP/STM column assignment, approved baseline, package and target details, cause of `0x4e8a`, J-Link result, version readback and post-flash LED transition behavior remain unresolved.
 
 ## Specialist Routing
 
-- Start with `embedded-software` for firmware version matrix, bootloader/flashing path, and robot-side state mapping.
-- Add `can-bus` only after collecting CAN/status-frame evidence for LED state propagation.
-- Add `vision-media` when video or screenshots are needed to compare actual light colors against robot state transitions.
+- `embedded-software`: firmware matrix, package/target compatibility, bootloader, flash workflow and LED state generation.
+- `vision-media`: original table/screenshot interpretation and synchronized light-state review.
+- `can-bus`: only after collecting state/LED command frames or when embedded generation is known correct.

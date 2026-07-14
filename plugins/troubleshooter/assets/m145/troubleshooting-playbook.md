@@ -23,46 +23,57 @@ Use this as the human-readable entrypoint before specialist routing.
 - Robot ALLCAN-LED or body state lights stuck on initialization color: embedded-software first, then can-bus/media if state-frame or visual evidence exists.
 - WLED/HLED/light strip, workstation sensor/display/operator station: workstation; do not classify as Ant only because an Ant was nearby.
 
-## CAN Gateway Function-Code Compatibility Hiding Feeder Stop Buttons
+## Gateway Function-Code Schema Drift Hides Feeder Controls
 
 Knowledge file: `docs/m145/knowledge/can-gateway-function-code-compatibility-stop-button-display.md`
 
 ### First Checks
 
-- Confirmed branch: overview button rendering depends on CAN gateway function-code mapping.
-  - `m145-pt-0157` source says the uploaded function code was an old-version function code.
-  - Source analysis says old function codes became incompatible after CAN gateway firmware upgrade.
-  - Source resolution says the button display recovered after modifying the function code.
-- Confirmed branch: compare relationship table with IO address variable table.
-  - Relationship table screenshot shows `SITE-1`, CAN Node ID `1`, channel indexes `0o03` and `0o02`, function codes `PowerStopButton` and `UrgentStopButton`, MQTT topics `/PowerStopButton/SITE-1` and `/UrgentStopButton/SITE-1`.
-  - IO address table `M145_IO地址变量表_V01.xlsx` shows feeder segment `ALL_CAN-4`, `1#9352 BUS-2`, `CAN-ID (DEC) = 1`.
-  - The same IO table shows `DI03` is `暂停（黄）NO反馈` and `DI04` is `急停（红）NO反馈`.
-- Likely branch: firmware upgrade changed accepted function-code names, semantics, or binding rules, so legacy `PowerStopButton` / `UrgentStopButton` entries no longer produce the expected frontend controls.
-- Blocked branch: exact old-to-new function-code mapping is not visible in local assets.
-  - No raw config before/after, gateway firmware version, frontend/service logs, or corrected relationship table is present.
+1. Versioned function-code compatibility
+   - Compare gateway firmware and config-schema versions.
+   - A legacy name may remain syntactically valid but no longer bind to a recognized control semantic.
+2. Effective configuration
+   - Prove the running process loaded the intended file, hash, and schema.
+   - Preserve parse, validation, filtering, cache, and binding output across restart.
+3. Control metadata pipeline
+   - Trace schema support -> config validation -> gateway/service metadata binding -> topic or payload publication -> frontend filtering -> rendered control.
+4. Relationship-to-IO mapping
+   - Reconcile node, channel, function, topic, and physical DI semantics.
+   - Do not equate a relationship channel string with a DI number without the gateway's index definition.
+5. CAN/physical input
+   - Inspect heartbeat, frames, node input state, and wiring only when direct evidence indicates a transport/IO fault or after metadata branches are excluded.
 
 ### Evidence
 
-- CAN gateway firmware version before and after the upgrade.
-- Raw relationship configuration table before and after the fix.
-- Exact accepted function-code names for the upgraded gateway firmware.
-- Frontend/backend logs showing whether button metadata was ignored, filtered, or failed validation.
-- CAN gateway/config-loader logs around upload and service restart.
-- Post-fix overview screenshot showing feeder emergency-stop and pause buttons restored.
+- Gateway firmware before/after version and supported function-code schema.
+- Raw relationship configuration before and after correction.
+- Exact corrected function-code names and topics.
+- Loader/gateway/frontend parse, validation, binding, filtering, and cache logs.
+- Effective runtime config path, hash, and schema version after restart.
+- Post-fix overview plus repeated restart/regression result.
+- Live gateway IO state and CAN evidence only if controls remain missing after metadata validation.
 
 ### Exclusions
 
-- Exclude generic frontend outage if other overview widgets, status indicators, and system controls render normally.
-- Exclude missing relationship upload only after confirming the running service read the uploaded table, not merely that the table exists locally.
-- Exclude IO wiring or CAN electrical failure if the symptom is only missing UI buttons and there are no CAN heartbeat, input-state, or gateway communication alarms.
-- Exclude firmware incompatibility only after checking the gateway firmware version against the function-code schema and corrected table.
-- Do not infer the corrected function-code names from this case; require the fixed table or firmware schema.
+- Exclude total frontend outage when the rest of the overview and controls render.
+- Do not infer corrected codes from legacy names or human-readable descriptions.
+- Do not map channel strings directly to DI addresses without the schema/index definition.
+- Do not treat file presence, upload success, or restart as runtime acceptance.
+- Do not claim durable repair from a source statement alone; require post-fix artifacts and regression.
+- Do not blame CAN electrical state or wiring without heartbeat, frame, live-input, or communication evidence.
 
 ### Examples
 
-- `m145-pt-0157`: M145 overview does not display feeder emergency-stop/pause buttons. Source analysis says the uploaded function code was an old version and became incompatible after CAN gateway firmware upgrade. After modifying the function code, display recovered.
+Case `m145-pt-0157` provides these bounded facts:
 
-- `m145-pt-0157`: exact upgraded function-code names, firmware version, raw logs, and post-fix screenshot are not present in local assets.
+- The overview renders general status and controls while source-marked feeder stop/pause controls are absent.
+- Legacy relationship rows show CAN node 1 with `PowerStopButton` on `0o03` and `UrgentStopButton` on `0o02`; their Chinese emergency-stop/pause descriptions are counterintuitive.
+- The IO table identifies ALL_CAN-4, bus `1#9352 BUS-2`, CAN ID 1, DI03 as pause feedback, and DI04 as emergency-stop feedback, but does not define relationship-channel mapping.
+- The source says old function codes became incompatible after gateway firmware upgrade and that changing the codes restored normal behavior.
+
+The reusable conclusion is to validate versioned schema and effective runtime binding before CAN wiring. The exact corrected codes and durable repair are not independently proven.
+
+- `m145-pt-0157`: gateway firmware/schema version, exact corrected rows, loader/binding logs, effective runtime hash, channel-to-DI mapping, live input state, post-fix screenshot, and restart regression remain unavailable.
 
 ## Drag Chain Sag Scraping Stainless Bracket
 
@@ -201,7 +212,7 @@ Knowledge file: `docs/m145/knowledge/overview-robot-width-scale-config-mismatch.
 
 - `m145-pt-0156`: overview screenshot shows M001/M002/M003 robot icons wider than slot/grid cells. Parameter screenshot shows `机器人宽=674mm`, and config screenshot shows `shuttleWidth=0.674`; root cause is not proven because raw config, runtime payload, renderer code, grid width definition, and fix result are missing.
 
-## Scheduler Config Hardlink Loss Causing Invalid Motion Command
+## Scheduler Runtime Config Divergence Causing Invalid Motion Command
 
 Knowledge file: `docs/m145/knowledge/scheduler-config-hardlink-loss-invalid-motion-command.md`
 
@@ -213,10 +224,13 @@ Knowledge file: `docs/m145/knowledge/scheduler-config-hardlink-loss-invalid-moti
 2. Compare source configuration with runtime command payload.
    - In the visible M145 config, `vehicle_origin_max_speed: 1`, `vehicle_acceleration: 3.5`, and `vehicle_boost_acceleration: 3.2` are normal.
    - Runtime command payloads show `speed: 200`, `acc: 397887`, and `dec: 397887`, so the runtime process is not using the expected config values.
-3. Check deployment directory and hardlink/symlink consistency.
+3. Resolve the effective configuration source used by the running process.
    - If the same scheduler/config file exists in multiple directories or a hardlink is lost, the UI may show one config while the running scheduler reads another.
-   - Restarting or editing only the visible config is insufficient until the running path is confirmed.
-4. Validate robot-side symptom after fixing config path.
+   - Record process command line, working directory, `realpath`, inode/link count, mount/container path, environment overrides, and open config file; editing the visible copy is insufficient.
+   - Runtime/visible value divergence confirms a config-source mismatch, but does not by itself prove hardlink loss.
+4. If file identity matches, inspect value transformation.
+   - Check config precedence, stale cache/reload, schema version, parser, unit conversion, fallback/default, and uninitialized or corrupted values.
+5. Validate robot-side symptom after fixing the effective config path or transformation.
    - Clear stale robot state and verify the next `move_cmd payload` has normal speed/acc/dec.
    - Confirm map position and physical position converge and no `END CMD TIMEOUT ERROR` recurs.
 
@@ -226,6 +240,7 @@ Knowledge file: `docs/m145/knowledge/scheduler-config-hardlink-loss-invalid-moti
 - UI/screenshot or file content showing expected scheduler config values.
 - Actual filesystem paths used by the running scheduler process and UI editor.
 - Hardlink/symlink/inode check for the config file across deployment directories.
+- Running process command line, working directory, environment, mount/container path, open config file, and effective parsed-config dump.
 - Robot state timeline around start, move command, ack, timeout, and emergency/stop commands.
 - Physical/map position screenshot or video if position mismatch matters.
 
@@ -235,6 +250,8 @@ Knowledge file: `docs/m145/knowledge/scheduler-config-hardlink-loss-invalid-moti
 - If the robot is disconnected or voltage/power is abnormal, resolve connectivity/power before interpreting motion timeout.
 - If UI and running scheduler are proven to read the same config file and inode, inspect config parsing, unit conversion, default fallback, or cached config.
 - If only screenshots are available, treat command payload and config values as screenshot evidence; raw log/config files are needed for exact file-path proof.
+- An ACK proves command receipt only; require position/status progression and `END_COMMAND_EVENT` for completion.
+- Do not claim closure until a post-fix payload contains expected values and M002 completes the same startup/move sequence without timeout.
 
 ### Examples
 
@@ -245,10 +262,53 @@ Knowledge file: `docs/m145/knowledge/scheduler-config-hardlink-loss-invalid-moti
   - Log screenshot at `2026-06-11T14:03:02.032000+0800` shows `move_cmd payload` with `position: 3.54`, `speed: 200`, `acc: 397887`, `dec: 397887`.
   - Earlier log screenshot at `2026-06-11T13:56:58.739000+0800` shows the same invalid motion parameters followed by command timeout behavior.
   - Config screenshots show normal values: `vehicle_origin_max_speed: 1`, `vehicle_acceleration: 3.5`, `vehicle_boost_acceleration: 3.2`.
-  - Source resolution states the excessive speed was caused by scheduler file configuration error, and checking found multiple directories with hardlink loss.
+  - Source resolution states the excessive speed was caused by scheduler file configuration error, and checking found multiple directories with hardlink loss; no local inode/process-path output independently proves that mechanism.
 
-- `m145-pt-0155` lacks raw log and filesystem command output, so the exact duplicate paths/inode relationship is not directly verified in local assets.
+- `m145-pt-0155` lacks raw logs, process/file-identity output, parsed effective config, and post-fix motion proof, so the exact mechanism and closure remain unverified locally.
 - The case proves the M145 symptom pattern, but the same rule should be rechecked when another project uses a different scheduler deployment layout.
+
+## Status Light Strip Harness Heat-shrink Warp
+
+Knowledge file: `docs/m145/knowledge/status-light-strip-harness-heatshrink-warp.md`
+
+### First Checks
+
+1. Separate geometry from control/electrical symptoms.
+   - If LEDs are dead, flickering, wrong color, or do not respond to control, inspect WLED/driver/power first.
+   - If the strip lights normally but the ends are offset, prioritize assembly geometry.
+2. Inspect harness routing.
+   - Check whether the harness bends directly under the strip or exits with too small a bend radius.
+   - Harness bend stress can lift both strip ends and make the first/last beads appear skewed.
+3. Inspect heat-shrink length and stiffness.
+   - Transparent heat-shrink should protect solder/harness transitions without extending far enough to lift or constrain LED bead sections.
+   - Overlong heat-shrink creates a stiff segment at the strip end and can push the strip out of the channel.
+4. Rework and verify.
+   - Re-route harness away from the strip underside.
+   - Resize/shorten heat-shrink.
+   - Power on and check that the light band is continuous and straight.
+5. Add process controls.
+   - Define harness bend radius, heat-shrink length, strip seating, and final visual acceptance criteria for the first/last LED beads.
+
+### Evidence
+
+- Before/after close-up photos of both strip ends.
+- Heat-shrink length and harness bend radius measurements.
+- Assembly drawing or work instruction for strip routing and heat-shrink size.
+- Power-on video after rework showing normal color/brightness and straight light band.
+- Vibration or repeated power-cycle retest if the strip may move during operation.
+
+### Exclusions
+
+- Do not route to CAN gateway function-code compatibility when the visible issue is physical LED strip geometry.
+- Do not route to WLED/software unless color, brightness, command response, or power behavior is abnormal.
+- Do not replace the LED strip before checking harness bend stress and heat-shrink length.
+- Do not close from static rework photos alone; require power-on visual verification.
+
+### Examples
+
+- `m145-pt-0161`: M145 status indicator light strip first/last `1-3` LEDs were offset and not straight. Source analysis says the harness bend was directly under the strip and the bending stress warped both ends; transparent heat-shrink on both sides was too long. Local images show the overlong transparent heat-shrink near the strip end and the reworked harness routing. Post-rework QuickLook frame shows a continuous yellow light band during power-on verification.
+
+- `m145-pt-0161`: heat-shrink length, bend radius, assembly drawing, process revision, frame-by-frame video, electrical test log, and long-run retest are not local.
 
 ## Throwing Baffle Scraping Drive Shaft
 

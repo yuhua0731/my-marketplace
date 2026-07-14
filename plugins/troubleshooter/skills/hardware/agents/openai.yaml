@@ -1,0 +1,4 @@
+interface:
+  display_name: "Hardware Electronics"
+  short_description: "Diagnose board-level electrical and component failures"
+  default_prompt: "Diagnose this hardware issue using measured evidence, component isolation, and controlled retest."

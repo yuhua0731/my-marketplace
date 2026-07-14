@@ -1,82 +1,83 @@
-# Baffle Drop Wheel Jam Encoder Abnormal And Motor Short
+# Baffle Drop, Wheel Jam, Encoder Abnormal, And Motor Alarms
 
 source_set: `component-test-pt-0135`
-case_count: 1 OmniFlow baffle-robot collision/physical jam case with two raw logs and two screenshots
-status: runtime routing rules for baffle drop or wheel jam causing encoder abnormality, main-motor CAN emergency, and short-circuit alarm
+status: runtime rule for OmniFlow baffle-robot obstruction/encoder events followed by drive/CAN-emergency/short alarms
 
 ## Symptoms
 
-- Baffle robot collision or abnormal stop involving two robots.
-- Source symptom: CS002 `67S` collided with `45S`, causing abnormal stop.
-- Source analysis: `I39B45S` encoder position became abnormal after the event; after abnormal position, `I39B45S` may have collided with `I39B67S`, causing motor short-circuit alarm.
-- UI alarm screenshot shows `I39B45S` `ERROR ENCODER ABNORMAL ERROR` at `2026-05-09 01:51:31`, `01:51:32`, and `01:51:36`, followed by `I39B45S` and `I39B67S` hardware alarms at `01:51:40` to `01:51:44`: `主电机CAN总线紧急事件` and `短路`.
-- Source follow-up says the baffle dropped, jammed the driving wheel, and the robot was restored.
+- Two baffle robots collide or stop abnormally; the first named robot may show encoder abnormality before both robots show motor alarms.
+- `ERROR ENCODER ABNORMAL ERROR` or `error_phy_cal_pos` appears before `main motor disable detected`, `主电机CAN总线紧急事件`, or `短路`.
+- Source or field report mentions `挡板掉落`, `卡住行走轮`, inaccurate position, or an avoidance-sensor stop.
 
 ## Fault Tree
 
-1. Establish physical jam before treating the fault as pure CAN communication loss.
-   - Source resolution says `挡板掉落，卡住行走轮导致，已恢复`.
-   - If the baffle or debris physically jams the driving wheel, the motor/encoder alarms can be consequence signals rather than the initiating CAN fault.
-2. Use encoder abnormal evidence as the first log branch.
-   - In `retry-source-OD9ebLeExon7CgxpjjgcTcgbngc.log`, `2026-05-09T01:51:30.964+0800` shows `error_phy_cal_pos[1]`.
-   - The same log has 16 `error_phy_cal_pos` lines.
-   - Screenshot evidence shows `ERROR ENCODER ABNORMAL ERROR` for `I39B45S` at `01:51:31`, `01:51:32`, and `01:51:36`.
-3. Then inspect motor disable / CAN emergency / short branch.
-   - `retry-source-OD9...log` shows `2026-05-09T01:51:39.698+0800` `statusword:4920` (`0x1338`) and `main motor disable detected`.
-   - `retry-source-TGt...log` shows `2026-05-09T01:51:39.978+0800` `statusword:4664` (`0x1238`) and `main motor disable detected`, then repeated `statusword:4664` and disable detections.
-   - The UI alarm screenshot shows `主电机CAN总线紧急事件` and `短路` starting at `01:51:40`.
-4. Separate the two robots.
-   - `I39B45S` has encoder abnormal alarms before the short/CAN emergency alarms.
-   - `I39B67S` appears in later short/CAN emergency alarms after the source-reported collision with `45S`.
-   - Do not merge both robots into one electrical root cause without per-robot logs or CAN frames.
-5. Verify recovery as mechanical restoration plus CAN/motor state recovery.
-   - Both local logs later show startup and CAN motor init returning normal: `CAN_MOTOR_STATE_WAIT_INIT_ON` then `CAN_MOTOR_STATE_NORMAL` around `2026-05-09T09:35`.
-   - This supports recoverability after intervention, but does not by itself identify whether any encoder wheel/motor component was replaced.
+1. Start with physical obstruction and encoder-position integrity.
+   - A fallen/loose baffle, bracket interference, debris, or a jammed driving wheel can disturb motion and encoder position before drive alarms.
+   - Inspect the baffle, wheel, encoder wheel/sensor, bracket, harness, and clearance before replacing CAN or motor parts.
+2. Reconstruct the alarm order per robot.
+   - In the confirmed example, raw encoder-position errors begin at `01:51:30.964`; the UI assigns encoder-abnormal alarms to `I39B45S` at `01:51:31`, `01:51:32`, and `01:51:36`.
+   - Raw statusword/disable evidence starts around `01:51:39.7`; both `I39B45S` and `I39B67S` then show CAN-emergency/short alarms from `01:51:40`.
+   - Encoder-before-drive ordering favors a mechanical/encoder initiating branch. It does not prove the exact obstruction.
+3. Keep collision/avoidance separate from encoder causality.
+   - One anonymous log shows C-side avoidance stop and halt at `01:51:35.542` to `01:51:35.561`.
+   - Avoidance activation proves a protective stop, not collision identity or that the sensor caused the encoder error.
+4. Treat drive and CAN-worded alarms as possible consequences.
+   - Statuswords, motor disable, drive EMCY presentation, and UI short alarms can follow jam, overload, collision, or drive-state changes.
+   - A CAN physical-layer initiating fault needs raw frames, node identity, termination/voltage evidence, or a bus fault that precedes the encoder/mechanical event.
+5. Verify recovery beyond reboot.
+   - `ESP32 startup -> STM32 startup -> CAN_MOTOR_STATE_WAIT_INIT_ON -> CAN_MOTOR_STATE_NORMAL` proves reinitialization after restart.
+   - Require documented obstruction removal/repair, encoder check, and repeated representative-load motion before declaring durable recovery.
+
+## Diagnostic Rules
+
+- Route `挡板掉落`, `卡住行走轮`, `ERROR ENCODER ABNORMAL ERROR`, `error_phy_cal_pos`, paired robot IDs, or later motor CAN-emergency/short alarms to `omniflow.component_test.baffle_drop_wheel_jam_encoder_short`.
+- Build a device-specific timeline before choosing root cause. Preserve anonymous-log identity as unknown unless metadata maps it to a robot.
+- Preserve raw decimal statuswords when the exact vendor dictionary is absent; do not invent bit meanings.
+- A telemetry screenshot with unknown fields is a separate evidence stream. Do not label values as encoder counts without producer/schema evidence.
+- Keep source statements such as `挡板掉落，卡住行走轮导致` as source conclusions until physical media or inspection corroborates them.
+- `CAN_MOTOR_STATE_NORMAL` after startup is not mechanical-repair or loaded-retest proof.
 
 ## Evidence Needed
 
-- Photo or video of the dropped baffle and jammed driving wheel before restoration.
-- Physical inspection result for `I39B45S` encoder wheel, encoder sensor, driving wheel, baffle bracket, and harness.
-- Per-robot mapping from the two downloaded log files to `I39B45S` and `I39B67S`.
-- Raw CAN candump/pcap around `2026-05-09 01:51:30` to `01:51:44`, with node IDs and EMCY/statusword frames.
-- Repair details: whether the baffle was reinstalled, encoder wheel adjusted/replaced, motor reset, wiring repaired, or only obstruction cleared.
-- Retest evidence after restoration under the same baffle/drive-wheel motion.
+- Photo/video of the obstruction, collision ordering, and post-repair motion.
+- Per-file mapping to `I39B45S`/`I39B67S`, motor node IDs, and synchronized clocks.
+- Encoder wheel/sensor, driving wheel, baffle bracket, clearance, and harness inspection.
+- Raw CAN capture with EMCY/status frames, exact drive dictionary, firmware version, bus voltage, termination, and error counters.
+- Repair record and repeated representative-load cycle test.
 
 ## Logs And Files To Inspect
 
-- Search terms: `挡板掉落`, `卡住行走轮`, `ERROR ENCODER ABNORMAL ERROR`, `error_phy_cal_pos`, `physical_calibration_pos`, `statusword:4920`, `statusword:4664`, `statusword:4671`, `main motor disable detected`, `主电机CAN总线紧急事件`, `短路`, `I39B45S`, `I39B67S`, `CAN_MOTOR_STATE_WAIT_INIT_ON`, `CAN_MOTOR_STATE_NORMAL`.
-- `assets/component-test-pt-0135/retry-source-OD9ebLeExon7CgxpjjgcTcgbngc.log`: 293,399 lines; contains 16 `error_phy_cal_pos`, 1 `statusword:4920`, 1 `statusword:4664`, and 6 `main motor disable detected` matches.
-- `assets/component-test-pt-0135/retry-source-TGtUbsdVdo9Uu8xeRvwcxv7RnBd.log`: 313,114 lines; contains 55 `statusword:4920`, 59 `statusword:4664`, 2 `statusword:4671`, 131 `main motor disable detected`, and 35 `RED_4` matches.
-- `assets/component-test-pt-0135/retry-image-001-YsT5bCu0coC7bxxLPtOcipCzn5a.jpg`: debug screenshot around `01:51:30` to `01:51:32`, red box highlights encoder/count jump and stabilization.
-- `assets/component-test-pt-0135/retry-image-002-AIxYb8DqIowbLsxXb9Tc18aQnFb.jpg`: alarm screenshot with `I39B45S` encoder abnormal followed by `I39B45S` / `I39B67S` main-motor CAN emergency and short alarms.
+- `挡板掉落`, `卡住行走轮`, `I39B45S`, `I39B67S`, `ERROR ENCODER ABNORMAL ERROR`, `error_phy_cal_pos`, `physical_calibration_pos`, `avoidance c side sensor`, `statusword:4920`, `statusword:4664`, `statusword:4671`, `main motor disable detected`, `主电机CAN总线紧急事件`, `短路`, `ESP32 startup`, `STM32 startup`, `CAN_MOTOR_STATE_WAIT_INIT_ON`, `CAN_MOTOR_STATE_NORMAL`.
+- Inspect exact windows around first encoder error, protective stop, first drive disable, UI alarms, recurrence, and restart. Counts without windows do not establish causality.
 
 ## Likely Causes
 
-- Dropped baffle physically jammed the driving wheel, causing encoder position abnormality and motor overload/short alarm.
-- `I39B45S` encoder wheel or encoder sensor was disturbed by the jam/collision, causing position calculation to become unreliable before the later alarms.
-- Collision or physical interference between `I39B45S` and `I39B67S` propagated motor emergency/short alarms to both robots.
-- Less likely as initiating cause without raw CAN evidence: primary CAN bus communication failure. The available evidence puts encoder abnormality and mechanical jam ahead of CAN emergency/short alarms.
+- Highest priority: a fallen/loose baffle, bracket interference, debris, or other driving-wheel obstruction that disturbed motion and encoder position.
+- Encoder wheel/sensor movement, calibration/index inconsistency, wiring disturbance, or position-computation failure associated with the obstruction or collision.
+- Drive disable and CAN-emergency/short alarms as consequences of jam, overload, collision, or drive state.
+- Lower priority without earlier raw-CAN evidence: a primary CAN wiring, transceiver, termination, or bus-state fault.
 
 ## Exclusion Checks
 
-- Do not classify this as only `CAN_MOTOR_ERROR` or motor communication loss when `ERROR ENCODER ABNORMAL ERROR` and physical baffle/wheel jam evidence exist.
-- Do not replace motor/CAN parts before inspecting the fallen baffle, driving wheel, encoder wheel, encoder sensor, and nearby harness.
-- Do not treat `主电机CAN总线紧急事件` as proof of CAN-layer root cause; motor/drive EMCY can be a consequence of mechanical jam or overload.
-- Do not merge `I39B45S` and `I39B67S` into one identical fault branch; analyze the first abnormal robot and collision sequence separately.
-- Do not use the 09:35 `CAN_MOTOR_STATE_NORMAL` recovery alone as proof that encoder/mechanical risk is cleared; require physical repair and retest evidence.
+- Do not call UI `主电机CAN总线紧急事件` proof of a primary CAN wiring, transceiver, or bus-off fault.
+- Do not call an avoidance-sensor stop proof of collision or the initiating cause.
+- Do not map anonymous logs to named robots by timing alone.
+- Do not claim direct visual proof of a jam when available images show only telemetry and alarm screens.
+- Do not decode unknown statuswords or telemetry fields without the matching vendor/schema definition.
+- Do not call source `已恢复` or post-startup `CAN_MOTOR_STATE_NORMAL` a durable fix without repair and retest evidence.
 
 ## Confirmed Examples
 
-- `component-test-pt-0135`: source says CS002 `67S` collided with `45S` and caused abnormal stop. Source analysis says `I39B45S` had abnormal encoder position and may have collided with `I39B67S`, causing motor short-circuit alarm; it asks to inspect `I39B45S` encoder wheel and encoder. `retry-source-OD9...log` shows `2026-05-09T01:51:30.964+0800` `error_phy_cal_pos[1]`, followed by more `error_phy_cal_pos` lines and `ROBOT_HALT_STATE`. Alarm screenshot shows `I39B45S` `ERROR ENCODER ABNORMAL ERROR` at `01:51:31`, `01:51:32`, and `01:51:36`; at `01:51:40` to `01:51:44`, `I39B45S` and `I39B67S` report `主电机CAN总线紧急事件` and `短路`. `retry-source-OD9...log` shows `statusword:4920` (`0x1338`) and `main motor disable detected` at `01:51:39.698`; `retry-source-TGt...log` shows `statusword:4664` (`0x1238`) and `main motor disable detected` at `01:51:39.978`, then repeated disable detections. Source follow-up says the baffle dropped and jammed the driving wheel, and the issue was restored.
+- `component-test-pt-0135`: CS002 source says `67S` collided with `45S`; its analysis identifies `I39B45S` encoder inaccuracy and later possible collision with `I39B67S`. One raw log shows encoder errors and halt before statusword/disable; a second shows C-side avoidance/halt before repeated statusword/disable. The alarm image maps encoder abnormality to `I39B45S` before both robots' CAN-emergency/short alarms. The source follow-up attributes the issue to a fallen baffle jamming the wheel, but no physical media, per-log robot mapping, repair action, raw CAN, or loaded retest is available. Diagnose mechanical/encoder first while preserving those gaps.
 
 ## Unresolved Examples
 
-- `component-test-pt-0135`: local evidence does not include photo/video of the actual fallen baffle or jammed wheel, mapping of each log file to robot label, raw CAN candump/pcap, exact motor node IDs, encoder inspection photos, repair details, or retest duration. The case supports a strong mechanical-jam-first diagnostic branch but does not prove whether encoder hardware was damaged or only obstructed.
+- `component-test-pt-0135`: physical obstruction and collision order are not independently visible; the two logs are not mapped to named robots; statusword/EMCY semantics, repair action, and representative-load retest remain unknown. The source-supported mechanical-jam branch is operationally useful but not a fully proven root cause or durable fix.
 
 ## Specialist Routing
 
-- `vision-media`: alarm screenshot, debug screenshot, missing physical photo/video of baffle drop and wheel jam.
-- `embedded-software`: `error_phy_cal_pos`, robot state transitions, statusword, motor disable, startup and CAN motor recovery state.
-- `can-bus`: CANopen statusword/EMCY interpretation, raw CAN frame request, distinguishing consequence EMCY from CAN-layer root cause.
-- `robot-motion`: collision ordering, encoder position reliability, wheel obstruction and physical pose sequence.
-- `hardware`: encoder wheel, encoder sensor, baffle bracket, driving wheel, motor and harness inspection.
+- `vision-media`: inspect obstruction/collision media and distinguish physical evidence from UI screenshots.
+- `embedded-software`: align encoder, robot-state, sensor, startup, and motor-state transitions.
+- `can-bus`: distinguish drive consequence alarms from a primary CAN transport fault and request raw frames/dictionaries.
+- `robot-motion`: reconstruct inaccurate-position, collision, avoidance, and wheel-obstruction ordering.
+- `hardware`: inspect baffle, wheel, encoder, bracket, motor, and harness.

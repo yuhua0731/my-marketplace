@@ -22,6 +22,7 @@
    - If the `shuttle` standby point still carries the stale offset, re-add/regenerate the robot after grid cleanup.
 5. Separate follow-up emergency-handling faults from the original coordinate mismatch.
    - Missing central-control emergency handling after a version merge can block retest, but it is not evidence for the initial map-vs-physical mismatch unless it occurs in the same timeline.
+   - Route `handleEmergencyRecover` / `receiveUnloadAction` / `.includes` failures to `emergency-recover-receive-unload-action-missing.md`.
 
 ## Evidence Needed
 
@@ -58,13 +59,15 @@
   - `2026-04-30T14:07:57.341000+0800`: `robot_move_command` for `M002L` used position `3.117`, speed `4`, acc `3.5`, dec `3.5`.
   - `2026-04-30T14:07:57.725000+0800`: `target_reached_event` reported `M002L` at `currentOffset: 3.117`.
   - `2026-04-30T14:07:57.726000+0800`: `odom_report_event` reported `currentPosition/currentOffset: 3.117`.
-  - Source conclusion says station-1 standby offset should be `3.783`; `3.117` corresponded to `B0-10` dirty `grid` data with `systemId=M111`.
+  - Raw application log identifies the selected standby object as `M111-WALL-A-0-3-1` / `A0-11`, directly tying the wrong coordinate to cross-system stale data.
+  - `2026-04-30T14:08:57.257000+0800`: station-1 conveyor logged `system-stalled` for parcel `1777529274621-1` after M002L reached the wrong standby point.
+  - Local DB screenshots show M111 B0-10 and related B0 rows at `3.117`, while M123 wall/column queries show the corresponding station coordinate `3.783`.
   - Deleting dirty `grid` rows did not fully fix the case because `shuttle` standby-point data generated when adding the robot still held the stale coordinate; re-adding the robot was required.
 
 ## Unresolved Examples
 
-- `minisort-test-pt-0064`: Raw database exports are not local; DB evidence comes from the source document's query screenshots/text.
-- `minisort-test-pt-0064`: Later retest hit an emergency-stop handling issue after code changes from `sort-mini-v1.0.0` to `sort-mini-v2.0.0`; final full retest evidence is not present locally.
+- `minisort-test-pt-0064`: Original DB query screenshots are local, but raw exports, before/after rows, deletion transaction, and shuttle-table/re-add records are not.
+- `minisort-test-pt-0064`: Later raw logs twice show `STATE_EMERGENCY` -> `STATE_IDLE` -> `handleEmergencyRecover recover success` -> `.includes` TypeError at `shuttle.js:6707:75`. The source attributes this to omitted code during the `sort-mini-v1.0.0` to `sort-mini-v2.0.0` upgrade, but the diff and final retest are not local.
 
 ## Specialist Routing
 

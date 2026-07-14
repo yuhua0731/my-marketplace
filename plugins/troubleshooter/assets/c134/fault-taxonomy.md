@@ -68,6 +68,9 @@ scope: C134 accepted + needs-assets training corpus
 - `offset_expected_actual`: small coordinate mismatch from accessNodeOffset.
 - `finger_motor_mismatch`: finger target/actual mismatch or stall.
 - `pt_pd_interference_high_torque`: torque spike, tote/finger/PT contact.
+- `arm_retract_following_overtorque`: retract-to-zero fails with
+  `ARM_MOTOR_SINGLE#following error` after pickup; inspect tote/fork/shelf
+  interference and node402 overtorque before motor replacement.
 - `no_deposit_target`: no PD/tunnel or duplicate deposit contention.
 - `logs_missing`: RMS/NXP/CAN missing; cannot prove root cause.
 

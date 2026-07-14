@@ -23,6 +23,50 @@ Use this as the human-readable entrypoint before specialist routing.
 - Robot ALLCAN-LED or body state lights stuck on initialization color: embedded-software first, then can-bus/media if state-frame or visual evidence exists.
 - WLED/HLED/light strip, workstation sensor/display/operator station: workstation; do not classify as Ant only because an Ant was nearby.
 
+## Baffle Light-Curtain Bracket Wear Inspection
+
+Knowledge file: `docs/cs002/knowledge/baffle-light-curtain-bracket-wear-inspection.md`
+
+### First Checks
+
+1. Confirm wear location.
+   - Distinguish light-curtain aluminum bracket, baffle fixed bracket, throwing mechanism fixed holes, and unrelated shell scratches.
+   - In `cs002-pt-0063`, source table names light-curtain aluminum bracket wear and baffle fixed-bracket impact marks.
+2. Compare side and robot distribution.
+   - `I39B62S`: left/right light-curtain bracket wear plus baffle fixed bracket impact marks.
+   - `I39B67S`: right light-curtain bracket severe wear.
+   - `I39B45S`: left light-curtain bracket severe wear.
+   - Side-specific repetition points to clearance/tolerance or travel-path contact.
+3. Inspect contact path.
+   - Check baffle travel, bracket location, light-curtain mounting, fasteners, deformation, powder, rub direction, and witness marks.
+   - Measure static and dynamic clearance across the full motion path.
+4. Relate to fatigue-fracture branch.
+   - If wear progresses to fastener looseness or bracket/fold cracking, use `throwing-mechanism-fastener-fatigue-fracture`.
+   - If this remains wear without fracture, treat it as maintenance/inspection and clearance correction.
+5. Verify correction.
+   - Adjust bracket or add clearance/protection, recheck light-curtain alignment/safety function, then run repeated cycles and inspect for fresh wear.
+
+### Evidence
+
+- Original close-up images for every robot/side, not only alt text.
+- Clearance measurements between light-curtain bracket, baffle fixed bracket, moving baffle, and nearby robot body.
+- Full-cycle video showing baffle motion and possible contact path.
+- Bracket drawing/installation standard, torque record, fastener condition, and any bracket deformation measurement.
+- Post-adjustment cycle test with no new wear or powder.
+
+### Exclusions
+
+- Do not diagnose light-curtain electronics unless signal or alignment faults are present.
+- Do not treat wear as normal aging without original photos and clearance measurements.
+- Do not route directly to throwing-mechanism fracture unless source/photos show fixed-hole fracture, folded sheet-metal cracks, or loosened fasteners causing structural failure.
+- Do not close the issue from visual replacement alone; revalidate dynamic clearance and light-curtain safety function after bracket adjustment.
+
+### Examples
+
+- `cs002-pt-0063`: source table records CS002 baffle robot long-run bracket wear after about 1600 hours. `I39B62S` has left/right light-curtain aluminum bracket wear and baffle fixed bracket impact marks; `I39B67S` has right light-curtain bracket severe wear; `I39B45S` has left light-curtain bracket severe wear. Original images are not local, so the training evidence is limited to visible source text and image alt descriptions.
+
+- `cs002-pt-0063`: original images, clearance measurements, full-cycle video, bracket drawing, repair action, and retest evidence are missing locally. `I39B71S` should remain uncertain because image alt text mentions wear but the source table note says no abnormality.
+
 ## CS002 Throwing Mechanism Fastener Fatigue Fracture
 
 Knowledge file: `docs/cs002/knowledge/throwing-mechanism-fastener-fatigue-fracture.md`

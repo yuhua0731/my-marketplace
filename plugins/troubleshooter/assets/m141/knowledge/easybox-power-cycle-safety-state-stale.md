@@ -1,10 +1,11 @@
-# EasyBox Power-cycle Safety State Stale
+# EasyBox Power-cycle State Snapshot Missing
 
 ## Symptoms
 
 - OmniSort / M141 loses incoming power during shuttle-mode self-run, then power is reconnected.
 - UI reports motor and power-related events such as `电机报错`, `供包机CAN节点心跳丢失`, `导轨供电电源1异常`, or `导轨供电电源2异常`.
 - After power returns, line-stick cart electromagnetic-force and safety-lock states shown by the system are stale or wrong.
+- The broader source title may describe the same pattern as devices not reporting their own state after system reboot.
 - Even when the physical class-1 emergency stop is not pressed and the door lock is locked, the UI may still show `一类急停` red and cannot recover until the status is refreshed or EasyBox/CAN Gateway is updated.
 
 ## Fault Tree
@@ -17,11 +18,15 @@
    - If physical inputs are normal but UI still shows red, suspect stale state in EasyBox/CAN Gateway or imported EasyBox table nodes.
 3. Check whether EasyBox also powered off.
    - If EasyBox loses power, it may not emit a change event on reboot because the imported node state did not change while it was offline.
-   - On reboot, EasyBox should actively query all imported node states and report them once.
-4. Review the changed safety logic.
+   - On reboot, EasyBox should actively query all imported node states and report one complete startup snapshot; do not wait only for change edges.
+   - Confirm every configured node has a disposition and the upper system accepts the snapshot for the current boot epoch/version after subscriptions are ready.
+4. Check the upper-system state store and UI cache.
+   - If a full startup snapshot was emitted, compare boot epoch, sequence/version, timestamp, retained state, subscription readiness, and UI refresh behavior.
+   - Prevent a retained or delayed older snapshot from overwriting the current state.
+5. Review the changed safety logic.
    - In branch `I-1472-mini-power-status-as-power-stop-signal`, power-supply feedback was treated as an emergency-stop signal.
    - This changes the recovery flow: door lock can fail before power is restored, and the user may need to restore power with the blue button before locking the door again.
-5. Validate the fix with gateway version and reboot behavior.
+6. Validate the fix with gateway version and reboot behavior.
    - `CAN Gateway 1.0` / EasyBox version `V3.1.4` is the confirmed fix path in `m141-pt-0171`.
    - After update/restart, verify that emergency-stop button and safety-lock states are refreshed accurately.
 
@@ -33,6 +38,7 @@
 - Logs or screenshots showing feeder CAN heartbeat loss and conveyor error codes.
 - Operator recovery sequence: door lock, blue power button, refresh status, one-key apply/release electromagnetic force.
 - Raw EasyBox/CAN logs if available; screenshots alone confirm UI state but not frame-level CAN timing.
+- A same-station, complete incoming-mains-cut/reconnect retest with physical inputs, gateway report, upper-state acceptance, and UI aligned on one timeline.
 
 ## Logs And Files To Inspect
 
@@ -54,21 +60,22 @@
 - If EasyBox/CAN Gateway remains offline, diagnose network/power for the gateway first.
 - If version is already updated and reboot-time state report is confirmed, inspect upper-system state clearing and UI refresh logic.
 - If raw CAN/EasyBox logs are missing, do not claim exact frame-level missed report timing.
+- Do not use a screenshot or post-update video from an unmatched station/device set as M141-3 closure evidence.
 
 ## Confirmed Examples
 
 - `m141-pt-0171`: M141-3 cut incoming power at `2026-06-16 15:34`, reconnected at `15:36`, and class-1 emergency stop could not recover by `16:42`.
   - Event UI shows `2026-06-16 15:34:39` `电机报错`, `15:34:44` `供包机CAN节点心跳丢失`, and `15:34:54/55` `导轨供电电源1/2异常`.
   - Debug page at `2026-06-16 16:37:14` shows line-stick cart electromagnetic-force, position, and safety-lock states as triggered.
-  - Runtime overview at `2026-06-16 16:41:29` shows `动力电源` red and `一类急停` red while feeder and controller indicators are green.
+  - Runtime overview at `2026-06-16 16:41:29` shows `动力电源` red and `一类急停` red while feeder and controller indicators are green, but its visible `M123-SITE-2` label makes it pattern evidence rather than independent M141-3 identity proof.
   - Log screenshot shows `M141-3-SITE-2-CONVEYOR` `CONVEYOR_EVENT_0X03` and `M141-3-SITE-1_CONVEYOR` `CONVEYOR_EVENT_0X0F`.
   - Chat analysis states EasyBox also powered off; after EasyBox powers on, the mobile rack electromagnetic-force state had not changed, so it did not actively report. The proposed rule is to query imported EasyBox table nodes on power-up and report once.
-  - Resolution screenshot confirms `CAN Gateway 1.0` current version `V3.1.4`; source text says updating EasyBox to `3.1.4` and restarting can correctly refresh emergency-stop button state.
+  - Resolution screenshot confirms `CAN Gateway 1.0` current version `V3.1.4`; source text says updating EasyBox to `3.1.4` and restarting can correctly refresh emergency-stop button state. A 25.069-second post-update video was fully decoded, but it does not repeat the complete M141-3 mains cycle and therefore is not acceptance closure.
 
 ## Unresolved Examples
 
 - `m141-pt-0171` lacks raw EasyBox/CAN logs, so the exact missed CAN/report frame timing is not confirmed.
-- The case confirms behavior for M141-3 and EasyBox/CAN Gateway `3.1.4`; verify the same power-cycle query/report behavior before generalizing to other M141 stations or older gateway versions.
+- The source records `3.1.4` as the fix path, but no same-condition M141-3 acceptance record proves closure; verify startup snapshot contents and same-station behavior before generalizing.
 
 ## Specialist Routing
 

@@ -1,76 +1,157 @@
-# Boost Module High-Load Transient Protection Restartable Shutdown
+# Boost Module High-Load Transient Recoverable Shutdown
 
-source_set: `boost-module-pt-0095`
-case_count: 1 focused boost-module 1.1 high-load transient shutdown case
-status: runtime routing rules for recoverable self-shutdown during 400W transient load
+status: runtime diagnostic knowledge for independent boost-module load tests
+scope: automatic output shutdown during a transient load followed by a reportedly successful manual restart
 
 ## Symptoms
 
-- Boost module 1.1 sample `A2-06` is tested under `400W` instantaneous load.
-- Source says the boost board automatically shuts down while battery output voltage still has `4.3V`.
-- Source says the board can be manually powered on again.
-- Local scope thumbnail shows CH1 max `33.2V`, CH1 min `-800mV`; CH2 max `-400mA`, CH2 min `-30.0A`; time base `200ms`.
-- Local bench thumbnail shows boost board, probe/line connections, load wiring, and a board label visually consistent with `A2-06`.
+Use this branch when a boost module shuts down during a fast/high-power load
+step and can later be manually powered on again. Treat these as separate states:
+
+1. source and board input during the load step;
+2. boost output and load response;
+3. protection trigger and post-shutdown rail state;
+4. key/restart command acceptance;
+5. latch/enable and gate response;
+6. output restoration and post-restart load acceptance.
+
+Successful manual restart distinguishes this branch from an ineffective-key or
+stuck-latch symptom. It does not prove the shutdown was designed, identify the
+trigger, or prove that recovery occurred under the same source and load state.
 
 ## Fault Tree
 
-1. Separate recoverable protection shutdown from latch/power-key failure.
-   - `boost-module-pt-0095` can be manually powered on again.
-   - Do not use the `boost-module-pt-0092` stuck power-key branch unless the switch becomes ineffective or rails stay latched on.
-2. Verify the measured `4.3V` node.
-   - Confirm whether it is pack output, board input, cell group voltage, or post-protection rail.
-   - Measure input and output at board terminals during shutdown and restart.
-3. Reconstruct the 400W transient.
-   - Capture voltage/current waveform around load step, protection trigger, output collapse, and manual restart.
-   - Preserve probe scale, current polarity, and time base; thumbnail shows a large current transient down to `-30.0A`.
-4. Inspect protection thresholds and recovery policy.
-   - Check UVLO, overcurrent, short-circuit, inrush/current limit, blanking time, thermal guard, hiccup/latch-off mode, and minimum restart voltage.
-5. Compare samples.
-   - Compare `A2-06` with `A2-08` and a known-good board under the same 400W load, battery voltage, firmware, wiring, and probe setup.
+1. **Measurement or event mismatch**
+   - Source statement, DMM display, scope playback, shutdown, and restart may
+     refer to different nodes, timestamps, or attempts.
+   - Screen-recorded scope playback and changing accumulated extrema are not a
+     raw synchronized waveform.
+2. **Source or fixture collapse**
+   - source impedance, low state of charge, wiring/connector drop, fixture
+     burden, ground coupling, or load overshoot/rise time;
+3. **Protection trigger**
+   - UVLO, OCP/current limit, short-circuit, thermal, gate-driver, firmware
+     threshold/blanking, hiccup, or latch-off;
+4. **Post-protection state**
+   - boost output disabled while control remains valid, control brownout/reset,
+     or an unmapped channel incorrectly interpreted as output shutdown;
+5. **Restart path**
+   - source recovery or load removal, key/contact and MCU input, firmware
+     recovery state, latch/enable, gate/main path, and output soft-start;
+6. **Policy or acceptance mismatch**
+   - intended protection/recovery policy differs from the observed threshold,
+     hysteresis, timing, repetition, or load-bearing recovery.
+
+## Diagnostic Rules
+
+1. Establish one event identity before comparing any value. Name attempt ID,
+   timestamp, source/load state, and every instrument endpoint.
+2. Preserve voltage/current polarity and sign until probe orientation is
+   mapped. A negative current extreme is not reverse current by itself.
+3. Do not combine maxima/minima from different playback windows or accumulated
+   measurements into one simultaneous operating point.
+4. A DMM value without the display and probe endpoints visible together is an
+   unmapped value, even when it matches a source statement.
+5. Treat shutdown and restart as two independent proofs. Record the exact key
+   action, source/load condition, control rail, firmware event, latch/enable,
+   gate, output restoration, and current after restart.
+6. Manual restart proves only that some restart path worked under later
+   conditions. It does not distinguish UVLO from OCP, firmware, source,
+   fixture, or hardware causes.
+7. Localize the first crossed limit on a synchronized timeline. Compare source
+   terminals, board input, output, currents, control rail, enable/latch, gate,
+   load command, and firmware protection state against the documented UVLO,
+   OCP, blanking, hiccup/latch-off, hysteresis, and restart specifications.
+8. Compare suspect and known-good boards under identical source, wiring,
+   firmware, temperature, load profile, instrumentation, and restart
+   procedure; cross-swap one variable at a time.
 
 ## Evidence Needed
 
-- Full waveform or video frames covering load application, shutdown, manual restart, and recovery.
-- Schematic/test spec for UVLO, overcurrent, current limit, short-circuit, hiccup/latch-off, and restart policy.
-- Firmware version, ADC telemetry, protection state, and event logs.
-- Node measurements after shutdown: input, output, control rail, enable/latch pin, gate drive, and current.
-- Known-good board comparison under the same `400W` transient and low-input condition.
-- Repeated test and post-fix result.
+- Capture pre-load, load rise, first threshold crossing, output action,
+  post-shutdown rails, key press/release, latch/gate response, output soft-start,
+  and post-restart load on one shared timebase.
+- Record board/revision, firmware, source chemistry/state, source impedance,
+  wiring, fixture, load power/rise/overshoot, temperature, sample rate,
+  bandwidth, trigger, grounds, polarity, and probe ratios.
+- Log raw ADC values, fault bits, reset reason, protection state, recovery
+  timer/hysteresis, button event, and state-machine transition.
+- Repeat at nominal and worst-case source/load conditions and retain aligned raw
+  waveforms rather than only screenshots or playback videos.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/needs-assets/boost-module/0095-Gl8dw6NkOiqRMUksLxscZk6bnOe-2026-05-27-升压模块1.1-400W瞬时负载-升压板自行关机.md`.
-- Scope video: `assets/boost-module-pt-0095/001-source-MaGEb4n3LoRmuvxrw9rcd4oWn7g.mp4`.
-- Bench video: `assets/boost-module-pt-0095/002-source-BEPfbQ3yjouboaxVbB9chBuEnab.mov`.
-- Search terms: `A2-06`, `升压模块1.1`, `400W瞬时负载`, `升压板自行关机`, `4.3V`, `可手动重新开机`, `33.2V`, `-800mV`, `-30.0A`, `UVLO`, `overcurrent`, `hiccup`, `restart`.
+- Raw synchronized voltage/current waveforms with channel-map and probe setup.
+- DMM photos/video frames that show the reading and both named endpoints at the
+  same time.
+- Firmware ADC, fault-bit, reset-reason, button-event, protection-state, and
+  recovery-timer logs for the same attempt.
+- Source/load configuration, wiring/fixture record, thermal data, and
+  known-good comparison results.
+- Search terms: `transient shutdown`, `manual restart`, `restartable`, `UVLO`,
+  `OCP`, `current limit`, `blanking`, `hiccup`, `latch-off`, `hysteresis`,
+  `output restoration`, `post-restart load`.
 
-## Likely Causes To Test
+## Likely Causes
 
-- Designed UVLO or overcurrent protection threshold reached during the 400W transient.
-- Input droop at the board terminal is lower than the reported battery-side `4.3V`.
-- Current-limit/hiccup policy shuts output down but allows manual restart.
-- Control rail remains valid, unlike a power-key/latch failure.
-- Firmware threshold, blanking time, or recovery policy is too conservative for the intended transient load.
+- source or board-input collapse from impedance, state of charge, wiring, or
+  fixture burden;
+- load overshoot/rise time crossing intended or misconfigured UVLO/OCP/current
+  limit, blanking, hiccup, or latch-off thresholds;
+- control brownout/reset or firmware protection/recovery-policy mismatch;
+- gate-driver, main-path, thermal, or output hardware behavior;
+- instrumentation, current-sign, channel-node, or playback-window
+  misinterpretation.
+
+These are branches to test, not confirmed causes.
 
 ## Exclusion Checks
 
-- Do not merge with passive-balance no-action unless balancing or overnight drain evidence appears.
-- Do not merge with power-key latch failure unless the power switch becomes ineffective or rails remain stuck on.
-- Do not route independent bench shutdown to Ant/C134 robot power branches.
-- Do not treat remaining `4.3V` as abnormal without threshold and measurement-node evidence.
-- Do not confirm root cause from a single QuickLook scope thumbnail.
+- Do not equate a source-reported low voltage with a DMM or scope channel until
+  endpoints and time are aligned.
+- Do not infer UVLO, OCP, short circuit, thermal protection, firmware fault,
+  gate-driver fault, source fault, or fixture fault from current-correlated
+  voltage change alone.
+- Do not call a restart healthy unless output restoration, post-restart load,
+  rail/current limits, and repeatability are proven.
+- Do not route to the power-key/latch-failure branch unless the key is
+  ineffective or mapped rails remain latched on.
+- Do not merge with passive balance, robot-power, or CAN branches without their
+  specific evidence.
 
 ## Confirmed Examples
 
-- None yet. `boost-module-pt-0095` establishes a recoverable protection-shutdown triage path, but root cause remains unresolved because full waveform, thresholds, rail measurements, and retest are missing.
+- None with a confirmed root cause and post-fix retest. The confirmed reusable
+  pattern is limited to separating shutdown, post-shutdown rail state, restart
+  acceptance, output restoration, and load-bearing recovery.
 
 ## Unresolved Examples
 
-- `boost-module-pt-0095`: A2-06 boost board self-shuts down during `400W` instantaneous load while source reports battery output still `4.3V`; it can be manually powered on again. QuickLook confirms scope/bench evidence, but full transition waveform, threshold spec, telemetry, and repeated recovery test are not local.
+- A high-load bench event may show current-correlated voltage change and a
+  later reported manual restart while channel endpoints, exact threshold,
+  source/load conditions, and restart proof remain missing. Keep the trigger
+  and recovery cause unresolved and apply the evidence plan above.
+
+## Closure Criteria
+
+1. Reproduce the failure with mapped synchronized measurements and identify the
+   first threshold/state transition that departs from specification.
+2. Apply a cause-directed correction rather than a restart-only workaround.
+3. Repeatedly prove intended protection timing and safe post-shutdown rail and
+   current states at worst-case source/load conditions.
+4. Repeatedly prove the documented manual-recovery sequence, complete output
+   restoration, and stable post-restart load acceptance.
+5. Confirm the same acceptance criteria against a known-good board and retain
+   before/after waveforms, logs, configuration, and test conditions.
 
 ## Specialist Routing
 
-- `boost-module`: primary branch for UVLO, overcurrent, current-limit/hiccup, restart policy, load transient, and known-good comparison.
-- `embedded-software`: protection state machine, ADC telemetry, thresholds, and recovery logic.
-- `vision-media`: inspect scope video, bench video, probe scale, wiring, and manual restart action.
-- `can-bus`: only if the board exposes CAN telemetry for voltage/current/protection state.
+- `boost-module`: source/load/protection thresholds, output state, recovery,
+  hysteresis, and known-good comparison.
+- `hardware`: wiring, source impedance, current path, latch/enable, gate driver,
+  fixture, instrumentation, and thermal behavior.
+- `embedded-software`: ADC/fault telemetry, reset reason, protection timing,
+  restart policy, button event, and state machine.
+- `vision-media`: scope playback boundaries, channel labels, DMM endpoints,
+  probe placement, and visible restart/load sequence.
+- `can-bus`: only when mapped board telemetry is available for the same event.

@@ -1,80 +1,93 @@
-# M137 Safety-light-curtain Recovery Leaves Robot And Grid Task Occupied
+# M137 Light-curtain Recovery With Stale Logical Ownership
 
-source_set: `m137-pt-0152`
-case_count: 1 M137 lift-module safety-light-curtain recovery case
-status: runtime routing rules for M137 cases where a lift-module safety-light-curtain alarm is cleared but robot current task and grid task are not reset, leaving robots occupied and feeder flow stopped
+source_set: `1 reviewed M137 field incident`
+case_count: 1
+status: runtime guidance for safety-light-curtain recovery where alarm clear is followed by stale robot, parcel, or grid ownership and feeder starvation
 
 ## Symptoms
 
-- M137 package reaches the lift module and triggers a safety-light-curtain / `安全光栅` alarm.
-- After the alarm is cleared, the robot current task and grid-task state are not reset.
-- The affected robot remains occupied and cannot take a new package task.
-- If all robots become occupied by this stale state, the feeder stops and cannot recover automatically.
-- A full device restart may be used as a workaround, but it is not the desired recovery path.
+- A parcel at the lift module triggers a safety-light-curtain / `安全光栅` alarm.
+- After alarm acknowledgement or clear, a robot remains occupied and cannot accept a new parcel task.
+- Robot current task, parcel ownership, grid task/reservation, station state, or lift state may disagree.
+- Repetition can consume every eligible robot and stop feeder assignment.
+- Restart may appear to recover service, but it does not prove that persisted and physical state were reconciled.
 
 ## Fault Tree
 
-1. Confirm the abnormal source.
-   - In `m137-pt-0152`, source text says the package triggered a safety-light-curtain error at the lift module around `2026-06-11 09:58`.
-   - This belongs to the "lift module unable to run" class.
-2. Separate feeder-section abnormal from lift-module abnormal.
-   - Existing business logic allowed the lift module to keep running after feeder-section errors.
-   - Source analysis says applying the same behavior to lift-module safety-light-curtain errors conflicts with reality, because the lift module cannot continue.
-3. Inspect stale task and grid-task state after recovery.
-   - Source says after the alarm was cleared, robot current task and grid task were not reset.
-   - The robot stayed occupied and could not receive new package tasks.
-4. Inspect system-level starvation.
-   - When every robot is stale-occupied, the feeder stops because no robot is available.
-   - Restart clears the stale state, but the proper fix is recovery cleanup for lift-module-unable-to-run errors.
-5. Verify the corrected branch.
-   - Source follow-up says verification passed after adding the same cleanup handling for lift-module-unable-to-run errors.
+1. Reconstruct the episode before changing state.
+   - Keep raw light-curtain input, alarm latch, acknowledgement/clear, lift readiness, parcel position, robot task, parcel owner, grid reservation, assignment eligibility, and feeder recovery as separate timestamped facts.
+   - Alarm clear is an operator/software state transition; it is not proof that the obstruction is gone or the lift can move.
+2. Classify the recovery branch.
+   - Retryable feeder-only exception with a runnable lift: retain the same ownership generation and resume only after all resume guards pass.
+   - Lift-unavailable or unsafe physical state: freeze new assignments and enter an abort/compensation branch.
+   - The reviewed source describes these branches ambiguously; do not copy “same processing flow” without defining the different terminal outcome.
+3. Reconcile physical and logical ownership.
+   - Capture one incident tuple: site, lift, robot, parcel/barcode, current task, grid task/reservation, state versions, and recovery generation.
+   - Determine whether the parcel remains on the robot, belt, lift, or an exception location before releasing logical resources.
+4. Audit compensation atomicity and replay.
+   - In the abort branch, reconcile robot task, parcel ownership, grid task/reservation, station/lift state, and pending scheduler event as one idempotent operation.
+   - Record each entity's before/after version. Reject stale callbacks and rerun reconciliation after partial commit, timeout, or process restart.
+5. Audit starvation propagation.
+   - A fleet with no eligible robot may be downstream of one or more unreconciled incidents.
+   - Group occupied robots by incident generation and named rejection reason instead of clearing all occupancy blindly.
+6. Audit restart behavior.
+   - Compare volatile cache, persisted task/parcel/grid rows, controller readiness, and physical parcel position before and after restart.
+   - Restart success can hide a missing cleanup branch or leave split-brain state.
+
+## Diagnostic Rules
+
+- `RULE-state-separation`: never infer lift readiness from alarm acknowledgement; require raw sensor, latch, clear, obstruction, homing/readiness, and motion-permit evidence.
+- `RULE-incident-snapshot`: freeze affected assignment and capture the full incident tuple before any cleanup mutation.
+- `RULE-resume-or-abort`: choose exactly one generation-scoped path. Resume retains ownership and continues the same task; abort safely disposes or quarantines the physical parcel before releasing ownership.
+- `RULE-atomic-compensation`: reconcile robot task, parcel owner, grid reservation, station/lift state, and pending scheduler work atomically or through an idempotent saga with explicit partial-failure recovery.
+- `RULE-starvation-reconciliation`: when no robot is available, list per-robot rejection reasons and unresolved incident generations before treating feeder stop as an independent fault.
+- `RULE-restart-not-proof`: restart is a workaround and an evidence point, not proof of correct cleanup or causal closure.
+- `RULE-acceptance-matrix`: test real trigger, alarm clear while lift remains unready, retryable feeder-only error, lift-unavailable abort, duplicate callbacks, partial commit, process restart, one-robot and all-robot starvation, physical parcel disposition, safe release, new assignment, and feeder self-recovery.
 
 ## Evidence Needed
 
-- RCS/scheduler logs around `2026-06-11 09:58`, including safety-light-curtain alarm, recovery command, robot assignment, and task cleanup.
-- Feeder/lift controller logs confirming the lift-module safety-light-curtain trigger and whether the lift was runnable.
-- Robot current-task table before alarm, after alarm cleared, and after fix.
-- Grid-task / wall-task table before alarm, after alarm cleared, and after fix.
-- Code diff showing the cleanup branch for lift-module-unable-to-run errors.
-- Post-fix retest proving the same alarm can be recovered and the robot accepts a new package without device restart.
+- Raw light-curtain input, alarm latch, acknowledgement, clear, obstruction, lift state, readiness, and motion-permit transitions.
+- RCS/scheduler event timeline with site, lift, robot, parcel/barcode, current task, grid task/reservation, operation ID, recovery generation, and per-robot eligibility reason.
+- Before/after database and cache snapshots for robot task, parcel ownership, grid reservation, station/lift state, and pending events.
+- Physical parcel position or disposition at trigger, recovery decision, cleanup commit, and resource release.
+- Recovery code diff plus build, configuration, deployment, and active-process identity.
+- Repeated acceptance runs with a declared workload, event permutations, pass criteria, and results.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/m137/0152-QpHxwF6odisG6okC1y7ckVDynfd-2026-06-11-M137触发安全光栅报错恢复后任务不清空-导致机器人一直被占用无法进行新任务.md`.
-- Local video: `assets/m137-pt-0152/retry-source-H8u1b8RyOodFFDxumMYcIp5nnvg.mov`.
-- Extracted representative frames:
-  - `training/m137/evidence-frames/m137-pt-0152/frame-00.0s.jpg`
-  - `training/m137/evidence-frames/m137-pt-0152/frame-05.0s.jpg`
-  - `training/m137/evidence-frames/m137-pt-0152/frame-10.0s.jpg`
-  - `training/m137/evidence-frames/m137-pt-0152/frame-15.0s.jpg`
-- Search terms: `安全光栅`, `光栅触发`, `提升模组无法运行`, `机器人当前任务`, `格口任务`, `机器人被占用`, `供包机停止运行`, `无法自行恢复`, `M137-SITE-1`.
-- In task tables, compare robot occupied status, current task id, package id, grid/wall task id, and station parcel state across recovery.
+- Search terms: `安全光栅`, `光幕触发`, `提升模组无法运行`, `alarm clear`, `lift ready`, `robot occupied`, `current task`, `parcel owner`, `grid task`, `reservation`, `recovery generation`, `compensation`, `idempotent`, `no eligible robot`, `feeder stop`.
+- Align sensor/controller, scheduler, database/cache, and physical observations on one timeline.
+- Compare entity versions before mutation, after each commit, after retry, and after restart.
 
 ## Likely Causes
 
-- Recovery logic handles feeder-section errors as lift-continuable and does not clear robot package/task state.
-- Lift-module safety-light-curtain errors are different: the lift cannot continue, so stale robot and grid-task state must be cleared.
-- Missing cleanup leaves robot occupancy and grid task attached to a package that can no longer progress.
-- Once every robot is stale-occupied, feeder assignment starves and stops.
+- A feeder-continuation branch was applied to an event where the lift or physical parcel was not safe to continue.
+- Recovery cleared or retained only one entity while robot, parcel, grid, station, and pending-event ownership remained inconsistent.
+- Duplicate, late, or partially committed recovery callbacks recreated stale occupancy.
+- Alarm acknowledgement was treated as physical readiness.
+
+These are diagnostic branches, not confirmed causes without synchronized logs and state snapshots.
 
 ## Exclusion Checks
 
-- Do not replace the safety-light-curtain sensor just because it triggered; first determine whether it was a real obstruction and whether recovery cleanup ran.
-- Do not solve by normalizing restart as the recovery action; restart only proves state can be cleared globally.
-- Do not route to M137 shutdown-disabled-grid logic unless the symptom is shutdown stuck and disabled layers/grid state are involved.
-- Do not route to M137 ALLCAN-DM center offset unless forced-discharge position offset, scan failure, or sideways motion appears.
-- Do not use feeder-section continuation logic when the abnormal says the lift module itself cannot run.
+- Do not clear robot, parcel, or grid ownership before physical parcel disposition and lift readiness are known.
+- Do not treat alarm clear, popup dismissal, or a green UI indicator as lift readiness.
+- Do not replace the light-curtain sensor solely because it triggered; first establish whether the obstruction was real and whether recovery state converged.
+- Do not normalize restart as the fix or infer persisted-state correctness from restart success.
+- Do not treat a source note such as `已验证通过` as code, deployment, or repeat-acceptance proof.
+- Do not interpret “same processing flow” literally when source wording also requires a different ownership outcome.
+- Do not route to disabled-grid shutdown or ALLCAN-DM calibration unless their defining symptoms and evidence are present.
 
 ## Confirmed Examples
 
-- `m137-pt-0152`: around `2026-06-11 09:58`, a package at the lift module triggered a safety-light-curtain alarm. After recovery, robot current task and grid-task state were not reset; the robot stayed occupied and could not accept new package tasks. When all robots were occupied, the feeder stopped and required restart. Source analysis says lift-module-unable-to-run errors must run the same cleanup handling needed to clear robot package/task state, and follow-up says verification passed.
+- No root cause or corrected implementation is independently confirmed by raw logs, state snapshots, code, and repeated acceptance evidence.
 
 ## Unresolved Examples
 
-- `m137-pt-0152`: local evidence lacks raw scheduler logs, feeder/lift controller logs, before/after task table snapshots, code diff, and post-fix retest logs. Video frames confirm field UI/equipment context but not exact popup text or task-table values.
+- One reviewed M137 field record reports a light-curtain event followed by stale robot/grid occupancy, fleet starvation, and restart recovery. Its video confirms the M137-SITE-1 field context, a parcel/tray at the equipment, an unreadable dialog, and a robot/grid overview, but it does not prove exact alarm text, task IDs, cleanup, or recovery. The source's proposed cleanup and `已验证通过` follow-up remain source claims.
 
 ## Specialist Routing
 
-- Start with `scheduler-traffic` for robot current task, grid-task state, package assignment, recovery cleanup, and feeder starvation.
-- Add `embedded-software` for lift/feeder controller alarm semantics and application recovery branches.
-- Add `vision-media` for the local video and physical package/lift-module context.
+- Start with `scheduler-traffic` for incident ownership, task/grid/parcel reconciliation, assignment starvation, compensation atomicity, and replay.
+- Add `embedded-software` for sensor, latch, alarm-clear, controller readiness, motion-permit, and recovery-generation semantics.
+- Add `vision-media` for physical parcel position, obstruction, lift state, and UI evidence boundaries.

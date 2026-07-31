@@ -1,82 +1,157 @@
-# M123 Forced Discharge Fails When Idle Robot Is Waiting At Mini Pro Standby Point
+# M123 Forced Discharge Helper Dispatch And Waiting-Point State Compatibility
 
 source_set: `m123-pt-0017`
-case_count: 1 M123 Mini Pro forced-discharge helper-dispatch case
-status: runtime routing rules for feeder abnormal recovery where forced discharge fails because the Mini Pro standby/waiting-point robot state is not covered by helper-robot dispatch logic
+case_count: 1 reviewed M123 Mini Pro feeder-recovery/helper-dispatch case
+status: runtime diagnostic rules with direct UI evidence, source-attributed waiting-point analysis, and explicit closure boundaries
 
 ## Symptoms
 
-- M123 / Mini Pro runs in no-scan feeding mode.
-- During normal parcel delivery, the feeder reports an abnormal condition such as `供包机包裹超长`.
-- Operator attempts forced discharge / abnormal recovery.
-- UI reports `恢复感应输送机失败，等待空闲机器人前来处理`.
-- The feeder does not return to origin after forced discharge fails.
-- A robot may be idle at a Mini Pro waiting/standby point rather than physically at the station.
+- M123 / Mini Pro no-scan delivery encounters a feeder abnormality.
+- UI records `供包机包裹超长`, then reports
+  `恢复感应输送机失败，等待空闲机器人前来处理` during recovery.
+- Source says forced discharge fails and the feeder does not return to origin.
+- Source analysis attributes the branch to a new Mini Pro waiting/standby state
+  that older helper-robot dispatch did not classify.
+
+The discriminating symptom is not overlength alone. It is feeder recovery
+waiting for a helper robot while candidate state compatibility, task creation,
+and the downstream discharge/home lifecycle are unresolved.
+
+## Reviewed Evidence Pattern
+
+- Direct UI evidence shows the overlength exception at `2026-03-18 09:50:58`,
+  recovery failure at `09:52:33`, and UI clock `09:52:34`.
+- The visible recovery message asks for an idle robot, but does not expose robot
+  inventory, candidate evaluation, selection, task creation, or backend state.
+- A separate M123 layout image highlights `B0-8`. It has no timestamp, robot ID,
+  occupancy, waiting/idle state, task, or shared incident identifier.
+- The layout's green-dot legend says `一类急停` / `二类急停`; it is not a
+  waiting-state legend.
+- The waiting-point mechanism and proposed fix are source claims. No scheduler
+  trace, code diff, build identity, or post-fix test confirms them.
 
 ## Fault Tree
 
-1. Confirm the feeder abnormal and forced-discharge failure state.
-   - In `m123-pt-0017`, the UI screenshot timestamp is `2026-03-18 09:52:34`.
-   - The visible toast says `恢复感应输送机失败，等待空闲机器人前来处理`.
-   - The exception popup says `供包机包裹超长`, with handling instruction to remove all feeder parcels before recovery.
-2. Check helper-robot selection and station reachability.
-   - Source analysis says Mini Pro added a waiting point / `等待位`.
-   - When a second-layer robot waits at that waiting point, the previous logic for "robot not at station, ask another station robot to assist forced discharge" did not respond.
-3. Separate waiting-point state from "no idle robot exists".
-   - The UI message asks for an idle robot, but the source says the issue is not absence of robot; it is that the logic did not cover robots waiting at the new Mini Pro standby point.
-4. Verify dispatch after code change.
-   - Source resolution adds handling logic for a robot at the standby/waiting point so it can go to the station and assist forced discharge when feeder failure occurs.
+1. **Feeder abnormal trigger**
+   - Determine whether overlength is genuine, false, or stale. It triggers but
+     does not explain helper dispatch failure by itself.
+2. **Recovery preconditions**
+   - Verify package removal, abnormal clear, ownership, station state, and
+     interlocks before helper selection.
+3. **Candidate discovery and state compatibility**
+   - A new waiting/standby state may be absent from an older helper predicate.
+4. **Eligibility and reachability**
+   - A discovered robot may be rejected for layer, path, reservation, lock,
+     emergency stop, fault, payload, battery, heartbeat, or current task.
+5. **Selection and assist-task creation**
+   - Eligible candidates may exist while scoring, race, reservation, or
+     transaction failure prevents a task.
+6. **Command and station arrival**
+   - Task may exist while publish, acknowledgement, motion, route reservation,
+     or arrival fails.
+7. **Forced discharge and feeder home**
+   - Robot may arrive while discharge, physical clear, terminal acknowledgement,
+     or return-to-origin transition fails.
+8. **UI/backend divergence**
+   - A generic or stale UI message may not represent current candidate/task state.
 
 ## Diagnostic Rules
 
-- For M123/Mini Pro forced-discharge failure with `等待空闲机器人前来处理`, inspect whether an idle robot is at a Mini Pro waiting/standby point before concluding no robot is available.
-- Search scheduler/RCS logs for helper-robot candidate selection, waiting-point state, station occupancy, forced-discharge task creation, and go-to-station command.
-- Confirm whether the failed branch was a feeder abnormal recovery branch, not a sensor length-measurement root cause or a generic robot load failure.
-- If a waiting-point robot is available but no assist task is issued, update helper dispatch logic to include waiting-point/standby states.
-- Require post-fix evidence that the waiting-point robot goes to the station and forced discharge completes.
+- Treat a new robot state as a schema change. Maintain an explicit
+  consumer-by-state compatibility matrix for dispatch, recovery, occupancy,
+  reservation, shutdown, and UI behavior.
+- Trace `inventory -> discovered -> eligible -> selected -> assist task created
+  -> command acknowledged -> robot arrived -> discharge terminal -> feeder home`.
+  Locate the first missing edge.
+- For every robot record stable identity, state, layer, position, station
+  reachability, reservation, lock, emergency stop, fault, payload, battery,
+  heartbeat, task, eligibility result, and rejection reason.
+- Never equate waiting/standby with idle and eligible. Apply the same safety,
+  ownership, reachability, and conflict gates as other helper candidates.
+- Emit a reason-coded outcome when all candidates are rejected. Do not collapse
+  no discovery, no eligibility, no selection, and task-creation failure into
+  `等待空闲机器人`.
+- Serialize recovery under one operation ID and make retries idempotent across
+  candidate selection, reservation, assist task, discharge, and homing.
+- Treat failure to home as downstream until helper arrival and discharge
+  terminal state are proven; only then branch to feeder command/ack/position.
+- Close only with exact state enum/predicate/build and repeated waiting-point,
+  station, other-station, no-eligible-robot, concurrent, and retry tests.
 
 ## Evidence Needed
 
-- RCS/scheduler logs around `2026-03-18 09:52:33` to `09:52:34`, including station ID, robot candidates, waiting-point state, and task creation.
-- Feeder/conveyor logs for the `供包机包裹超长` abnormal and forced-discharge recovery attempt.
-- Robot state table showing whether `B0-8` or another second-layer robot was idle/waiting, at station, or locked.
-- Before/after code or config change that adds waiting-point handling.
-- Post-fix forced-discharge retest with a robot starting from the waiting point.
+- RCS/scheduler robot inventory and per-candidate discovery, eligibility,
+  rejection reason, score, selection, reservation, and assist-task trace.
+- Stable recovery operation, station, parcel, robot, state, layer, position,
+  destination, and task identifiers.
+- Robot command publish, acknowledgement, motion, arrival, and terminal state.
+- Feeder/conveyor overlength clear, package presence, forced-discharge
+  interlocks, command/ack, position, and home feedback.
+- Exact old/new robot state enum, helper predicate, code/config diff, commit,
+  build, deployment, and post-fix repeated test.
+- Labeled, timestamped layout/robot state proving which position is a waiting
+  point and which eligible robot occupied it.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/m123/0017-OnPEwecsWire28ktKFLcztVenzf-2026-03-18-M123-Mini-pro强排失败.md`.
-- Local image: `assets/m123-pt-0017/001-image-0b656f17a30f.jpg`.
-  - 2760 x 1408 JPEG.
-  - Shows operation UI at `2026-03-18 09:52:34`, toast `恢复感应输送机失败，等待空闲机器人前来处理`, exception `供包机包裹超长`, and instruction to remove all feeder parcels before recovery.
-- Local image: `assets/m123-pt-0017/002-image-1a3ad4ea8c42.jpg`.
-  - 913 x 621 JPEG.
-  - Shows station/robot layout with `B0-8` highlighted and Mini Pro waiting/stop markers.
-- Search terms: `m123-pt-0017`, `M123`, `Mini pro`, `强排失败`, `恢复感应输送机失败`, `等待空闲机器人前来处理`, `供包机包裹超长`, `等待位`, `待机点`, `空闲机器人`, `B0-8`, `强排`, `协助强排`, `供包机不回原点`.
+- Scheduler/RCS: recovery operation ID, station, robot inventory, raw state,
+  state enum, layer, reachability, reservation, lock, heartbeat, task,
+  rejection reason, score, selection, assist-task create/publish/result.
+- Robot: command receipt, acknowledgement, route reservation, motion, arrival,
+  fault/emergency state, payload, and terminal result.
+- Feeder/controller: overlength input, clear condition, package presence,
+  forced-discharge state, command/ack, position, physical clear, and home transition.
+- UI/backend: exception occurrence, recovery request, operation ID, backend
+  reason code, current candidate/task state, and display refresh time.
+- Media: use the current UI screenshot for exact visible messages/times and the
+  layout only for labels/selection; do not infer hidden robot state.
+- Search terms: `恢复感应输送机失败`, `等待空闲机器人前来处理`, `供包机包裹超长`,
+  `强排`, `等待位`, `待机点`, `candidate`, `eligible`, `rejection reason`,
+  `assist task`, `recovery operation`, `return to origin`, `idempotency`.
 
 ## Likely Causes
 
-- Mini Pro introduced a waiting/standby point state that older forced-discharge helper-robot dispatch logic did not treat as a valid assist candidate.
-- Helper dispatch logic only covered robots not at station through other station states, leaving second-layer waiting-point robots ignored.
-- The UI therefore continued waiting for an idle robot even though a usable robot existed in a new state/location.
+- New Mini Pro waiting/standby state is absent from an older helper-candidate predicate.
+- Candidate is discovered but correctly or incorrectly rejected by eligibility gates.
+- Candidate is eligible but selection, reservation, or assist-task creation fails.
+- Assist task exists but command/arrival lifecycle stalls.
+- Forced-discharge or home transition fails after helper arrival.
+- Backend progresses while the UI retains a generic wait message.
+
+These are branches, not confirmed causes, until the first missing lifecycle edge
+is demonstrated with stable IDs and timestamps.
 
 ## Exclusion Checks
 
-- Do not diagnose the feeder motor, CAN node, or homing hardware from `供包机不回原点` until helper-robot dispatch and forced-discharge task creation are checked.
-- Do not merge with package length undermeasurement unless logs show the package overlength detection itself is false; here the reusable bug is recovery helper dispatch after the abnormal.
-- Do not call it no-idle-robot condition until waiting-point robots and station-assist candidates have been enumerated.
-- Do not close from UI screenshots alone; scheduler/RCS logs or post-fix retest should prove the waiting-point branch.
+- Do not claim `B0-8` is a waiting point or occupied robot from the layout alone.
+- Do not call the layout's emergency-stop legend waiting/stop markers.
+- Do not conclude no idle robot exists without full inventory and rejection reasons.
+- Do not make every waiting-point robot eligible without safety/reachability gates.
+- Do not diagnose feeder motor, CAN, or homing hardware before dispatch reaches
+  the corresponding command/feedback edge.
+- Do not make overlength sensing the forced-discharge root cause without sensor evidence.
+- Do not bind Operation 2 scan records to Operation 1 recovery without shared IDs.
+- Do not treat the source solution as deployed or regression-tested.
+- Keep separate from shuttle loaded-but-not-leaving, target-reached ack stalls,
+  and light-curtain length-undermeasurement cases.
 
 ## Confirmed Examples
 
-- `m123-pt-0017`: Mini Pro no-scan feeding hit feeder overlength, forced discharge failed, UI reported `恢复感应输送机失败，等待空闲机器人前来处理`, and the feeder did not return to origin. Source analysis says Mini Pro added a waiting point; when a second-layer robot was waiting there, older helper-dispatch logic did not respond. The fix added handling for robots at standby/waiting points so they go to the station to assist forced discharge.
+- `m123-pt-0017`: direct UI records overlength at `09:50:58` and recovery
+  failure waiting for an idle robot at `09:52:33`. A separate layout selects
+  `B0-8` but does not show robot or waiting state. Source attributes the problem
+  to an unhandled Mini Pro waiting-point state; that mechanism remains unconfirmed.
 
 ## Unresolved Examples
 
-- `m123-pt-0017`: local assets do not include RCS/scheduler logs, feeder/conveyor logs, exact station ID, raw robot state table, code diff, or post-fix retest proof.
+- `m123-pt-0017`: no candidate ledger, robot-state snapshot, shared incident
+  identity, assist-task lifecycle, feeder/controller trace, code/build evidence,
+  or post-fix repeated test proves the waiting-point mechanism or closure.
 
 ## Specialist Routing
 
-- Start with `scheduler-traffic` for helper-robot candidate selection, waiting-point state, station assist task creation, and recovery lifecycle.
-- Add `vision-media` for UI and robot-position screenshot evidence.
-- Add `embedded-software` if feeder/conveyor recovery state-machine logs show forced-discharge command rejection or homing failure after helper dispatch succeeds.
+- Start with `scheduler-traffic` for state compatibility, candidate eligibility,
+  rejection reasons, selection, reservation, assist-task lifecycle, and recovery ID.
+- Add `vision-media` to preserve exact UI/layout facts and prevent hidden-state inference.
+- Add `embedded-software` after task/arrival is proven when forced-discharge or
+  feeder-home command/ack/state-machine behavior remains.

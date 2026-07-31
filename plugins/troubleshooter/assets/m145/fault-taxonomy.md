@@ -22,8 +22,8 @@
 
 - `omnisort.m145.overview_robot_width_scale_config_mismatch`
   - Product line: OmniSort / 慧仓闪电播.
-  - Typical symptom: M145 overview page renders robot icons wider than slot/grid cells even though robot width config appears normal.
-  - Primary evidence: overview screenshot with over-wide robot icon, parameter screenshot with `机器人宽 (mm)`, runtime config screenshot or raw config with `positionMap.shuttleWidth`, and map/grid scale values.
+  - Typical symptom: M145 overview page renders robot icons wider than slot/grid cells while the effective robot-width source and rendering transform are not yet proven.
+  - Primary evidence: same-frame robot/slot geometry and zoom; target-project process-effective config provenance; robot model/preset; runtime geometry payload; slot/grid definition; renderer unit/axis/scale calculation. A config screenshot whose path names another project is an exclusion, not target-runtime proof.
   - Primary specialists: `scheduler-traffic`, `vision-media`, `embedded-software`.
   - Knowledge: `knowledge/overview-robot-width-scale-config-mismatch.md`.
 
@@ -32,33 +32,34 @@
 - `omnisort.m145.throwing_baffle_drive_shaft_scrape`
   - Product line: OmniSort / 慧仓闪电播.
   - Typical symptom: M145 lift-module throwing-mechanism baffle or side guard scrapes the active drive shaft, wheel, or roller.
-  - Primary evidence: source reports `提升模组抛物机构挡板与主动轮轴剐蹭`; local close-up photos show the baffle/guard, drive shaft/roller, and belt path with very small clearance; local video thumbnail shows the same assembly envelope.
-  - Primary specialists: `vision-media`, `robot-motion`; add `embedded-software` only if logs show abnormal commanded motion or cycle timing.
+  - Primary evidence: marked fixed/rotating contact pair; calibrated static/dynamic clearance; full-cycle video; baffle slot position/torque; shaft/pulley axial position and runout; bearing alignment; drawing/BOM/tolerance stack; controlled before/after adjustment or notch-design validation. Visual near-overlap supports the branch but does not replace measurements.
+  - Primary specialists: `mechanical-structure`, `vision-media`; add `robot-motion` only for synchronized speed/load/position dependence and `embedded-software` only for abnormal command/state evidence.
   - Knowledge: `knowledge/throwing-baffle-drive-shaft-scrape.md`.
 
 - `omnisort.m145.drag_chain_sag_stainless_bracket_scrape`
   - Product line: OmniSort / 慧仓闪电播.
-  - Typical symptom: M145 drag chain is too long; near D door, it folds downward and scrapes a stainless bracket.
-  - Primary evidence: source explicitly reports `拖链较长`, `运行到D门附近`, `拖链折叠下坠`, and `与不锈钢支架发生剐蹭`; local video shows the drag-chain path in the rail/frame/bracket area.
-  - Primary specialists: `vision-media`, `robot-motion`; add `embedded-software` only if logs show abnormal motion commands or state transitions.
+  - Typical symptom: M145 cable carrier folds/sags onto a lower stainless support near D door, causing scrape noise; a UHMW-PE wear pad may be proposed as the sliding interface.
+  - Primary evidence: dynamic forward/reverse contact video, carrier/support measurements, bend radius/cable fill/fold-point travel, witness marks, installed drawing/material/fastening match, and endurance result. A handheld inspection and drawing alone do not prove repair.
+  - Primary specialists: `mechanical-structure`, `vision-media`, `robot-motion`; add `embedded-software` only for synchronized abnormal motion commands or states.
   - Knowledge: `knowledge/drag-chain-sag-stainless-bracket-scrape.md`.
 
 ## Feeding Mechanical Parameters
 
 - `omnisort.m145.lift_belt_coefficient_roller_diameter_small_parcel`
   - Product line: OmniSort / 慧仓闪电播.
-  - Typical symptom: M145 minimum-size parcel feeding logic ends early; lift module feeds early/slowly enough that small parcels may not reach the robot or length measurement becomes biased.
-  - Primary evidence: same speed command is sent to lift-module belt and feeder belt; tachometer images show lift-module `35.525 m/min` and feeder `48.795 m/min`; reducer ratios are close (`0.7` vs `0.71` / `14:20` vs `20:28`); source chat says lift-module roller diameter changed from `φ38` to `φ30`.
-  - Primary specialists: `vision-media`, `embedded-software`, `scheduler-traffic`; use scheduler only after actual belt speed and mechanical parameters are checked.
+  - Typical symptom: M145 minimum parcel advances but stops short of the robot/transfer endpoint, feeding appears to end early, or parcel-length measurement is biased while reported command/config and physical motion disagree.
+  - Primary evidence: synchronized parcel-versus-belt motion; raw command/duration/stop trigger; effective coefficient/config; repeated aligned tachometer readings; motor RPM/current; reducer assignment/direction; roller/effective diameter; sensor timeline; cause-directed post-fix result. In `m145-pt-0166`, direct evidence confirms a stopped-short run and `35.525` versus `48.795 m/min` displays, not the proposed roller/coefficient root cause.
+  - Primary specialists: `vision-media`, `embedded-software`, `scheduler-traffic`; inspect the complete command-to-parcel-displacement chain and preserve physical-speed, state/sensor, slip, and transfer-geometry branches until synchronized evidence separates them.
   - Knowledge: `knowledge/lift-belt-coefficient-roller-diameter-small-parcel.md`.
 
-## Workstation / Status Light Assembly
+## Robot Body Status Light Assembly
 
 - `omnisort.m145.status_light_strip_harness_heatshrink_warp`
   - Product line: OmniSort / 慧仓闪电播.
-  - Typical symptom: M145 robot status indicator light strip first/last `1-3` LED beads are offset or not straight while the strip can still power on.
-  - Primary evidence: source analysis says harness bending under the light strip creates bending stress and both ends warp upward; transparent heat-shrink on both sides is too long; local images show overlong heat-shrink and reworked routing; power-on verification frame shows continuous light band after rework.
-  - Primary specialists: `workstation`, `vision-media`; add `embedded-software` only if color/brightness/power/control remains abnormal after mechanical rework.
+  - Typical symptom: M145 robot-body status indicator strip first/last `1-3` LED beads are offset or not straight while sampled blue/green/red/amber/off response and continuity remain present.
+  - Primary evidence: revision `183` source analysis names harness bending under the strip and overlong transparent heat-shrink; five current-source originals hash-match locally; three full-resolution images show sleeve/harness rework geometry; 13 distributed frames cover complete 12.467-second symptom and 5.27-second post-rework videos.
+  - Evidence boundary: combined rerouting and sleeve resizing followed by a continuous straight powered band supports an assembly root-cause family, but unscaled media, simultaneous changes, no approved dimensions, and no endurance prevent per-change attribution or fleet closure.
+  - Primary specialists: `mechanical-structure`, `hardware`, `vision-media`; do not use `workstation` without explicit workstation WLED/HLED context.
   - Knowledge: `knowledge/status-light-strip-harness-heatshrink-warp.md`.
 
 ## Evidence Status
@@ -79,4 +80,8 @@
 - Treat a close static photo as strong evidence of small clearance, but still require witness marks, measured clearance, or cycle video before prescribing part changes.
 - Treat drag-chain scrape as a dynamic mechanical-envelope problem; do not prove clearance from a static photo alone.
 - Treat unclear video contact frames as an evidence gap, not as confirmed root-cause detail.
-- Treat identical configured lift/feeder belt coefficients as suspect after roller diameter changes; actual belt-speed measurement outranks assumed mechanical equivalence.
+- Treat a UHMW-PE pad as a sacrificial interface mitigation, not automatic proof that carrier length/routing is acceptable or that the repair passed endurance.
+- Treat equal command or equal configured lift/feeder coefficients as source/config claims, not proof of physical equivalence; trace effective config, RPM, reducer, roller radius, belt speed, and parcel displacement.
+- Treat `35.525` versus `48.795 m/min` as a confirmed displayed-value pair only; prove synchronized measurement conditions before assigning the 27.2% difference to hardware or control.
+- Treat a reported `φ38` to `φ30` roller change as a high-priority branch, not confirmed root cause; `30/38` does not fully close the observed `35.525/48.795` ratio.
+- Treat a stationary parcel as ambiguous until belt motion, drive state, sensor/state-machine stop, slip, and transfer geometry are independently observed.

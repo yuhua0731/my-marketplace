@@ -87,10 +87,14 @@ Knowledge file: `docs/m141/knowledge/feeder-startup-app-layer-disconnect.md`
 ### First Checks
 
 1. Confirm the site identity first.
-   - Compare source title, URL/site UUID, runtime current-feeder label, parameter key prefix, feeder UUID, and station-control config.
+   - Compare source title, browser tab, URL query, page footer, runtime
+     current-feeder label, parameter key prefix, feeder UUID, physical label,
+     and station-control config.
    - If these disagree, fix site binding/config selection before replacing network hardware.
 2. Separate IP reachability from application reachability.
    - A successful ping only proves Layer-3 reachability.
+   - Preserve ping sample count, duration, loss, minimum/average/maximum, and
+     jitter. Do not call a path stable from a three- or seven-packet sample.
    - Test TCP service reachability on the configured port, such as `10.0.64.131:5000` and `10.0.64.132:5000`.
    - Inspect whether the feeder application is listening and accepting the expected protocol.
 3. Check feeder mapping and UUID.
@@ -99,6 +103,9 @@ Knowledge file: `docs/m141/knowledge/feeder-startup-app-layer-disconnect.md`
 4. Inspect startup sequence and backend logs.
    - Search the raw `sort_conveyor.log`, station-control service logs, and UI/backend logs around the alarm timestamp.
    - Look for connection refused, timeout, handshake failure, UUID mismatch, stale config, or "all conveyors disconnected" aggregation logic.
+   - Align process start/restart, config load, listener bind, per-feeder connect,
+     readiness publication, and the aggregate alarm. A `tail -f` window that
+     begins after the alarm cannot establish the initiating event.
 5. Only then inspect lower network and hardware.
    - If ping or TCP is unstable, inspect ARP/MAC, DHCP lease, route, switch port, cable, VLAN, firewall, or feeder power.
    - If both ping and TCP are stable, prioritize app protocol/config/state-machine branches.
@@ -111,6 +118,8 @@ Knowledge file: `docs/m141/knowledge/feeder-startup-app-layer-disconnect.md`
 - TCP port checks for every configured feeder IP/port.
 - Feeder-side process/listener status and firewall/routing state.
 - ARP/MAC/DHCP/switch-port evidence if TCP or ping is unstable.
+- A longer bidirectional loss/latency test when a short ping sample has high
+  jitter or outliers.
 - Clear confirmation that the UI, backend config, and physical site all refer to the same M141 site.
 
 ### Exclusions
@@ -125,9 +134,17 @@ Knowledge file: `docs/m141/knowledge/feeder-startup-app-layer-disconnect.md`
 
 - `m141-pt-0167`: UI reports `开机失败，所有供包机断连` at `2026-06-16 14:13:58`.
   - Parameter screenshot shows `M141-3-SITE-1-conveyorIP` = `10.0.64.131:5000`, `conveyorUuid` = `0x01`, and `M141-3-SITE-2-conveyorIP` = `10.0.64.132:5000`, `conveyorUuid` = `0x02`.
-  - Ping screenshot shows both IPs reachable with `0.0% packet loss`.
-  - Log screenshot from `/var/log/station_control/sort_conveyor.log` starts around `2026-06-16T14:14:27+0800` and shows CAN threads plus ALLCAN4 IO initialization, but not the earlier feeder connect failure.
-  - Site identity is inconsistent: title says M141-2, symptom/parameter table says M141-3, and runtime UI shows current feeder `M135-SITE-1`.
+  - Ping screenshot shows `10.0.64.131` reachable for 7/7 probes but with
+    `4.489/37.427/110.881/44.318 ms`, and `10.0.64.132` reachable for only 3/3
+    probes at `4.703/6.415/9.332/2.073 ms`. These samples establish momentary
+    ICMP reachability, not stable service.
+  - Log screenshot from `/var/log/station_control/sort_conveyor.log` starts at
+    `2026-06-16T14:14:27.774+0800`, about 29 seconds after the alarm, and shows
+    CAN threads plus ALLCAN4 IO initialization, but not an earlier feeder
+    connect attempt or process-start marker.
+  - Site identity is inconsistent: title and browser tab say M141-2,
+    symptom/parameter table say M141-3, and URL query, footer, and current
+    feeder show `M135-SITE-1`.
 
 - `m141-pt-0167` lacks raw service logs, TCP port probes, feeder-side listener status, config export, and recovery/root-cause record; use it as a diagnostic pattern for app-layer/site-binding checks, not as a confirmed root cause.
 
@@ -137,113 +154,109 @@ Knowledge file: `docs/m141/knowledge/leisai-lift-homing-sdo-retry.md`
 
 ### First Checks
 
-1. Start from the failed homing side.
-   - Confirm which lift side failed, which side homed normally, and whether the UI exposed any alarm.
-   - Map the failed physical side to motor node ID before changing hardware.
-2. Inspect motor communication before mechanical origin checks.
-   - `PDO disable failed` / `base_motor_PDO_disable() <id> ERROR` indicates failure to transition the node into the expected disable/shutdown state.
-   - `PDO enable failed` / `base_motor_PDO_enable(), id: <id>` indicates failure to re-enable the motor control path.
-   - `timeout in can_bus_SDO_write()` followed by `base_motor_SDO_set_homing_speed(), id: <id>` points to CANopen SDO write timeout during homing parameter setup.
-3. Decide whether retry is a valid mitigation or only a mask.
-   - If the failure is transient and repeated homing succeeds after adding bounded retry, the retry can be an operational fix.
-   - If retry still exhausts or the same node fails repeatedly, capture raw CANopen frames, Leisai drive state, and UDP/parser logs.
-4. Keep secondary warnings in context.
-   - Length-sensor or loading-error lines near the same timestamp may be consequences of the module not entering a valid running/homing state.
-   - Do not promote them to root cause until PDO/SDO communication has been confirmed healthy.
-5. Check UI alarm propagation.
-   - If logs show fatal motor communication errors but UI has no alarm, diagnose both the motor communication path and upper-layer alarm/reporting path.
+1. Make lift motion safe and identify feeder, host/process, physical side,
+   controller/CAN channel, node/drive, and startup attempt.
+2. Rebuild one attempt through startup request, PDO disable, PDO enable, SDO
+   object write, physical homing/sensors, completion, and UI alarm.
+3. Keep PDO, UDP, motion, and SDO failures separate; identify the first failed
+   operation and compare with the healthy side in the same startup.
+4. For SDO timeout, capture request/response/abort plus node NMT, heartbeat,
+   EMCY, statusword, bus counters, and drive state before naming mechanism.
+5. Bind any retry to its exact idempotent operation, safe-state predicate,
+   attempt ID, timeout/backoff, and terminal result. Do not infer that an
+   existing five-attempt PDO loop is the later source-reported retry change.
+6. Trace lower-layer fatal errors to UI mapping/rendering independently; UI
+   silence is an observability gap, not the initiating cause.
 
 ### Evidence
 
-- Case body with startup timestamp, failed side, and recovery attempt.
-- Lift/station logs around the startup click time and restart attempt.
-- Raw CANopen/candump traces if communication timeout recurs.
-- Node mapping from physical lift side to Leisai motor ID.
-- Retry-loop code/config change and retest logs.
-- UI screenshot or event log proving whether the error was surfaced.
+- Raw two-side startup logs with feeder/host/process and request/attempt IDs.
+- Side-to-controller/channel/node/drive mapping.
+- CANopen SDO object/index/subindex/value/response/abort, NMT, heartbeat, EMCY,
+  statusword, and bus counters.
+- Synchronized encoder/current/torque, origin sensor, target tolerance, and
+  identifiable physical motion.
+- Retry diff/build/config and raw normal plus exhaustion/injection retests.
+- Error-event mapping and UI alarm-delivery trace.
 
 ### Exclusions
 
-- Exclude M141 feeder app-layer disconnect when there is no `所有供包机断连`, feeder TCP/service, or handshake evidence.
-- Exclude EasyBox stale safety-state recovery when there is no `一类急停`, `动力电源`, safety-lock, or EasyBox reboot-state evidence.
-- Exclude M129 Leisai torque/physical-limit branch when there is no torque threshold, physical stop, blocked motion, or `exception_torque` evidence.
-- Exclude pure mechanical origin-sensor failure until PDO/SDO communication and node status are healthy.
-- Exclude package length sensor as primary cause unless `LENGTH_SENSOR_ERROR` persists after the motor communication fault is gone.
+- Node ID alone does not identify the physical failed side.
+- One UDP disconnect does not prove a full feeder app-layer disconnect or cause
+  every PDO/SDO failure.
+- `homing complete` does not prove the later SDO operation succeeded or belongs
+  to the reported failed side/attempt.
+- A visible five-attempt PDO loop does not prove the source solution changed
+  that operation.
+- Source-reported non-recurrence does not independently prove root cause/fix.
+- Do not exclude physical/sensor failure or replace hardware from this
+  screenshot alone.
+- Keep `LENGTH_SENSOR_ERROR` and `LOADING_ERROR` secondary until causally linked.
+- Exclude EasyBox stale safety and M129 torque/physical-limit branches without
+  their branch-specific evidence.
 
 ### Examples
 
-- `m141-pt-0073`: M141-2 startup around `2026-06-08 16:16` caused one lift module to home normally and the other to fail homing with no UI alarm.
-  - Log screenshot shows `2026-06-08T16:16:20.541192+0800 FATAL base_motor.c:805 PDO disable failed`.
-  - Log screenshot shows `base_motor_PDO_disable() 15 ERROR`, then repeated `PDO enable failed` / `base_motor_PDO_enable(), id: 15`.
-  - The retry loop reaches `Max retries reached: 5. Exiting.` at `16:17:32.975335`.
-  - Later lines show `node_id: 15`, `homing complete, target reached`, then `timeout in can_bus_SDO_write()` and `base_motor_SDO_set_homing_speed(), id: 15`.
-  - Source analysis identifies `提升模组雷赛电机SDO通信超时`.
-  - Source resolution says adding 5 retries and re-homing two feeders 10 times each did not reproduce the issue.
+- `m141-pt-0073`: the source reports one-side homing failure/no UI alarm. The
+  screenshot directly shows node-15 PDO disable, five PDO enable failures, UDP
+  loss/recovery, `homing complete`, and a later SDO homing-speed write timeout.
+  Attempt/side boundaries and causal ownership are absent. Adding five retries
+  and twenty total non-reproducing tests are source claims without diff/build
+  or raw post-change evidence.
 
-- `m141-pt-0073` has no raw logs, candump, code diff, node-to-side mapping, or post-fix retest logs. Treat retry as the confirmed mitigation, not as frame-level proof of the exact bus timing root cause.
+## M141 Motor Alarm Lifecycle Residue After Restart
 
-## M141 Motor Alarm Processing State Stale After Restart
-
-Knowledge file: `docs/m141/knowledge/motor-alarm-processing-state-stale-after-restart.md`
+Knowledge asset: `m141/knowledge/motor-alarm-processing-state-stale-after-restart.md`
 
 ### First Checks
 
-1. Compare alarm occurrence time with current UI time and restart time.
-   - In `m141-pt-0074`, source says the fault occurred around `13:42`, reset
-     and restart occurred at `14:19:03`, but UI still showed the old error.
-   - Screenshot at `2026-06-09 14:30:40` shows `异常：电机报错`, robot
-     `K22A89MN`, voltage `56.88V`, occurrence time `2026-06-09 13:42:48`.
-2. Treat stale processing state as the primary branch.
-   - Source analysis says this is a known issue: errors in `处理中` cannot be
-     processed away, even with forced close, and a newer version fixes it.
-   - This points to alarm lifecycle cleanup, persistence, or notification-cache
-     state rather than a fresh motor fault by default.
-3. Check alarm lifecycle storage and UI cache.
-   - Inspect event/alarm row status, close/force-close operation result, alarm
-     ID, robot ID, occurrence time, and notification-list refresh.
-   - If backend status is closed but UI remains stale, inspect frontend cache or
-     polling.
-   - If backend status remains processing, inspect reset/startup cleanup logic.
-4. Check batch/order association.
-   - Screenshot shows current batch `141testgroup02` and older batch
-     `141testgroup`.
-   - Determine whether the old alarm is still bound to an older batch/order and
-     incorrectly carried into the new operation context.
-5. Separate from physical power/safety branches.
-   - Current evidence proves an old alarm display; it does not prove that the
-     motor is still faulty after restart.
+1. Compare occurrence, reset/startup, and current UI times, but treat an old
+   timestamp only as a lifecycle-residue signal.
+2. Establish the current motor/controller condition independently from the
+   alarm representation.
+3. Follow one stable alarm key/event ID through storage, transition history,
+   API response, notification list, and popup across the boot epoch.
+4. Separate popup dismissal, acknowledgement, forced close, business
+   processing, recovery, and physical clear; capture request, response, and
+   resulting state for each.
+5. If storage is terminal but API/UI is stale, inspect polling/cache/rendering.
+   If storage remains `处理中`, inspect lifecycle and startup reconciliation.
+6. Treat visible old/new waves as context only until an alarm record carries a
+   task or wave identifier.
+7. Require fixed-build identity and same-condition restart tests for both a
+   recovered fault and a still-active fault.
 
 ### Evidence
 
-- Alarm/event table row for the `13:42:48` motor error, including status and
-  close/force-close history.
-- Backend logs around `13:42:48`, `14:19:03`, and `14:30:40`.
-- Operation log for `关闭告警`, forced close, reset system status, and restart.
-- Robot/motor telemetry proving whether `K22A89MN` still had an active motor
-  fault after restart.
-- Code diff or release note for the new-version fix.
-- Post-fix retest showing old `处理中` alarms are cleared or scoped correctly.
+- Motor/controller telemetry and expected/commanded power state.
+- Reset/startup log with boot epoch and readiness.
+- Alarm key, event ID, state/history rows, and lifecycle evaluator decisions.
+- Close/acknowledge/force-close request, response, mutation, and audit record.
+- API payload and frontend request/render state for the same event.
+- Task/wave binding fields when session leakage is suspected.
+- Fix diff, release/build identity, deployment proof, and post-fix regression.
 
 ### Exclusions
 
-- Exclude Leisai lift homing SDO/PDO branch unless logs contain `PDO enable`,
-  `PDO disable`, `can_bus_SDO_write`, or homing-speed timeout evidence.
-- Exclude EasyBox stale safety state unless emergency-stop, safety-lock,
-  rail-power, EasyBox, or CAN Gateway state is the stale signal.
-- Exclude feeder startup disconnect unless startup fails with feeder service
-  or app-layer connectivity errors.
-- Do not infer a current physical motor fault solely from an old occurrence
-  timestamp in the popup.
-- Do not claim the new-version fix mechanism without code/release evidence.
+- An old occurrence timestamp does not prove either physical recovery or a
+  currently active motor fault.
+- One `56.88V` display does not prove motor health without thresholds and
+  telemetry context.
+- `继续运行`, popup close, acknowledgement, and forced close are not physical
+  clear unless the product contract explicitly says so.
+- Concurrent wave rows do not prove alarm ownership.
+- Do not assign persistence, state-machine, cache, or wave-binding root cause
+  until the first wrong storage/API/UI transition is located.
+- Do not call the source-reported newer-version fix verified without build and
+  same-condition retest evidence.
 
-### Examples
+### Example And Boundary
 
-- `m141-pt-0074`: after a `13:42` drive-power cut and a `14:19:03` restart,
-  the UI at `14:30:40` still showed `异常：电机报错` for `K22A89MN`, voltage
-  `56.88V`, occurrence time `2026-06-09 13:42:48`. Source analysis says the
-  error was stuck in `处理中`, forced close could not process it, and a newer
-  version fixed the known issue.
-
-- `m141-pt-0074`: no backend alarm table, operation log, code diff, current
-  robot telemetry, or post-fix validation is local. The exact stale-state
-  mechanism remains unconfirmed.
+- `m141-pt-0074`: source says drive power was cut around `13:42` and restart
+  occurred at `14:19:03`. At UI time `14:30:40`, the screenshot still shows
+  `异常：电机报错` for `K22A89MN`, `56.88V`, occurrence `13:42:48`, while
+  `141testgroup02` is displayed as `进行中`.
+- This confirms old-timestamp visibility. `处理中`, failed forced close, and a
+  newer-version fix are source claims. Current motor state, event identity,
+  backend/API/UI ownership, exact code defect, and repair closure remain
+  unknown.

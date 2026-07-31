@@ -1,90 +1,161 @@
-# Inbound Work Stalled After First Task With Expired Logs
+# Consecutive Inbound Work Stalls After The First Task
 
 ## Symptoms
 
-- C140 / OmniFlow receives two consecutive inbound tasks, one task completes or appears to progress, but the second task remains created or delayed.
-- Robots may enter charging or rest/standby without an obvious active alarm in the source description.
-- The UI may still show a `TOTE_INBOUND` work in `已创建 Work`, with a container such as `TOTE-H-100005` at `ORPHANAGE` or a workstation criterion such as `WS001`.
-- Robot recent notifications may include `FUTURE_STATE_NOT_MATCH`, `LoadSensor`, `Orientation`, `MOVER_MOTOR`, or `position deviation too large`.
-- Original logs may already be rotated/overwritten by the time analysis starts.
+Use this for OmniFlow/C140 cases where consecutive inbound work is submitted,
+one work progresses, another remains in `created` or otherwise does not start,
+robots appear to charge/rest, and the remaining work later starts without a
+known intervention. It is also the evidence-retention playbook when the event
+logs have already rotated.
+
+## Evidence Boundary
+
+- A UI `已创建 Work` item proves persistence in that displayed category. It
+  does not prove assignment attempts, candidate starvation, dispatch, loss, or
+  retry behavior.
+- `Charging`, `Production`, a rest-area position, or physical idleness does not
+  prove scheduler eligibility. Preserve the event-time predicate values and
+  rejection reason for every robot.
+- Recent `Task failed`, `FUTURE_STATE_NOT_MATCH`, load-sensor, orientation, or
+  mover-deviation notifications are clues. Bind them to the same work
+  generation and scheduler/command result before calling them causal.
+- A later autonomous pickup proves eventual progression, not which timer,
+  state transition, fault clear, or refresh woke the work.
+- If lifecycle logs have expired, root cause remains unknown. Distill the
+  reproduction capture plan instead of selecting a plausible branch.
 
 ## Fault Tree
 
-- Confirmed branch: root cause is blocked when task and robot logs have expired.
-  - In `c140-pt-0113`, the source analysis says that by `2026-05-18` the logs had been overwritten and the cause could not be investigated.
-  - Only screenshots are local, so the exact scheduler decision, robot eligibility, and command lifecycle are not provable.
-- Work lifecycle branch:
-  - The remaining work may be stuck in created/unassigned state, blocked by criteria, delayed by retry/backoff, or waiting for a robot eligibility transition.
-  - In `c140-pt-0113`, the visible work is `TOTE_INBOUND`, container `TOTE-H-100005`, location `ORPHANAGE`, workstation `WS001`, created `04-29 18:18:40`.
-- Robot availability branch:
-  - A102 is shown charging with 49% battery and recent `FUTURE_STATE_NOT_MATCH` notifications.
-  - A101 is shown in production/rest-area context with 32% battery and recent `MOVER_MOTOR position deviation too large` notifications.
-  - Either robot may have been excluded by charging/rest/fault state, but screenshot evidence alone cannot prove that exclusion.
-- Delayed recovery branch:
-  - The source says A101 automatically went to receive cargo about 20 minutes later without manual action.
-  - This points to retry/backoff, polling, robot state recovery, or delayed candidate reevaluation, all of which require time-aligned logs.
+1. Work lifecycle
+   - submission not accepted;
+   - accepted but work creation delayed;
+   - created with no candidates;
+   - candidates evaluated but all rejected;
+   - assigned/reserved but no command issued;
+   - command issued but not acknowledged or executed;
+   - physical movement/terminal/cleanup delayed.
+2. Robot eligibility
+   - charging admission/exit or battery policy;
+   - rest/standby policy;
+   - current mission, reservation, payload, area, route, or reachability;
+   - heartbeat, fault, future-state mismatch, or motion status.
+3. Work criteria
+   - tote/container ownership;
+   - workstation/source/destination/area criteria;
+   - map or inventory state;
+   - stale reservation or route constraint.
+4. Wake and retry
+   - work-created event;
+   - robot, battery, charge, rest, or fault-state transition;
+   - reservation release;
+   - periodic poll, retry, or backoff timer;
+   - explicit operator/system refresh.
+5. Evidence retention
+   - missing correlation IDs or state snapshots;
+   - unsynchronized UI captures;
+   - log rotation before analysis.
 
 ## Evidence Needed
 
-- Work/order lifecycle for both inbound tasks:
-  - creation time;
-  - work ID;
-  - container ID;
-  - workstation/source/destination criteria;
-  - status transitions;
-  - assignment/reassignment attempts.
-- Scheduler/RMS/RCS logs across the full delay window, including candidate selection and rejection reasons.
-- Robot timelines for A101 and A102:
-  - task state;
-  - charging/rest state;
-  - battery and charging policy decision;
-  - command labels and lifecycle;
-  - `FUTURE_STATE_NOT_MATCH`, load-sensor, orientation, and mover faults.
-- NXP/robot command logs for `MOVER_MOTOR position deviation too large` if robot-motion exclusion is suspected.
-- Exact timestamp when A101 later started moving to the workstation, to correlate with scheduler retry interval or state recovery.
+Correlate one immutable work generation through:
+
+`submission -> creation -> candidate inventory -> rejection per robot -> assignment/reservation -> command -> acknowledgement -> physical start -> terminal/cleanup`
+
+At each candidate decision record robot ID, task/fault state, battery, charging
+and rest state, heartbeat freshness, payload/load state, current mission,
+area/reachability, reservations, policy/config revision, predicate results, and
+one reason-coded rejection.
+
+For every reevaluation record its generation and wake source. Do not compare a
+claimed delay to configured retry/poll intervals until both the start timestamp
+and the actual wake timestamp are authoritative.
 
 ## Logs And Files To Inspect
 
-- RMS/RCS/task service logs: search `TOTE_INBOUND`, work ID, `TOTE-H-100005`, `TOTE-H-100002`, `ORPHANAGE`, `WS001`, `A101`, `A102`, `candidate`, `assign`, `dispatch`, `retry`, `backoff`, `created`.
-- Robot/event logs: search `FUTURE_STATE_NOT_MATCH`, `LoadSensor`, `Orientation`, `MOVER_MOTOR`, `position deviation too large`, task failed times, and command labels.
-- Charging/rest logs: search `Charging`, `REST`, `rest area`, charging pile, battery threshold, robot unavailable, and eligibility flags.
-- UI screenshots: record work state, robot state, battery, location, and recent notification timestamps, but treat them as snapshots only.
+- RMS/RCS scheduler and work-service logs keyed by work generation, tote,
+  workstation, robot, assignment, reservation, dispatch, retry, and terminal.
+- Candidate snapshots containing every robot's predicate values and one
+  reason-coded rejection.
+- Robot event/NXP logs for charging/rest transitions, battery thresholds,
+  heartbeat, mission, command/ack, `FUTURE_STATE_NOT_MATCH`, load sensor,
+  orientation, `MOVER_MOTOR`, and position deviation.
+- Effective scheduler, charging/rest policy, map, inventory, and route config,
+  including source, revision, consuming build, and reload time.
+- Timestamped topology/work views and synchronized video only as physical/UI
+  sequence evidence; keep their clocks and capture windows explicit.
 
 ## Diagnostic Rules
 
-- Do not diagnose "task lost" from a `已创建 Work` screenshot alone; reconstruct the work lifecycle and candidate-selection decisions.
-- If a candidate robot is charging, verify charging policy and whether the scheduler immediately reevaluates other eligible robots.
-- If a robot enters rest after completing the first task, verify whether rest/standby is an eligible dispatch state for the second task.
-- If `FUTURE_STATE_NOT_MATCH` or `MOVER_MOTOR position deviation too large` appears near the delay window, check whether the scheduler excluded that robot because of the fault.
-- A delayed self-recovery after about 20 minutes should trigger a search for retry timers, backoff intervals, polling loops, state refresh jobs, or robot fault clear events.
-- When logs are already expired, mark root cause blocked and capture a reproduction checklist instead of inventing the scheduler decision.
+- Separate persistence, eligibility, assignment, command, and physical action.
+- Define the error surface and time range when a source says robots had no
+  error; historical UI warnings may still exist without explaining the stall.
+- Bind warnings to work ID/generation, command label, robot, timestamp, and
+  scheduler rejection or terminal result.
+- Keep tote, work, workstation, source/destination, area, route, inventory, and
+  reservation identities on one timeline.
+- Compare a failed run with a successful same-site/same-policy run and capture
+  the exact scheduler, charging/rest policy, map/config, and software build.
+- Close only when the first failed stage, reason, wake behavior, exact deployed
+  correction or operational explanation, and repeated second-work completion
+  are all proven.
 
 ## Likely Causes
 
-- Scheduler candidate selection found no eligible robot because A102 was charging and A101 was in rest, fault, or temporary unavailable state.
-- Robot command or future-state mismatch faults temporarily excluded a robot from assignment.
-- Work status stayed in created state until a periodic retry or robot-state refresh reevaluated eligibility.
-- Container/workstation criteria limited candidate robots more narrowly than expected.
-- Root cause remains unconfirmed without logs.
+These are reproduction branches, not conclusions:
+
+- all candidate robots were temporarily ineligible due to charging, rest,
+  mission, reservation, reachability, payload, heartbeat, or fault state;
+- work criteria or stale ownership narrowed the candidate set unexpectedly;
+- assignment/command handling failed after work creation;
+- a robot-state change, reservation release, or periodic retry later woke the
+  work.
 
 ## Exclusion Checks
 
-- Do not label charging pile hardware as root cause unless charging logs show an abnormal charging event that caused candidate exclusion.
-- Do not label robot motion hardware as root cause solely from recent notifications unless command/NXP logs align with the stalled work window.
-- Do not label workstation or tote data wrong unless work criteria and inventory/container state show mismatch.
-- Do not treat the later A101 pickup as proof the system was healthy; it may be delayed retry after a transient unavailable state.
+- Do not name charging-pile hardware from a charging state alone.
+- Do not name scheduler retry/backoff from a roughly similar delay alone.
+- Do not name robot motion/future-state faults from historical notifications
+  without work-generation correlation.
+- Do not name workstation, tote, inventory, route, or map configuration without
+  the evaluated criteria.
+- Do not call the work lost when it is visibly persisted or later progresses.
+- Do not call eventual pickup a fix or proof of healthy behavior.
 
 ## Confirmed Examples
 
-- `c140-pt-0113`: after two inbound tasks for A101/A102 and totes `TOTE-H-100005` / `TOTE-H-100002`, A102 went charging, A101 went to rest after finishing the first task, one `TOTE_INBOUND` work remained created, and A101 moved to receive cargo about 20 minutes later. Local screenshots show A102 charging, A101/rest context, recent robot future-state/mover notifications, and the created work.
+In `c140-pt-0113`, current Feishu revision `183` says A102 went charging before
+A101 completed one inbound, A101 then entered a rest area, one work remained,
+and A101 moved to receive it about 20 minutes later without developer/tester
+action. Original screenshots show:
+
+- A102 in `Charging` with historical orientation/load-sensor future-state
+  mismatch warnings;
+- A101 in `Production` with historical mover position-deviation warnings;
+- one created `TOTE_INBOUND` for `TOTE-H-100005`, `WS001`, `ORPHANAGE`, created
+  at `04-29 18:18:40`.
+
+These are the confirmed source/UI observations, not a confirmed causal chain.
 
 ## Unresolved Examples
 
-- `c140-pt-0113`: source states the logs were already overwritten by `2026-05-18`, so root cause is not confirmed. The durable training value is the reproduction and evidence-capture checklist for consecutive inbound work stalls.
+In `c140-pt-0113`, the source says logs had been overwritten by May 18. The
+screenshots do not identify candidate decisions, assignment/command stages, or
+the wake source, so the root cause and fix remain unknown.
 
 ## Specialist Routing
 
-- Start with `scheduler-traffic` for work lifecycle, candidate selection, retry/backoff, and robot eligibility.
-- Add `robot-motion` when `MOVER_MOTOR` / `position deviation too large` aligns with the stalled work window.
-- Add `embedded-software` for robot command/future-state diagnostics.
-- Add `vision-media` only to confirm UI state snapshots and map/robot locations.
+- Start with `scheduler-traffic` for work lifecycle, candidate predicates,
+  rejection reasons, assignment/reservation, and wake/retry behavior.
+- Add `robot-motion` when a position-deviation event is correlated to the same
+  work command or physical non-movement.
+- Add `embedded-software` for robot command/future-state and charging/rest
+  state-machine evidence.
+- Add `vision-media` to establish UI or physical sequence boundaries only.
+
+## Recovery Acceptance
+
+- Full lifecycle and per-candidate predicates are captured before rotation.
+- The initiating failure and wake source are reason-coded and correlated.
+- The effective policy/config/build and any correction are identified.
+- Repeated consecutive inbound tests finish both works within the documented
+  service bound, with no unexplained created-state interval or stale ownership.

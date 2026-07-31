@@ -1,81 +1,141 @@
-# Force-discharge Recovery First Parcel Scan Trigger Missing
+# Recovery First-Parcel Scan Gap
 
 ## Symptoms
 
-- M123 / Mini Pro feeder hits `供包机包裹丢失` or another feeder abnormal, then operator performs forced discharge / recovery.
-- After recovery appears complete and the robot/lift belts stop, the first package delivered immediately after recovery is `未扫到条码` or scan-fails.
-- The next package can scan normally.
-- The operator question is whether the feeder sent the scanner trigger signal for the first package.
+- A feeder/package-loss abnormal is cleared through forced discharge or recovery.
+- Recovery appears complete, belts stop, and normal package admission resumes.
+- The first package after recovery shows `未扫到条码` or has no scanner result,
+  while the immediately following package scans normally.
+- A scanner query can show successful records before and after the gap while
+  displaying `0 NoRead`.
+
+This pattern localizes a recovery-to-scan sequencing gap. It does not by itself
+identify which scan-pipeline edge failed.
 
 ## Fault Tree
 
-1. Confirm the recovery-to-first-package timing.
-   - In `m123-pt-0144`, the source records `14:20:17` feeder package lost, `14:20:39` forced discharge, `14:20:47` first post-recovery package scan failure, and `14:20:49` second package scan success.
-2. Confirm the symptom is scan trigger/window, not persistent scanner failure.
-   - Local video shows UI `未扫到条码` around the first post-recovery package.
-   - Later video frames show scan/camera record UI with barcode history, consistent with the immediately following package being scanned.
-3. Inspect scanner trigger and feeder package-tracking re-arm.
-   - The key question is whether the feeder sent the scanner trigger at the first post-recovery package.
-   - If no trigger was sent, inspect forced-discharge recovery state, feeder package-tracking transition, scan-window re-arm, and central-control sequencing.
-   - If trigger was sent but no decode happened, inspect camera/scanner logs, exposure/lighting, barcode position, and decode timeout.
-4. Treat final cause as blocked until trigger/scanner logs are available.
-   - Video proves the UI-level symptom and physical context, but it does not prove command-level trigger behavior.
+1. **Identity and time alignment**
+   - Join recovery operation/generation, station, feeder, package, trigger,
+     image, decode result, and UI result with stable IDs.
+   - Preserve order observed within each source. Map source wall time,
+     controller monotonic time, scanner time, and video PTS before claiming
+     exact cross-source order or latency.
+2. **Recovery terminal state**
+   - Separate popup cleared, belts stopped, feeder error cleared, package state
+     reset, scanner connected, scanner ready, scan window armed, and admission enabled.
+3. **Trigger and capture pipeline**
+   - Locate the first missing edge:
+     `package detected -> trigger created -> trigger sent -> trigger received ->
+     scanner armed -> image captured -> decoded/NoRead -> result associated -> UI`.
+4. **Physical and decode path**
+   - If an image exists, compare first/second package label, pose, illumination,
+     focus, exposure, symbology, travel timing, and decode timeout.
+5. **Result association**
+   - If decode exists, inspect operation/package correlation, stale-generation
+     rejection, late results, deduplication, retention, and UI mapping.
+6. **Correction and closure**
+   - Map the exact code/config change to one failed edge and prove the deployed
+     build with repeated recovery tests and negative controls.
 
 ## Diagnostic Rules
 
-- For "first package after forced discharge cannot scan, second package can", compare first and second package scanner-trigger paths before replacing hardware.
-- Search logs around the tight recovery window, not only the later successful scan:
-  - forced-discharge recovery complete;
-  - feeder package lost cleared;
-  - package enters feeder;
-  - `scan_trigger_on` / `scan_trigger_off` or equivalent scanner command;
-  - scanner/camera decode result;
-  - package-tracking state transition.
-- If the first package had no trigger but the second did, fix recovery-to-normal scan re-arm sequencing.
-- If both packages had triggers but only the first failed decode, inspect barcode pose, exposure, camera ready state, and scanner warm-up/recovery latency.
-- Do not close from UI video alone; require trigger or scanner logs for confirmed root cause.
+- Compare the first and second post-recovery packages at every pipeline edge;
+  do not collapse trigger creation, transport, capture, decode, association,
+  and UI display into one generic "scanner trigger" event.
+- Do not reopen package admission merely because belts stopped or the popup
+  cleared. Require feeder/package tracking and scanner ready/armed to
+  acknowledge the same recovery generation.
+- A scanner query with surrounding successes, no first-package row, and
+  `0 NoRead` prioritizes pre-decode or capture-record branches. It does not
+  prove the feeder sent no trigger until filters, retention, clocks, and raw
+  send/receive logs are verified.
+- Immediate next-package success lowers the probability of a persistent
+  scanner outage, but does not exclude first-package label, pose, timing,
+  capture, or association differences.
+- Re-arm and retry must be idempotent. An old-generation event must not arm,
+  consume, suppress, or associate the first trigger of the new generation.
+- Record reason-coded state transitions and admission decisions with operation,
+  generation, package, trigger, image, and result IDs plus wall and monotonic time.
+- Escalate to network diagnosis only when trigger-send and trigger-receive
+  evidence diverge or scanner-service connectivity fails.
+- Close only after the exact change, build, deployment, and repeated recovery
+  matrix prove first-package scans, later-package scans, real NoRead handling,
+  delayed-ready behavior, and lost/duplicate-trigger behavior.
 
 ## Evidence Needed
 
-- Central-control, feeder, and scanner logs from `2026-06-15 14:20:17` through `14:20:49`.
-- Explicit scanner trigger command/state for the first post-recovery package and the second package.
-- Scanner/camera decode logs or screenshots showing whether the first package image was captured.
-- Feeder package-tracking state around forced-discharge recovery and first package entry.
-- Post-fix retest showing the first package after forced discharge scans.
+- Recovery operation/generation and terminal-state transitions.
+- Package admission plus first/second package identities and physical timing.
+- Trigger create/send/receive/ack records for both packages.
+- Scanner ready/armed, exposure, capture, decode/NoRead, result, and
+  acknowledgement records.
+- Scanner query filter/sort/retention semantics and clock mapping.
+- Same-package or equivalent-label controlled runs to separate sequencing from
+  optical/decode causes.
+- Exact code/config diff, build, deployment identity, repeated cycle count,
+  recurrence window, and rollback or negative-control result.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/needs-assets/m123/0144-KfrVwbVq2iC3EHkPlc8cjMX9nRg-2026-06-15-M123-强排后投递的第一个包裹不会扫码.md`.
-- Local video: `assets/m123-pt-0144/retry-source-NmyXbgqvLo44q9x7sqTcYxAbnpd.mov`.
-- Extracted frames: `/tmp/m123-pt-0144-frames/frame-00.5s.jpg`, `frame-16.0s.jpg`, `frame-20.0s.jpg`, `frame-24.0s.jpg`, `frame-32.0s.jpg`, `frame-36.0s.jpg`.
-- Search terms: `m123-pt-0144`, `强排后投递的第一个包裹不会扫码`, `未扫到条码`, `扫码失败`, `供包机有没有给扫码器发扫码信号`, `14:20:47`, `scan_trigger_on`, `scan_trigger_off`, `scanner trigger`, `barcode`, `decode`.
+- Central-control recovery lifecycle and package-admission logs.
+- Feeder package detection, package-state reset, and trigger-generation logs.
+- Trigger transport publish/send, receive, acknowledgement, timeout, and retry logs.
+- Scanner service ready/armed, exposure, capture, decode/NoRead, retention, and result logs.
+- Package/result association and UI event logs.
+- Original recovery video, scanner query screenshots, and original scanner images.
+- Search terms: `强排后首包`, `恢复后第一个包裹`, `首包无扫码记录`,
+  `次包扫码正常`, `未扫到条码`, `0 NoRead`, `scan_trigger_on`,
+  `scan_trigger_off`, `scanner ready`, `scanner armed`, `re-arm`,
+  `capture`, `exposure`, `result association`, `recovery generation`,
+  `operation_id`, `package_id`, `trigger_id`, `image_id`, `result_id`.
 
 ## Likely Causes
 
-- Forced-discharge recovery clears feeder error but does not immediately re-arm scanner trigger for the first normal package.
-- Feeder package-tracking enters normal delivery before scanner/camera state is ready.
-- Central-control recovery sequence marks robot/lift stopped as sufficient, while scanner trigger window still needs an explicit reset or ready condition.
-- Camera/scanner warm-up or decode pipeline latency after recovery causes only the first package to miss.
+- Admission opens before scanner-ready/armed reaches the same recovery generation.
+- Recovery leaves a trigger edge, one-shot latch, debounce state, or package
+  tracker unarmed for the first new package.
+- Trigger is created but lost, rejected, delayed, or associated with a stale generation.
+- Scanner receives the trigger while busy/not armed, or capture/record creation is suppressed.
+- Decode succeeds but its result is late, deduplicated, or associated with the wrong package.
+- Recovery changes first-package travel timing or pose so it crosses the scan
+  zone before readiness or without a usable image.
 
 ## Exclusion Checks
 
-- Exclude persistent scanner hardware failure if the immediately following package scans normally.
-- Exclude bad barcode/label only after comparing first and second package barcode images and decode logs.
-- Exclude startup stale package-cache multi-package unless the symptom is first delivery after startup with `供包机多包`.
-- Exclude forced-discharge helper-dispatch failure when forced discharge has completed and the issue is scan trigger/decode.
-- Exclude feeder length undermeasurement unless package length or light-curtain trigger logs show the package was physically mispositioned for scanning.
+- A missing scanner UI row is not proof that the feeder sent no trigger.
+- `0 NoRead` in a filtered query is not proof that no image was captured.
+- One successful next package does not completely exclude intermittent scanner
+  hardware/service readiness.
+- Different first and second packages cannot exclude label, pose, focus,
+  exposure, or illumination without a controlled comparison.
+- Popup clearance and stopped belts are not scanner-ready/armed evidence.
+- Source-entered times, video PTS, controller logs, and scanner timestamps are
+  not interchangeable until synchronized. Within-source order remains usable,
+  but exact cross-source order or latency does not.
+- A statement such as `修改代码后已解决` is not root-cause, deployment, or
+  regression proof without the change and repeated tests.
+- Keep startup stale-package-cache, helper-dispatch failure, and light-curtain
+  length/stop-position routes separate unless their defining evidence appears.
 
 ## Confirmed Examples
 
-- None with command-level confirmation yet.
+- Media can confirm the bounded pattern: recovery clears, the first visible
+  package produces `未扫到条码`, the next produces a product result, and a
+  scanner query has no visible intervening result while reporting `0 NoRead`.
+  This confirms the symptom and raises the pre-decode/capture-record branch;
+  it does not confirm the failed software edge.
 
 ## Unresolved Examples
 
-- `m123-pt-0144`: after `14:20:17` feeder package lost and `14:20:39` forced discharge, the `14:20:47` first post-recovery package failed to scan, while the `14:20:49` second package scanned. Local video shows the UI abnormal/recovery context, package/barcode presentation, `未扫到条码`, and later scan/camera record UI; logs are still needed to confirm whether the first scanner trigger was sent.
+- When raw feeder, trigger, scanner, and association logs are absent, retain
+  trigger creation, transport, readiness, capture, decode, and association as
+  separate hypotheses. A later code-fix claim does not select among them.
 
 ## Specialist Routing
 
-- Start with `embedded-software` for feeder package-tracking recovery, scanner trigger commands, and scan-window state.
-- Add `scheduler-traffic` for forced-discharge recovery lifecycle and central-control sequencing.
-- Use `vision-media` to inspect barcode pose, camera view, UI state, and physical package timing.
-- Add `network-infra` only if scanner/camera service connectivity or stream reachability fails in logs.
+- Start with `embedded-software` for recovery generations, feeder state,
+  trigger edges, scanner readiness, capture, and result association.
+- Add `scheduler-traffic` for recovery lifecycle and admission sequencing.
+- Use `vision-media` for package motion, barcode pose, UI transitions, scanner
+  query evidence, and event-window alignment.
+- Add `network-infra` only after send/receive or connectivity evidence diverges.

@@ -13,7 +13,8 @@ Use this as the human-readable entrypoint before specialist routing.
 
 ## Route Order
 
-- Reboot, shutdown, charging, low voltage: embedded-software first, then can-bus/scheduler/network.
+- Reboot, shutdown, or low voltage without a charger context: embedded-software first, then direct power/CAN/network evidence.
+- Robot stationary at a charging coordinate while battery falls: hardware contact/power and embedded telemetry first, then vision-media; scheduler and boost/CAN remain evidence-conditional.
 - Shutdown blocked after robot lock/manual lock: scheduler-traffic first, then embedded state-machine only if logs show command/state failure.
 - DM code loss, deviation, angle, collision precursor: robot-motion first, then embedded/can-bus/media.
 - Disconnect, AP, MQTT, Kafka, RVS, site-wide service symptoms: network-infra first.
@@ -29,99 +30,175 @@ Knowledge file: `docs/cs002/knowledge/baffle-light-curtain-bracket-wear-inspecti
 
 ### First Checks
 
-1. Confirm wear location.
-   - Distinguish light-curtain aluminum bracket, baffle fixed bracket, throwing mechanism fixed holes, and unrelated shell scratches.
-   - In `cs002-pt-0063`, source table names light-curtain aluminum bracket wear and baffle fixed-bracket impact marks.
-2. Compare side and robot distribution.
-   - `I39B62S`: left/right light-curtain bracket wear plus baffle fixed bracket impact marks.
-   - `I39B67S`: right light-curtain bracket severe wear.
-   - `I39B45S`: left light-curtain bracket severe wear.
-   - Side-specific repetition points to clearance/tolerance or travel-path contact.
-3. Inspect contact path.
-   - Check baffle travel, bracket location, light-curtain mounting, fasteners, deformation, powder, rub direction, and witness marks.
-   - Measure static and dynamic clearance across the full motion path.
-4. Relate to fatigue-fracture branch.
-   - If wear progresses to fastener looseness or bracket/fold cracking, use `throwing-mechanism-fastener-fatigue-fracture`.
-   - If this remains wear without fracture, treat it as maintenance/inspection and clearance correction.
-5. Verify correction.
-   - Adjust bracket or add clearance/protection, recheck light-curtain alignment/safety function, then run repeated cycles and inspect for fresh wear.
+1. **Visual baseline versus abnormal wear**
+   - Do not use color alone.
+   - Prioritize irregular or asymmetric polishing, directional scratches,
+     localized debris, fresh transfer, complementary witness marks, depth, and
+     progression relative to the comparator.
+2. **Wrong contact pair**
+   - Check the silver light-curtain profile, black slotted/fixed bracket,
+     moving baffle, adjacent frame, fasteners, guides, and cable surfaces.
+   - Require complementary marks and motion-phase alignment before naming the
+     pair.
+3. **Insufficient dynamic clearance**
+   - Measure minimum separation through the complete motion path at normal and
+     worst permitted load, speed, acceleration, runout, deflection, thermal
+     state, and vibration.
+4. **Why clearance changed**
+   - Separate initial datum/orientation/tolerance error, fastener retention
+     loss, impact/deformation, baffle runout, bracket deflection, and structural
+     vibration.
+   - Repeated side or fleet distribution prioritizes these checks but does not
+     prove a common cause.
+5. **Light-curtain functional impact**
+   - After any bracket movement, separately verify optical alignment,
+     protected-field coverage, obstruction response, electrical input state,
+     and reset behavior.
+6. **Durable closure**
+   - Meet the approved measured clearance criterion over the worst-case dynamic
+     envelope.
+   - Run documented repeated cycles and require retained geometry plus no new
+     transfer, debris, polishing, heat, noise, or alignment drift.
 
 ### Evidence
 
-- Original close-up images for every robot/side, not only alt text.
-- Clearance measurements between light-curtain bracket, baffle fixed bracket, moving baffle, and nearby robot body.
-- Full-cycle video showing baffle motion and possible contact path.
-- Bracket drawing/installation standard, torque record, fastener condition, and any bracket deformation measurement.
-- Post-adjustment cycle test with no new wear or powder.
+- Original-resolution same-view photos with robot ID, side, scale, part
+  revision, and before/progression state.
+- Full-cycle fixed-view video synchronized to direction, position, load, speed,
+  and the suspected contact window.
+- Complementary marks and debris/material comparison for both candidate
+  surfaces.
+- Minimum gap versus position, baffle runout, bracket deflection, alignment,
+  thermal/vibration state, and comparison-unit measurements.
+- Drawing/revision, sensor installation requirement, tolerance analysis,
+  mounting datum/orientation, slot/spacer stack, fastener specification, torque,
+  retention, and impact/deformation record.
+- Before/after geometry, repeated-cycle count, no-new-wear inspection,
+  recurrence duration, and light-curtain alignment/coverage/input/reset result.
 
 ### Exclusions
 
-- Do not diagnose light-curtain electronics unless signal or alignment faults are present.
-- Do not treat wear as normal aging without original photos and clearance measurements.
-- Do not route directly to throwing-mechanism fracture unless source/photos show fixed-hole fracture, folded sheet-metal cracks, or loosened fasteners causing structural failure.
-- Do not close the issue from visual replacement alone; revalidate dynamic clearance and light-curtain safety function after bracket adjustment.
+- Do not diagnose light-curtain electronics from wear marks without abnormal
+  power, wiring, optical alignment, input, or state evidence.
+- Do not route to throwing-mechanism fracture without a crack, separation,
+  pull-through, or structural joint failure.
+- Do not call the orange/red line wear solely from color.
+- Do not call extended runtime normal aging or root cause.
+- Do not identify the baffle fixed bracket as the contact surface from source
+  wording or an occluded still alone.
+- Do not close after inspection or repositioning without measurement,
+  retention, repeated cycles, safety-function verification, and recurrence
+  evidence.
 
 ### Examples
 
-- `cs002-pt-0063`: source table records CS002 baffle robot long-run bracket wear after about 1600 hours. `I39B62S` has left/right light-curtain aluminum bracket wear and baffle fixed bracket impact marks; `I39B67S` has right light-curtain bracket severe wear; `I39B45S` has left light-curtain bracket severe wear. Original images are not local, so the training evidence is limited to visible source text and image alt descriptions.
+- `cs002-pt-0063`: current revision and all eight original images confirm a
+  multi-robot, left/right inspection set around the light-curtain/bracket
+  interface. Irregular scuffing or transfer is visible on reported sides, while
+  the regular orange/red inner-edge line also appears on `I39B71S`, labeled
+  `无异常`. The source reports `1600` hours and severity by side but contains no
+  causal analysis or solution.
 
-- `cs002-pt-0063`: original images, clearance measurements, full-cycle video, bracket drawing, repair action, and retest evidence are missing locally. `I39B71S` should remain uncertain because image alt text mentions wear but the source table note says no abnormality.
+- `cs002-pt-0063`: the exact contact pair, edge material, wear depth,
+  progression, dynamic gap, datum/tolerance, retention, deformation, root
+  cause, repair, safety impact, cycle result, and recurrence remain unknown.
 
-## CS002 Throwing Mechanism Fastener Fatigue Fracture
+## CS002 Throwing-Mechanism Fixed-Joint Fracture
 
 Knowledge file: `docs/cs002/knowledge/throwing-mechanism-fastener-fatigue-fracture.md`
 
 ### First Checks
 
-- Too few fixing points or poor load path:
-  - Small corner fastener groups and long slots concentrate dynamic load at the
-    folded sheet-metal edge.
-- Fastener loosening under vibration:
-  - Loose screws increase mechanism vibration amplitude, causing repeated
-    bending at the fixed hole or fold.
-- Lift backlash and height transition excitation:
-  - Large reducer backlash or height difference between the lift plate and
-    horizontal rail creates impact vibration as the robot passes the transition.
-- Sheet-metal bend fatigue:
-  - Folded regions can contain microcracks or lower fatigue margin; repeated
-    bending eventually fractures the sheet metal.
+### Failure Mode And Origin
+
+- Formed-member fatigue at a bend or fixed hole.
+- Single-event overload or impact tear.
+- Fastener pull-through, missing hardware, or slot slip.
+- Material, bend-radius, weld, forming, thickness, or surface/process defect.
+
+Inspect the fracture surface, initiation site, deformation direction, edge
+distance, bend radius, material/thickness, and matching marks on nearby parts.
+
+### Fastener Retention And Chronology
+
+- Under-torque or lost preload.
+- Missing/incorrect washer, locking hardware, or thread-locking process.
+- Elongated-slot slip or fretting under cyclic load.
+- Vibration loosening that amplifies joint motion.
+- Apparent looseness created after bracket deformation or fracture.
+
+Loose fasteners can be cause, amplifier, or consequence. Decide with witness
+paint, removal torque/preload, slot wear/fretting, locking state, maintenance
+history, and comparison with an unaffected unit.
+
+### Lift/Horizontal-Rail Excitation
+
+- Rail/plate height step, gap, or alignment error.
+- Lift reducer backlash.
+- Loaded crossing speed, wheel contact, or current/torque impulse.
+- Structural resonance or insufficient damping/stiffness.
+
+A visible step prioritizes measurement; it does not quantify severity or prove
+causation. Measure height/alignment and reducer backlash separately, then record
+fixed-reference video, acceleration, or motor current/torque during loaded
+crossings.
+
+### Local Load Path
+
+- Too few fixing points for the actual dynamic load.
+- Long-slot direction, edge distance, or fastener spacing concentrates bending.
+- Thin formed sheet, small bend radius, or low bracket stiffness cycles at the
+  fracture origin.
+
+These geometries are risk indicators, not root causes by themselves. Compare
+the drawing, tolerance, stiffness, fastener pattern, unaffected robots, and
+measured strain/crack origin.
+
+### Control Contribution
+
+Check drive, trajectory, CAN, and software only when timestamps/logs show an
+abnormal command, current/torque event, speed, or communication state before the
+mechanical shock. Do not call control primary from a mechanical fracture alone.
 
 ### Evidence
 
-- Robot IDs, location, runtime window, load state, and whether the fracture is
-  on one or multiple robots.
-- Close-up photos of the fracture surface, fixed holes, folded edge, screws,
-  nuts, washers, and witness paint.
-- Dynamic video or slow-motion capture when the robot crosses the lift/track
-  transition.
-- Measurement of lift reducer backlash and height difference between lift plate
-  and horizontal rail.
-- Fastener torque/process record, thread-locking method, washer/locking hardware
-  spec, and post-run torque check.
-- Repair action and retest result under the same transition and load.
+- Original fracture-surface macro/micrographs before cleaning or repair.
+- Fixed-reference slow-motion video of the loaded transition crossing.
+- Lift/rail height, gap, alignment, and reducer-backlash measurements.
+- Acceleration and/or motor current/torque over the crossing window.
+- Fastener removal torque, witness paint, slot fretting, washers/locking parts,
+  thread-locker process, and post-run retention.
+- Part drawing, tolerance, material/thickness, bend radius, weld/forming record,
+  and comparison with unaffected units.
+- Same-window drive/CAN/software logs when control contribution is suspected.
+- Exact repair and repeated loaded-crossing acceptance results.
 
 ### Exclusions
 
-- Exclude CAN/software as primary when no logs show communication or drive
-  errors before the mechanical crack.
-- Exclude a pure material defect until fastener retention, fixing-point count,
-  and vibration source are checked.
-- Exclude simple screw replacement as a complete fix unless post-run torque and
-  no-new-crack retest are recorded.
+- Do not call screw looseness the initiating cause from a post-failure image or
+  caption alone.
+- Do not call fatigue confirmed without fracture-surface/history evidence.
+- Do not call a visible rail step the root cause without measurements and a
+  loaded crossing response.
+- Do not call few fixing points or long slots defective without drawing,
+  retention, load-path, and comparison evidence.
+- Do not call CAN/software primary without preceding same-window evidence; do
+  not claim it impossible when logs are absent.
+- Replacing the fractured part or screws is not closure. Stop only after the
+  correction, transition input, retention, crack inspection, and repeated
+  recurrence result are documented.
 
 ### Examples
 
-- `cs002-pt-0062`: CS002 `I39B67S` / `I39B45S` baffle robots had throwing
-  mechanism screw-fixed connection fractured during operation. Source analysis
-  says the throwing mechanism and base frame had few fixing points; the CS002
-  lift reducer had large backlash; the lift plate and horizontal rail had a
-  large height difference; the robot generated severe vibration at this
-  position. Loose screws increased mechanism vibration amplitude, and repeated
-  bending caused sheet-metal fatigue fracture at the folded weak point. Local
-  images show the cracked fastener/fold area and loose/clearance-prone fastener
-  region; video thumbnails show lift/track transition and fastener group
-  context.
+`cs002-pt-0062` concerns CS002 baffle robots `I39B67S` and `I39B45S`.
+Revision `231` and all five source-visible assets were reviewed. The images
+confirm the fracture location and fastening/slot context; complete video decode
+and sampled visual review confirm the rail-joint gap/step and close-up geometry,
+but not vibration magnitude, reducer backlash, screw-loosening chronology, or
+fatigue. The source solution is empty, so the case remains a verified diagnostic
+pattern rather than a confirmed root-cause or repair example.
 
-- `cs002-pt-0062`: full frame-by-frame video inspection, vibration measurement,
-  fastener torque/process record, fracture analysis, repair action, and retest
-  evidence were not available locally.
+- `cs002-pt-0062`: initiating cause, fatigue mechanism, fastener-loosening
+  chronology, backlash/height/vibration magnitude, audio narration, exact
+  repair, repeated loaded-crossing result, post-run retention, and recurrence
+  remain unverified.

@@ -1,84 +1,159 @@
 # M111 WRS Timeout Rollback Versus Physical Parcel Delivery Divergence
 
 source_set: `m111-pt-0104`
-case_count: 1 M111 WRS/RCS timeout rollback and physical parcel delivery divergence case
-status: runtime routing rules for WRS return-box counts becoming inconsistent after feeder/robot load-failure recovery while a second physical parcel continues to a normal target slot
+case_count: 1 reviewed M111 WRS/RCS timeout and parcel-ownership case
+status: runtime diagnostic rules with direct counter-transition evidence and explicit closure boundaries
 
 ## Symptoms
 
-- M111 WRS / return-box flow sends two parcels to the feeder in quick succession.
-- The first parcel is intentionally made to fail robot loading; the second parcel remains on the feeder belt.
-- After waiting about 4 minutes, the WRS UI rolls back remaining delivery count from 42 to 44.
-- After the operator recovers the robot load failure, the first parcel is force-discharged to an exception slot, but the second parcel is normally seeded/delivered to the target slot.
-- WRS remaining delivery count and recorded/scanned count do not change even though the physical parcel reached the normal slot.
+Use this branch when all or most of these signals coexist:
+
+- WRS return-box flow has two or more parcels in flight.
+- A robot load failure or recovery leaves a physical parcel on the feeder/RCS side.
+- WRS reports timeout and returns in-transit quantity to remaining quantity.
+- A physical parcel can still continue after the logical rollback.
+- Remaining, in-transit, entered, or abnormal counts disagree with the observed
+  physical disposition after recovery.
+
+Keep this separate from a generic conveyor recovery race. The discriminator is
+WRS timeout rollback plus a later physical/logical ownership split.
+
+## Reviewed Evidence Pattern
+
+- Current source claims WRS rolls back return-box pending quantity when a parcel
+  times out and proposes propagating timeout to RCS for a throw-time expiry check.
+- The reviewed video directly shows `sku002/upc002` changing from plan/remaining/
+  in-transit/entered/abnormal `50/42/2/6/0` to `50/44/0/6/0`.
+- The same clip shows `WCS超时；分拣任务已超时处理` and a D003 `upc002` load
+  failure, then a black item moving into an unlabeled white bin area.
+- Both counter states sum to plan `50`. Aggregate conservation therefore hides,
+  rather than excludes, a physical/logical transaction split.
+- The video lacks stable parcel/task IDs and a destination label. It does not prove
+  which parcel reached normal or exception, and its roughly one-minute visible
+  clock span does not prove the source's four-minute wait.
+- The audio stream was decoded for integrity but speech was not transcribed. Do
+  not infer spoken diagnostics or closure claims from the audio track.
 
 ## Fault Tree
 
-1. Build the WRS/RCS parcel ownership timeline.
-   - `m111-pt-0104`: at `13:36:50`, two consecutive parcels were delivered to the feeder.
-   - The first parcel had a simulated robot loading failure.
-   - The second parcel stopped on the feeder belt while the first parcel remained unresolved.
-2. Check WRS timeout rollback semantics.
-   - Source analysis says WRS rolls back return-box pending/sorting quantity when a parcel times out.
-   - During the unresolved robot load failure, the second parcel timed out at WRS layer and the remaining delivery count recovered from 42 to 44.
-3. Check whether RCS still physically routes the timed-out parcel.
-   - After the load-failure recovery, source says the first parcel was forced to an exception slot.
-   - The second parcel then physically went to the normal target slot.
-   - This creates a logical/physical split: WRS already rolled back the count, but RCS still treats the parcel as deliverable.
-4. Validate timeout propagation and throw-time enforcement.
-   - Source resolution adds timeout-duration injection when adding the barcode, tells RCS the parcel timeout duration, and makes RCS check timeout before throwing; timed-out parcels should go to exception.
+1. **WRS rollback is real and locally expected**
+   - Confirm the timeout and rollback transaction in service/API/database state.
+2. **Deadline is not propagated**
+   - RCS receives parcel identity but no authoritative absolute expiry/deadline.
+3. **Deadline is propagated but not enforced at the decisive point**
+   - RCS may check too early and still throw normally after expiry.
+4. **Late terminal event is not idempotent or compensated**
+   - Normal completion arrives after rollback and is silently accepted.
+5. **Cross-service identity or ownership diverges**
+   - WRS, feeder, robot, and RCS terminalize different parcel/task identities.
+6. **Stored state is correct but UI is stale**
+   - Keep open until API/database values are aligned to the visible UI transition.
+7. **Physical feedback or destination is wrong**
+   - Requires barcode/task/port evidence; an unlabeled handheld frame is insufficient.
+
+## First Checks
+
+1. Capture one stable tuple across systems: return box, SKU/barcode, parcel ID,
+   task ID, feeder/station, robot, throw target, and transaction/version key.
+2. Record plan, remaining, in-transit, entered, and abnormal values from both UI
+   and backend before timeout, after rollback, after recovery, and after physical
+   terminal action.
+3. Search WRS for barcode add, deadline, timeout, rollback, counter transaction,
+   retry, and late terminal event using the stable tuple.
+4. Search RCS/feeder/robot for receive, load failure, recovery, ownership, expiry
+   evaluation, throw decision, destination, acknowledgement, and retry.
+5. Align occurrence time, display time, rollback commit, RCS decision, and physical
+   destination time. Popup display order is not event order.
 
 ## Diagnostic Rules
 
-- For WRS count mismatch after feeder/robot exception recovery, reconstruct both logical count changes and physical parcel movement; do not inspect UI count alone.
-- Search WRS/service logs for barcode add time, parcel timeout, rollback of pending/sorting quantity, remaining delivery count, recorded/scanned count, and in-transit count.
-- Search RCS/conveyor logs for the same parcel ID/barcode/container: feeder receive, robot load failure, recovery, force discharge, throw target, and timeout status at throw time.
-- If WRS has timed out a parcel but RCS still throws it to a normal slot, add or verify timeout metadata propagation from WRS to RCS and enforce timeout at throw decision.
-- Route separately from generic conveyor recovery race when the symptom includes `剩余投递数量`, `已录入数量`, `退货箱`, WRS timeout rollback, or count/physical divergence.
+- `remaining + in-transit + entered + abnormal == plan` proves aggregate arithmetic
+  only; it does not prove physical parcel ownership or destination consistency.
+- Timeout must be a cross-service transaction contract. Prefer a versioned absolute
+  deadline or equivalent authoritative expiry over an uncorrelated local duration.
+- Recheck expiry at the decisive throw/route point. An expired parcel must be
+  rejected, sent to exception, or processed by an explicit compensation path.
+- Make rollback and late completion idempotent by stable parcel/task transaction key.
+  A terminal event must not silently apply after its inverse transaction.
+- Preserve physical ownership until logical rollback and RCS terminal state are
+  reconciled; do not release only because one service timed out.
+- Separate source claims, UI observations, service state, and physical observations.
+  Never identify a parcel or port from an unlabeled frame.
+- Close only with exact payload/code/version and repeated pre-deadline,
+  post-deadline, recovery, retry, and late-completion tests.
 
 ## Evidence Needed
 
-- WRS logs around `13:36:50` through the 4-minute timeout and recovery.
-- RCS/conveyor logs for the first and second parcel IDs/barcodes, including load-failure recovery, force-discharge, and final slot.
-- Exact before/after UI values for remaining delivery count, in-transit count, recorded count, and abnormal count.
-- Barcode add request payload showing timeout duration after the fix.
-- RCS throw-decision log proving timed-out parcels are redirected to exception after the fix.
-- Full video review or frame sequence of the two parcels if physical movement is disputed.
+- One stable return-box, barcode, parcel, task, station, robot, destination, and
+  transaction/version tuple across WRS and RCS.
+- WRS timeout and rollback transaction plus before/after API/database counters.
+- RCS deadline receipt, final throw-time expiry decision, destination, and terminal
+  acknowledgement for the same tuple.
+- Labeled physical destination and a transcript if spoken details affect diagnosis.
+- Exact payload/code/version and repeated pre/post-deadline recovery/retry evidence.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/m111/0104-Nrjqw7c5eipyc1kfiohcniXnnQg-2026-04-15-M111-WRS系统供包机出现异常恢复后-剩余投递量和实际情况不一致.md`.
-- Local image: `assets/m111-pt-0104/001-image-87c0f0027298.jpg`.
-  - 1886 x 738 JPEG.
-  - Shows return-box detail list. For `sku002` / `upc002`: plan `50`, remaining delivery count `44`, in-transit count `0`, recorded count `6`, abnormal count `0`, status `已扫描`.
-- Local video: `assets/m111-pt-0104/002-source-KdnCb4CgMo9ntDxam8dcAN4WnYd.mp4`.
-  - QuickTime metadata: 960 x 540, duration about 94.667 s, size 20389301 bytes, H.264 video with AAC audio.
-  - QuickLook representative frame `/tmp/m111-pt-0104-frames/002-source-KdnCb4CgMo9ntDxam8dcAN4WnYd.mp4.png` shows feeder/workstation equipment beside a WRS return-box detail UI.
-- Search terms: `m111-pt-0104`, `M111`, `WRS`, `退货箱`, `剩余投递数量`, `已录入数量`, `在途数量`, `回滚`, `超时`, `超时时长`, `添加条码`, `装货失败`, `接货失败`, `强排`, `异常口`, `正常格口`, `第二个包裹`, `RCS`, `timeout`.
+- WRS: `add barcode`, parcel ID, absolute deadline/timeout, return-box ID,
+  `剩余投递数量`, `在途中数量`, `已录入数量`, `异常数量`, rollback transaction,
+  idempotency key, version, late completion, compensation.
+- RCS/feeder/robot: parcel/task/barcode, D003 or actual robot, load failure,
+  recovery, ownership, timeout/deadline received, expiry check, throw target,
+  exception route, terminal acknowledgement, retry.
+- UI/API/database: the same four counters and version at each timeline boundary.
+- Media: visible barcode/parcel identity, robot, destination label, and event clock.
 
 ## Likely Causes
 
-- WRS timeout rollback happens while the physical parcel is still held on the feeder and can later be routed by RCS.
-- RCS lacks parcel timeout duration/state at throw decision time, so it sends a timed-out parcel to the normal slot.
-- Count ownership between WRS and RCS is not synchronized during unresolved robot load-failure recovery.
+- WRS performs its local rollback while RCS has no authoritative deadline.
+- RCS receives expiry metadata but does not re-evaluate it at final routing.
+- A late normal completion applies after rollback without idempotent rejection or
+  an explicit compensating transaction.
+- Cross-service identity, ownership, or version keys refer to different parcels.
+- UI state is stale while backend state is internally correct; this remains a
+  lower-confidence branch until API/database evidence is available.
 
 ## Exclusion Checks
 
-- Exclude pure UI display defect only after WRS/RCS logs show counts and parcel states are correct internally.
-- Exclude physical sensor package-tracing fault unless logs show the second parcel's physical presence/state is wrong before WRS timeout.
-- Exclude generic conveyor recovery ordering race if the only mismatch is WRS timeout rollback versus later physical delivery; this branch needs count rollback and timeout evidence.
-- Exclude operator recovery error if the system contract permits recovery while a timed-out parcel can still be delivered normally.
+- Exclude pure UI display defect only after backend values remain correct through
+  the same transition.
+- Exclude operator error when the permitted recovery path exposes a missing
+  deadline, ownership, idempotency, or compensation invariant.
+- Exclude sensor/mechanical root cause without correlated feedback and stable IDs.
+- Exclude a claimed normal or exception destination when the media has no port label.
+- Exclude the exact four-minute timing when only the shorter video clock is available.
+- Exclude untranscribed speech as evidence; obtain a transcript when spoken details
+  would change parcel identity, timing, destination, or fix confidence.
+- Exclude permanent fix closure from a source solution statement alone.
+
+## Closure Criteria
+
+- WRS emits one stable parcel/task identity and authoritative deadline to RCS.
+- RCS records the received deadline and re-evaluates it at final routing.
+- Expired parcels cannot normally terminalize after rollback without a deliberate,
+  idempotent compensating transaction.
+- UI, API/database, RCS terminal state, and labeled physical destination agree.
+- Repeated recovery and retry permutations show no duplicate rollback, late normal
+  completion, counter divergence, or orphaned physical parcel.
 
 ## Confirmed Examples
 
-- `m111-pt-0104`: two parcels were sent to the feeder at `13:36:50`; the first parcel simulated load failure and the second stopped on the belt. After about 4 minutes, WRS restored remaining delivery count from `42` to `44`. After robot load-failure recovery, the first parcel went to exception by force discharge, while the second was delivered to a normal target slot. The source fix injects timeout duration when adding the barcode and makes RCS check timeout before throwing, sending timed-out parcels to exception.
+- `m111-pt-0104`: reviewed video directly changes `sku002/upc002` from
+  `50/42/2/6/0` to `50/44/0/6/0` while showing WCS timeout processing and later
+  physical movement. Both states sum to `50`, proving that aggregate arithmetic
+  can remain balanced while physical/logical consistency is still unresolved.
 
 ## Unresolved Examples
 
-- `m111-pt-0104`: local assets do not include WRS/RCS logs, exact parcel/barcode IDs for both physical parcels, add-barcode payload diff, or post-fix throw-decision logs.
+- `m111-pt-0104`: no stable parcel/task identity, labeled destination, WRS/RCS
+  transaction logs, backend snapshot, payload/code/version, post-fix repeated test,
+  reconciled four-minute timing, or audio transcript is available. Root cause and
+  fix therefore remain unconfirmed.
 
 ## Specialist Routing
 
-- Start with `scheduler-traffic` for WRS/RCS task lifecycle, timeout, rollback, recovery, and parcel ownership.
-- Add `vision-media` for UI screenshot and physical parcel video/frame inspection.
-- Add `embedded-software` only if feeder controller or conveyor state-machine logs show command/ack/state defects after the service timeout branch is checked.
+- Start with `scheduler-traffic` for WRS/RCS lifecycle, ownership, timeout,
+  rollback, late completion, and compensation.
+- Add `vision-media` to verify counter transitions and bounded physical movement.
+- Add `embedded-software` when controller state, payload parsing, deadline storage,
+  or command/ack behavior remains after the service-contract branch is checked.

@@ -1,80 +1,101 @@
-# M111 Lift Belt Motor Noise And Red Blink Under No-load
+# M111 Lift Belt Motor Noise After Belt Removal
 
 source_set: `m111-pt-0032`
-case_count: 1 Mini/M111 lift-module belt motor abnormal-noise case
-status: runtime routing rules for lift belt motor stutter/noise where the motor still squeaks after the synchronous belt is removed
+case_count: 1 Mini/M111 lift-module motor-noise case
+status: runtime rules for loaded stutter/noise where a rotation-correlated tone remains after the synchronous belt is removed
 
 ## Symptoms
 
-- During Mini/M111 feeder or lift-module debugging, the lift-module belt makes abnormal noise while running.
-- Continuous script operation exposes intermittent motor stutter / `卡顿`.
-- During stutter, the Xinliu motor status light is red blinking / `红色闪烁`.
-- After the synchronous belt is removed, controlling the Xinliu motor alone still produces a squeaking / `吱吱声`.
+- The Mini/M111 lift belt produces abnormal sound during scripted operation.
+- The source may describe intermittent stutter and a red-flashing motor status light.
+- After the synchronous belt is removed, the exposed motor-side output pulley can still rotate with a repeatable tonal sound.
 
 ## Fault Tree
 
-1. Separate belt/load path from motor-only path.
-   - If abnormal noise disappears after removing the synchronous belt, inspect belt tension, pulley alignment, bearing drag, rubbing guards, and load path.
-   - If abnormal noise remains after removing the synchronous belt, prioritize motor body, motor bearing, encoder/commutation, driver, wiring, or motor controller fault.
-2. Treat red blinking as a drive-state clue, not only a visual symptom.
-   - Capture the exact blink code and same-window driver/CAN/error log before assigning root cause.
-   - Red blink during stutter can indicate driver protection, overcurrent, phase/encoder abnormality, stall, or controller error depending on the vendor code table.
-3. Inspect mechanical isolation before replacing firmware.
-   - Confirm pulley set screw, shaft coupling, motor mount, belt tension, belt path, and adjacent guard clearance.
-   - Then run motor unloaded, belt-only, and loaded tests to localize the sound.
-4. Inspect electrical/control branch.
-   - Check motor power, phase wiring, encoder cable, driver alarms, CANopen state, current/torque trend, speed command, and script command cadence.
-5. Verify after component swap or adjustment.
-   - A valid repair proof needs no-load motor run, belt-installed run, and continuous script run without stutter/noise/red blink.
+1. Preserve the isolation boundary.
+   - Removing the synchronous belt excludes the downstream belt, driven pulley, idlers, and conveyed load as the sole source of the remaining sound.
+   - It does not isolate the motor from its output pulley, set screw, spacer, mount, drive electronics, phase wiring, encoder, or command profile.
+2. Check the motor-side mechanical path first.
+   - Power off and hand-turn the motor/output pulley.
+   - Inspect output-pulley runout, set screw, shaft fit, spacer contact, motor bearing, mounting preload, and frame resonance.
+   - Remove or substitute the output pulley when safe so that pulley contact is separated from an internal motor-bearing sound.
+3. Check the loaded belt path independently.
+   - Inspect belt tension and tracking, pulley alignment/runout, driven bearings, idlers, guard clearance, and load drag.
+   - A downstream defect may amplify the loaded symptom even when it is not the source of the no-belt tone.
+4. Check drive, feedback, and command behavior.
+   - Capture exact command speed, direction, acceleration, reversal cadence, current/torque, encoder state, phase wiring, drive state, and error code on one timeline.
+   - Decode a red blink only with the exact motor/drive model and vendor code table.
+5. Close by controlled comparison.
+   - Compare motor-side no-belt, belt-installed no-load, and representative loaded runs at the same commanded speed.
+   - Swap one item at a time: output pulley, motor, cable/encoder, then drive.
 
-## Evidence Needed
+## Diagnostic Rules
 
-- Videos with audio for loaded belt run and no-belt motor-only run.
-- Exact motor/driver model, blink-code table, and red-blink pattern.
-- Driver/CANopen/alarm logs aligned with the stutter window.
-- Motor current/torque/speed command trend during continuous script run.
-- Belt tension, pulley alignment, coupling/set-screw, bearing, and guard-clearance inspection.
-- Swap test: motor, driver, cable, or belt path replaced one at a time.
-- Post-fix retest under the same continuous script.
+- Call a run `belt removed`, not `motor internal only`, while the output pulley, mount, controller, and wiring remain in the test boundary.
+- Rotation-correlated audio after belt removal raises the motor-side mechanical and drive/feedback branches; it does not confirm an internal motor defect.
+- Treat source-described `卡顿` and red blinking as claims until visible motion, exact blink sequence, current/speed telemetry, or drive logs corroborate them.
+- Align video motion, audio, command, LED state, current/torque, and errors to the same timestamps before deciding whether sound and stutter have one cause.
+- Use a known-good motor at matched speed, microphone position, and mount condition when comparing tones.
+- Require a same-condition post-fix repeat before closing the case.
+
+## Evidence Boundary From m111-pt-0032
+
+- The current source revision contains two QuickTime videos and both originals were reviewed.
+- Loaded video: 54.267 seconds, 1,628 decoded frames at 30 fps. Belt-image motion smoothing aligns with higher audio energy around 6.5-8.5 seconds and 30.0-32.75 seconds.
+- In the loaded video, the only clearly sampled illuminated device is green. The source-described red motor-status blink was not captured well enough to decode.
+- Belt-removed video: 46.578 seconds, 1,397 decoded frames at 30 fps. The synchronous belt is visibly absent from the exposed motor-side toothed pulley.
+- The output pulley visibly rotates around 14.8-21.1 seconds and 37.6-43.4 seconds. Those windows contain a repeatable roughly 396-408 Hz dominant component and are about 4-5 dB above the laptop-operation interval.
+- The audio finding supports a rotation-correlated tone compatible with the source-described squeak. It does not identify motor bearing, commutation, pulley contact, or mount resonance as the source.
+- No motor/drive model, blink-code table, readable command values, current/torque/speed trace, driver/CAN log, physical measurement, swap result, final repair, or post-fix repeat is available.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/needs-assets/m111/0032-RM1vwnQncigtWrk7YsSccB1kn1c-2026-04-03-Mini-M111提升模组皮带电机运行时异响.md`.
-- Loaded/belt video: `assets/m111-pt-0032/001-source-PyK6bnq37oYG3AxLXVXcEdyynWh.mov`.
-  - QuickTime metadata: 540 x 960, duration about 54.27 s, size 11680228 bytes, AAC audio at about 125 kbps.
-  - QuickLook representative frame shows the lift-module belt, pulley/synchronous-wheel area, and adjacent guide structure.
-- Motor-only/no-belt video: `assets/m111-pt-0032/002-source-KTUfbpoSMoEzUOxfpKNcIEtNnGg.mov`.
-  - QuickTime metadata: 540 x 960, duration about 46.58 s, size 9954076 bytes, AAC audio at about 125 kbps.
-  - QuickLook representative frame shows the exposed motor-side pulley/shaft area after belt removal.
-- Search terms: `m111-pt-0032`, `Mini M111`, `提升模组皮带电机`, `异响`, `卡顿`, `心流电机`, `红色闪烁`, `同步带`, `拆掉同步带`, `单独控制`, `吱吱声`, `motor red blink`, `stall`, `overcurrent`, `encoder`, `CANopen`, `belt tension`.
+- Original loaded-belt and belt-removed videos with synchronized audio.
+- Drive/controller alarm and state logs spanning the exact visible stutter or tone window.
+- Command speed, direction, acceleration, current, torque, encoder, and phase-state telemetry.
+- Raw CAN/CANopen trace plus the correct object dictionary when the drive uses CAN.
+- Motor/drive model label, firmware/configuration export, and vendor blink-code table.
+- Mechanical inspection record for output-pulley runout, set screw/shaft fit, mount, belt path, bearings, idlers, and guards.
+- Controlled swap and post-fix repeat results at matched speed and load.
+
+## Evidence Needed
+
+- Exact motor and drive/controller model, firmware, and vendor blink-code table.
+- Full red-blink sequence and same-window command, speed, current, torque, encoder, phase, and drive error data.
+- Power-off hand-turn result and output-pulley/set-screw/runout/mount inspection.
+- Belt tension/tracking, driven-pulley bearing, idler, guard-clearance, and load-drag measurements.
+- Matched-speed known-good audio comparison with fixed microphone distance.
+- One-variable-at-a-time motor, output-pulley, cable/encoder, and drive swap.
+- Post-fix no-belt, belt-installed no-load, loaded, and continuous-script repeats.
 
 ## Likely Causes
 
-- Motor internal bearing/rotor/commutation issue, because the source says the squeak remains after the synchronous belt is removed.
-- Driver protection or motor controller error during stutter, indicated by red blinking.
-- Encoder/phase wiring or feedback issue causing rough commutation under command.
-- Belt tension, pulley alignment, or bearing drag can still contribute to the loaded abnormal noise, but should not be the only branch after the no-belt test still squeaks.
-- Continuous script command cadence can expose marginal motor/driver faults, especially if acceleration/deceleration or speed commands are aggressive.
+- Motor-side mechanical path: output pulley/set screw/shaft fit, motor bearing, mount preload, or frame resonance.
+- Drive/feedback path: phase or encoder issue, rough commutation, drive protection, or unstable current control.
+- Script profile: aggressive acceleration, reversal, or speed transitions exposing a marginal motor-side condition.
+- Loaded belt path as an additional contributor: tension, tracking, pulley/bearing drag, or rubbing.
 
 ## Exclusion Checks
 
-- Do not diagnose only belt tension or conveyor rubbing if the motor-only/no-belt test still produces the abnormal sound.
-- Do not diagnose scheduler/conveyor recovery race; this symptom occurs during motor operation/debug script and is tied to motor red blink.
-- Do not claim motor replacement is confirmed without a swap test or post-fix retest.
-- Do not use video presence alone as audio proof; record whether the abnormal sound was actually heard or only described by source text.
-- Do not ignore red-blink code; vendor-specific blink pattern can change the branch from mechanical to electrical/driver.
+- Do not close on a pure downstream belt/load cause when a rotation-correlated tone remains after belt removal.
+- Do not close on an internal motor defect merely because the belt was removed.
+- Do not map a nearby green safety light to the source-described motor red blink.
+- Do not infer overcurrent, encoder fault, phase loss, CANopen fault, or driver protection without the model-specific code or telemetry.
+- Do not route this OmniSort lift module to Mantis solely because it is a handling mechanism.
+- Do not route to workstation, scheduler, or conveyor-recovery logic without their own symptoms.
 
 ## Confirmed Examples
 
-- None. `m111-pt-0032` is useful for the isolation method but lacks driver logs, blink-code decoding, and repair proof.
+- None. The reviewed evidence localizes the remaining tone to the motor-side test boundary, but no component root cause or fix is confirmed.
 
 ## Unresolved Examples
 
-- `m111-pt-0032`: during Mini M111 lift-module debugging, belt motor made abnormal noise and stuttered during continuous script operation; Xinliu motor status light red-blinked during stutter. After removing the synchronous belt, motor-only control still had a squeaking sound. Local videos are present with audio tracks and representative frames, but audio content, driver logs, blink code, current/torque data, and final repair are missing.
+- `m111-pt-0032`: loaded operation has two visually/audio-aligned high-energy windows; after belt removal the exposed output pulley rotates with a repeatable tone. The downstream belt path is not the sole source of that remaining tone, while motor body, output pulley/mount, drive/feedback, and command profile remain unresolved.
 
 ## Specialist Routing
 
-- Start with `mantis-handling` / handling for belt, pulley, bearing, motor mount, and mechanical isolation.
-- Add `embedded-software` for motor command cadence, driver alarm state, and controller behavior.
-- Add `can-bus` when CANopen/motor-node heartbeat, drive alarm, or SDO status logs are available.
-- Add `vision-media` for video frame/audio evidence review.
+- Start with `mechanical-structure` for belt/pulley/bearing/mount/runout isolation.
+- Add `hardware` for motor, drive power, phase/encoder wiring, and component swaps.
+- Add `embedded-software` for command profile, drive state, and aligned telemetry.
+- Add `vision-media` for synchronized motion/audio/indicator review.
+- Add `can-bus` only when raw CAN/CANopen evidence and the object dictionary are available.

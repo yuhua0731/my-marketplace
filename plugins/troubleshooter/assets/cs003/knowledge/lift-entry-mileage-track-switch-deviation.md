@@ -1,91 +1,128 @@
 # CS003 Lift-entry Mileage Track-switch Deviation
 
 source_set: `cs003-pt-0094`
-case_count: 1 CS003 OmniFlow lift-entry mileage deviation case
-status: runtime routing rules for CS003 CEnd lift status 12 where a robot crosses from `HT0@488.4` to an abnormal `HT1` offset and the lift stops with destination-mileage deviation
+runtime_area: `omniflow.cs003.lift_entry_mileage_track_switch_deviation`
+confidence: `high` for the repeatable boundary-state symptom; `unconfirmed` for exact root cause and fix
+
+## Route Signals
+
+- CS003 / OmniFlow CEnd or upper lift status `12`.
+- `到达目的时里程异常偏差` or equivalent destination-mileage deviation.
+- Robot track/offset changes near `HT0@488.4`, `HT1@-6.19`, or `HT1@30.5/30.63`.
+- Lift entry, track switch, position map, `PLAN CANCEL`, `RECOVER PATH`, or `LIFT_HOLD_FOR_ROBOT_ERROR` context.
 
 ## Symptoms
 
-- CS003 self-test mode reports lift error after a robot enters the lift.
-- Sort Control System popup says `上升端提升机状态为：12 详细信息：I39B67S 到达目的时里程异常偏差，停止运行!`.
-- The involved robot is `I39B67S`.
-- The abnormal trace is `HT0@488.4 -> HT1@-6.19 -> HT1@30.52/30.63`.
-- Source discussion says expected lift-internal coordinate should be `HT1@0`.
+- CEnd or upper lift reports status `12` and destination-mileage deviation.
+- Robot reaches the horizontal-track endpoint but the interpreted lift-segment offset is negative, unexpectedly non-zero, or never switches before the alarm.
+- The same symptom may recur after reset/homing, so first fault and reproduction must be separated by epoch.
+
+## Confirmed Pattern
+
+- In one event epoch, `I39B67S` is interpreted as `HT0@488.4`, changes 50 ms later to `HT1@-6.19`, and settles near `HT1@30.52/30.63`.
+- CEnd status `12` appears about 52.6 seconds after the first segment switch while the robot remains near `HT1@30.52`; therefore the first discontinuity and alarm trigger are related evidence, not proven to be the same state-machine event.
+- Project configuration declares `horizontalTrackLength: 488.4`, origin `HT0@261.3`, pre-start `HT1@299`, and vertical length `418.8`.
+- A separate post-reset/homing epoch aligns the same robot at `HT0@261.3`, targets `HT1@299`, reaches `HT0@488.4`, and reproduces the same CEnd mileage error.
+- The source says lift-internal position should be `HT1@0`; retain this as a project claim until running code/config defines the coordinate invariant.
 
 ## Fault Tree
 
-1. Confirm this is CEnd lift status `12` with destination-mileage deviation.
-   - UI screenshot and all-log both report `I39B67S 到达目的时里程异常偏差，停止运行!`.
-2. Inspect the robot trace around the lift-entry timestamp.
-   - `17:14:11.116`: `HT0@488.4`.
-   - `17:14:11.166`: `HT1@-6.19`.
-   - `17:14:12.072`: `HT1@30.63`.
-   - `17:15:03`: `HT1@30.52` with CEnd status `12`.
-3. Correlate with dispatch target and site.
-   - The target was `HT0@147.1`, grid `CS003-WALL-A-1-3-2`, after leaving `CS003-SITE-1`.
-   - The position map has `horizontalTrackLength: 488.4`, site `HT0@339.8`, and vertical track length `418.8`.
-4. Prioritize map/boundary conversion and scheduler path interpretation.
-   - A track switch at the horizontal endpoint with negative/non-zero lift offset is stronger evidence than a generic lift hardware fault.
-5. Verify fix by retesting the same path and proving the lift-entry coordinate stays near `HT1@0` and CEnd status remains normal.
+1. **Alarm identity**
+   - Confirm CEnd status `12`, exact robot ID, exact error text, and component timestamps.
+2. **Event-epoch separation**
+   - Split first fault, hold/recovery, reset/homing, reproduction, and UI capture into separate epochs before correlation.
+3. **Coordinate lifecycle**
+   - Preserve route target, last HT0 endpoint, first HT1 samples, settled offset, marker state, destination check, timeout, and alarm transition.
+4. **Map and boundary conversion**
+   - Compare `horizontalTrackLength`, origin, pre-start, lift boundary, sign convention, and HT0-to-HT1 conversion with the running build.
+5. **Arrival validation**
+   - Inspect destination frame, tolerance, timeout, and why status `12` is delayed after the first switch.
+6. **Physical marker and IO**
+   - Correlate lift marker, alignment, limits, light curtain, and actuator state from PLC/CAN IO rather than a single UI panel.
+7. **Transport**
+   - Decode device/frame ownership and compare with a known-good traversal before treating raw response percentages as causal.
+8. **Closure**
+   - Require exact diff, deployed build, same-path retest, timeout-window observation, and recurrence evidence.
 
 ## Diagnostic Rules
 
-- For CS003 `提升机状态 12` / `到达目的时里程异常偏差`, search the shuttle trace before opening hardware branches.
-- Treat `HT0@488.4` as the horizontal-track boundary when `positionMap.horizontalTrackLength` is `488.4`.
-- Treat `HT1@-6.19`, `HT1@30.52`, or `HT1@30.63` immediately after lift entry as abnormal unless the project map explicitly defines those offsets as valid.
-- Preserve mission target, grid, site, and position map in the same evidence set; the fault is a route/position interpretation issue.
-- Do not close on "update dispatcher stable" without a post-update run showing the boundary coordinate and CEnd status.
-- If logs show `LIFT_HOLD_FOR_ROBOT_ERROR` after `PLAN CANCEL AT HT0 @ 488.4`, route to scheduler/traffic plus robot-motion before lift hardware replacement.
+- Build an event table keyed by robot and clock. Never merge the `17:14` first transition with the `17:25` post-homing reproduction.
+- For lift status `12`, inspect interpreted track/offset before replacing lift hardware.
+- When HT0 equals configured horizontal-track length and the next state is negative or unexpectedly non-zero HT1, prioritize boundary conversion and destination validation.
+- Treat `HT1@0` as a project-specific expectation to verify, not a universal lift invariant.
+- A same-error post-homing run strengthens reproducibility but does not identify whether scheduler, map, state machine, marker, or IO is defective.
+- A delayed status transition requires timeout, hold, recover, and arrival-tolerance review; coordinate discontinuity alone is not the complete trigger proof.
+- Raw transport `p` values are usable only with frame semantics and a healthy baseline. Long pre-incident traces in this case also contain many `0%`, `33%`, `50%`, and `67%` summaries.
+- Ignore unrelated site load warnings unless a timestamped state transition shows they changed the lift-entry path.
+- `更新调度stable尝试解决问题` is an action hypothesis, not a resolution.
+
+## Check Order
+
+1. Capture exact alarm, robot, CEnd state, and all relevant clocks.
+2. Extract the last route target and the full track/offset sequence through the alarm timeout.
+3. Compare the transition with the active position map and running dispatcher conversion logic.
+4. Correlate marker/PLC/CAN IO and lift-rack state over the same window.
+5. Decode transport only if semantic state and physical IO do not explain the mismatch.
+6. Retest the identical path after a named build change and retain both successful and failed traces.
 
 ## Evidence Needed
 
-- Raw position-map export or diff for CS003 before/after the stable dispatcher update.
-- Dispatcher source diff or release note proving the lift-entry coordinate conversion change.
-- Post-fix retest trace for `I39B67S` or the same path showing `HT0@488.4 -> HT1@0` and no CEnd status 12.
-- Lift PLC/CAN IO timeline at `17:14:11` to `17:15:04` to exclude secondary sensor or actuator effects.
-- Any calibration record for lift marker, track boundary, and site `CS003-SITE-1`.
+- Active position map and authoritative HT0/HT1 lift-entry coordinate contract.
+- Full semantic trace from route target through the previous alarm-timeout window.
+- Lift marker, alignment, limit, light-curtain, and actuator PLC/CAN IO over the same clock window.
+- Dispatcher/state-machine source diff, build ID, and deployment receipt.
+- Repeated same-path before/after runs, including recurrence counts and failed traces.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/cs003/0094-AmehwCTYXi4fRgkbZ7ccILwZnKf-2026-06-08-CS003开机提升机报错.md`.
-- Images:
-  - `assets/cs003-pt-0094/001-image-e67fa7d1047b.jpg`: UI popup at `2026-06-08 17:26:07`.
-  - `assets/cs003-pt-0094/002-image-5fcb37b5717b.jpg`: map location near lift at `2026-06-08 17:26:37`.
-  - `assets/cs003-pt-0094/003-image-5bd43cfb1895.png`: tmux evidence for plan cancel/recover path/lift error.
-  - `assets/cs003-pt-0094/004-image-3261b1b82b66.png`: JSON view with `CEnd.status:"12"`.
-  - `assets/cs003-pt-0094/005-image-2d5ef4d0fa63.png`: combined tmux evidence for `HT0@488.4`, `HT1@-6.19`, `HT1@30.518`.
-- Logs:
-  - `assets/cs003-pt-0094/007-source-XTaXbaZw7o4HoLxrvBAcWsf1nHF.log`: shuttle trace lines `163421`, `163423`, `163459`, `165481`, `179183`.
-  - `assets/cs003-pt-0094/006-source-AACGbrVcIobWjExaiNbcXvIXnOg.log`: UI/debug log lines `28427`, `28461`, `32511`.
-  - `assets/cs003-pt-0094/008-source-JKG0bfPIHobcoixShJGcVJJ4nMd.gz`: all-log lines `5190`, `31331`, `31335`, `31670`, `31671`.
-- Search terms: `cs003-pt-0094`, `I39B67S`, `CS003-LIFT-CEnd`, `到达目的时里程异常偏差`, `status":"12`, `HT0`, `HT1`, `488.4`, `-6.19`, `30.518`, `30.63`, `LIFT_HOLD_FOR_ROBOT_ERROR`, `PLAN CANCEL`, `RECOVER PATH`, `horizontalTrackLength`, `target offset: 147.1`.
+- Scheduler mission/target and path-generation records.
+- Robot semantic track/offset trace around the endpoint and segment switch.
+- CEnd status, timeout, hold, recover, and arrival-validation state transitions.
+- Active position-map/config export and running build metadata.
+- Decoded lift PLC/CAN IO; raw hexadecimal transport only after device/frame mapping.
 
 ## Likely Causes
 
-- The robot is interpreted at the horizontal track endpoint (`HT0@488.4`) and then mapped into the lift segment with a negative or large non-zero offset.
-- The lift-entry marker or position-map boundary conversion causes CEnd to judge the robot as not reaching the expected destination mileage.
-- The scheduler path still targets `HT0@147.1`, so the lift crossing is an intermediate boundary; the fault likely sits in scheduler route/position conversion or dispatcher stable logic.
+- Highest-priority branch: disagreement among route intent, HT0/HT1 boundary conversion, lift marker state, and destination validation.
+- Secondary branch: delayed timeout or recovery logic evaluates a stale or wrong coordinate frame.
+- Conditional branch: physical marker/IO mismatch, but only when same-window decoded evidence supports it.
+- Exact root cause remains unconfirmed until code/config and physical evidence close one branch.
+
+## Exclusions And Unknowns
+
+- Status `12` alone does not prove lift hardware failure.
+- Mixed raw response percentages do not prove network or CAN loss without frame mapping and a known-good comparison.
+- A later UI screenshot does not redefine the first event timestamp.
+- `HT1@30.5` is not universally invalid without project coordinate semantics.
+- Unknown: exact scheduler/state-machine defect, valid lift-entry coordinate contract, physical marker sequence, stable diff, deployed build, and post-fix recurrence result.
 
 ## Exclusion Checks
 
-- Do not replace lift hardware from status `12` alone; confirm the robot track/offset first.
-- Do not route to generic sensor/light-curtain faults unless same-window IO evidence precedes the coordinate mismatch.
-- Do not route to CAN or embedded power faults unless there are same-window motor, CANopen, reboot, or voltage alarms.
-- Do not treat the later `17:25:31` `HT0` display as the root timestamp without checking the `17:14:11` trace.
-- Do not rely on the UI screenshot alone; pair it with raw shuttle/debug log lines.
+- Do not replace lift hardware from status `12` alone.
+- Do not call `HT1@30.5` invalid across projects without the active coordinate contract.
+- Do not infer packet loss from raw response percentages that also occur in pre-incident baselines.
+- Do not treat a proposed stable update or one normal UI frame as fix verification.
 
 ## Confirmed Examples
 
-- `cs003-pt-0094`: CS003 self-test mode, robot `I39B67S`, CEnd lift status `12`. The raw trace shows `HT0@488.4` at `17:14:11.116`, then `HT1@-6.19` at `17:14:11.166`, then `HT1@30.63` at `17:14:12.072`; UI/debug state later shows `HT1@30.518750000000011` with `CEnd.status:"12"` and the destination-mileage deviation error.
+- `cs003-pt-0094`: one epoch shows `HT0@488.4 -> HT1@-6.19 -> HT1@30.52/30.63` before delayed status `12`; a separate post-homing epoch reproduces the same error at the HT0 endpoint.
 
 ## Unresolved Examples
 
-- `cs003-pt-0094`: missing stable dispatcher diff, position-map diff, post-fix retest, and lift PLC/CAN IO timeline.
+- `cs003-pt-0094`: exact conversion/arrival-validation defect, physical marker sequence, stable diff, deployment, and post-fix result remain unknown.
+
+## Acceptance Matrix
+
+- Same robot and same path traverse the boundary repeatedly.
+- Track/offset follows the active project's declared coordinate contract.
+- CEnd remains normal through the previous timeout window.
+- Marker/PLC/CAN IO agrees with interpreted motion state.
+- Exact build/diff and deployment receipt are retained.
+- Both success and failure paths remain distinguishable; no closure is claimed from UI state alone.
 
 ## Specialist Routing
 
-- Start with `scheduler-traffic` for mission target, path generation, position-map, and dispatcher stable behavior.
-- Add `robot-motion` for track/offset trace interpretation and boundary crossing.
-- Add `embedded-software` if the dispatcher or lift-rack state machine implementation needs code-level review.
-- Add `vision-media` only to confirm UI state and map/lift location from screenshots.
-
+- Primary: `scheduler-traffic`, `robot-motion`.
+- Add `embedded-software` for boundary conversion, timeout, and arrival-validation code.
+- Add `vision-media` only for UI/map corroboration.
+- Add `can-bus` or hardware only when decoded same-window IO supports those branches.

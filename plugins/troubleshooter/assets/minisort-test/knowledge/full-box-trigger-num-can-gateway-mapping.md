@@ -2,80 +2,174 @@
 
 ## Symptoms
 
-- Mini Plus / MiniSort central control opens the full-box sensor trigger window very slowly.
-- Full-box trigger count for seed walls does not render correctly; color may stay transparent when it should show orange for one sensor triggering full-box.
-- Editing a wall trigger count, such as changing `A0` to `2`, spins for minutes and then fails without a popup.
-- Central-control logs can show `PUBLISH_FAIL_MAX_RETRY_TIMES_EXCEEDED`.
-- After CAN gateway and table changes, a related regression can appear: full-box trigger has no MQTT message, door lock fails, and `responseTopicHookQueueMap not found` appears for cart/door topics.
+- Mini Plus / MiniSort full-box trigger configuration loads for minutes.
+- Wall trigger count is absent, transparent, or shown as not imported.
+- Editing a count spins for minutes and fails without a useful popup.
+- Central-control logs repeatedly query `FullWatcherTriggersNumber` and may
+  report `PUBLISH_FAIL_MAX_RETRY_TIMES_EXCEEDED`.
+- After configuration changes, related application mappings can report
+  `responseTopicHookQueueMap not found`.
+
+## Contract Boundaries
+
+- `/FullWatcherForBox/<wall-bin>` reports a sensor's full-box state.
+- `/FullBoxTriggersNumber/<wall-bin>` carries the editable number of sensors
+  required to declare full box.
+- A working watcher topic does not prove trigger-count configuration works.
+- In the corrected Mini Plus schema, trigger-count `Physical Location ID`
+  values end in `-trigger-num`, for example
+  `WALL-A-0-1-trigger-num`.
+- The corresponding MQTT topic does not carry that suffix, for example
+  `/FullBoxTriggersNumber/WALL-A-0-1`.
+
+Do not copy the suffix blindly between schema identity and runtime topic.
 
 ## Fault Tree
 
-- Confirmed branch: full-box trigger count needs a separate gateway mapping from full-box sensor state.
-  - In `minisort-test-pt-0053`, source analysis says the configuration table's `Physical Location ID` needs a `-trigger-num` suffix for the grid/bin number.
-  - The downloaded corrected tables contain rows such as `WALL-A-0-1-trigger-num` and `WALL-A-3-1-trigger-num`.
-  - These rows use function code `FullBoxTriggersNumber` and MQTT topics such as `/FullBoxTriggersNumber/WALL-A-0-1`.
-- Confirmed branch: CAN gateway must generate matching ODTM/mapping records.
-  - Source analysis says CAN gateway lacked the corresponding configuration, causing mapping generation failure.
-  - `odtm.log` shows later generated rows such as `add_odtm:1-node11-8464-0,/FullBoxTriggersNumber/WALL-A-0-1`.
-  - `all.log` shows mapping records such as topic `/FullBoxTriggersNumber/WALL-A-0-1`, `node_id: 11`, `od_index: 0x2110`, `od_sub_index: 0x00`.
-- Confirmed branch: the initial UI symptom matches repeated query/publish retry behavior.
-  - Source text says opening the trigger window at `19:00:20` took about `8-15` minutes and did not show wall trigger counts.
-  - Source text says changing `A0` trigger count at `19:06:01` spun until about `19:15:47`, failed, and had no popup.
-  - OCR from screenshot `003-image-8f0b3b2268ac.png` shows repeated `hardwares-mgr: queryFullWatcherTriggersNumber result` from `2026-03-25 19:06` through `19:15`.
-- Confirmed branch: after partial update, mapping consistency matters across central control and CAN gateway.
-  - Source follow-up says CAN gateway was updated to `V3.0.12`, configuration table was reuploaded, and mapping/relationship table counts matched.
-  - Then central control reimported the allcan table, but full-box triggering had no MQTT report and C/D door locking failed.
-  - OCR from screenshots shows `responseTopicHookQueueMap not found` for `/CartInPositionStatus/WALL-A-0`, `/CartLockStatus/WALL-A-0`, `/CartInPositionStatus/WALL-B-0`, `/CartLockStatus/WALL-B-0`, `/CartInPositionStatus/WALL-B-3`, and `/CartLockStatus/WALL-B-3`.
-  - OCR also shows `DOOR_IS_OPENED` / `ELECTROLOCK_LOCK_FAIL` for `M123-DOOR-A` and `M123-DOOR-B`.
-- Resolution branch: after modifying CAN gateway configuration, door locking recovered; after refreshing mapping configuration, full-box triggering recovered.
+### 1. Central UI And Request Orchestration
 
-## Evidence Needed
+- Measure request count, timeout, retry interval, and whether requests are
+  serialized. Per-sensor retries can accumulate into minute-scale page load.
+- Preserve the first request, last retry, final result, and user-visible error.
+- A transparent card is a state-loading symptom, not by itself a styling bug.
 
-- Before-fix configuration table showing missing `-trigger-num` rows or missing `FullBoxTriggersNumber` function-code rows.
-- CAN gateway version and config diff around update to `V3.0.12`.
-- Raw central-control log lines for `PUBLISH_FAIL_MAX_RETRY_TIMES_EXCEEDED` and the full request/response payload for editing the trigger count.
-- Raw CAN gateway mapping generation logs before and after the fix.
-- Mapping table and relationship table row counts before/after refresh.
-- Final MQTT evidence showing `/FullBoxTriggersNumber/...` is published when full-box trigger count changes or full-box sensors trigger.
+### 2. Source Configuration Schema
 
-## Logs And Files To Inspect
+- Compare watcher-state rows and trigger-count rows separately.
+- For every wall/bin, verify the trigger-count row has the expected function,
+  `-trigger-num` Physical Location ID, and unsuffixed MQTT topic.
+- Compare against the product/project schema version; do not infer the
+  pre-fix row from a corrected workbook.
 
-- Case body: `cases/accepted/minisort-test/0053-IFAvwCj6QiAbcPk9Hi4c2iJ4n5c-2026-03-25-Mini-Plus-中控增加满箱传感器触发窗口配置--界面修改墙内满箱触发数量失败问题.md`.
-- `assets/minisort-test-pt-0053/001-image-25f1b47006dd.jpg`: UI inspected; full-box trigger config window at `2026-03-25 19:05`, A wall visible, transparent/incorrect trigger-count display.
-- `assets/minisort-test-pt-0053/002-image-4934ab6358a1.png`: UI inspected; `A0` selected and trigger count `2` chosen.
-- `assets/minisort-test-pt-0053/003-image-8f0b3b2268ac.png`: central-control log screenshot inspected; repeated `queryFullWatcherTriggersNumber` until `19:15`.
-- `assets/minisort-test-pt-0053/004-image-6b088964b805.png`: door-lock log screenshot inspected; `POST /api//hardware/electro-lock/control`, `DOOR_IS_OPENED`, and `ELECTROLOCK_LOCK_FAIL` for `M123-DOOR-A` and `M123-DOOR-B`.
-- `assets/minisort-test-pt-0053/005-image-f5a856a8cc90.png`: log screenshot inspected; `responseTopicHookQueueMap not found` for cart status topics and `SEND_URGENT_FAILED` for urgent stop.
-- `assets/minisort-test-pt-0053/006-source-EHl0bN8IpohoGsxRHDFcjRdPnlP.xlsx`: corrected A0-side table inspected via XLSX XML; row `42` contains `WALL-A-0-1-trigger-num`, `FullBoxTriggersNumber`, `/FullBoxTriggersNumber/WALL-A-0-1`.
-- `assets/minisort-test-pt-0053/007-source-AXaUbdMpAoNXOdxtXEDcPSqOnFg.xlsx`: corrected A3-side table inspected via XLSX XML; row `42` contains `WALL-A-3-1-trigger-num`, `FullBoxTriggersNumber`, `/FullBoxTriggersNumber/WALL-A-3-1`.
-- `assets/minisort-test-pt-0053/008-source-NQbVbNDtbowNw0xtpNScQM3Dncc.zip`: log bundle inspected; `odtm.log` contains `add_odtm:1-node11-8464-0,/FullBoxTriggersNumber/WALL-A-0-1`; `all.log` contains topic `/FullBoxTriggersNumber/WALL-A-0-1`, `node_id: 11`, `od_index: 0x2110`.
+### 3. CAN Gateway Mapping Generation
+
+- Regenerate mapping from the reviewed source configuration.
+- Verify representative topic, node, OD index, and sub-index identities, not
+  only aggregate row counts.
+- Capture generation errors and the generated output from the event-aligned
+  gateway version/configuration.
+- Historical topic/OD rows prove only that a mapping shape once existed; they
+  do not prove the current project state.
+
+### 4. Central Import And Runtime Registration
+
+- Reimport the matching allCan configuration only after gateway generation is
+  known good.
+- Verify exact request topic, response topic, correlation/hook registration,
+  payload, timeout, and final response.
+- `responseTopicHookQueueMap not found` is an application registration or
+  mapping-state signal. It is not evidence of IP, broker, or physical network
+  failure without connectivity symptoms.
+
+### 5. Physical And Interlock Collateral
+
+- Align wall/door identity before combining a door failure with the full-box
+  branch.
+- When a lock request returns `DOOR_IS_OPENED`, verify the door-state sensor,
+  cart-in-position state, and actual door before replacing lock hardware.
+- Urgent-stop failures observed in the same screenshot remain separate until
+  a shared timestamped cause is shown.
 
 ## Likely Causes
 
-- `FullBoxTriggersNumber` mapping was missing or generated from an incorrect physical-location ID, so central control could not query/update trigger-count topics for wall bins.
-- CAN gateway and central-control allcan configuration were not refreshed together, leaving mapping and relationship tables inconsistent.
-- After gateway update, cart/door lock topics also lacked response-topic hook mappings until CAN gateway configuration was corrected and mappings were regenerated.
-- The long UI loading and silent edit failure are symptoms of publish/query retry exhaustion, not a pure frontend display bug.
+- Source schema and CAN-gateway generation do not agree on the
+  `FullBoxTriggersNumber` identity contract.
+- Central allCan import or runtime response-hook registration remains stale
+  after only part of the mapping chain is refreshed.
+- Serialized timeout/retry behavior amplifies a missing mapping into a
+  minute-scale UI wait.
+
+These are ordered diagnostic branches. Without before-fix and event-aligned
+runtime evidence, they are not independently confirmed root causes.
+
+## Diagnostic Sequence
+
+1. Reproduce once and record wall/bin, operation, first request, last retry,
+   and final UI result.
+2. Compare `FullWatcherForBox` and `FullBoxTriggersNumber` source rows.
+3. Validate `-trigger-num` only on trigger-count Physical Location IDs.
+4. Generate gateway mappings and inspect representative identities plus
+   generation diagnostics.
+5. Import the matching allCan configuration into central control.
+6. Query and edit one trigger count while recording request/response hooks and
+   MQTT payloads.
+7. Trigger the same full-box condition and capture the resulting MQTT/state
+   transition.
+8. Repeat after restart or redeploy to prove the mapping is durable.
+
+## Logs And Files To Inspect
+
+- Before/after workbook rows for both watcher state and trigger count.
+- Gateway version/config identity, mapping-generation diagnostics, and
+  generated topic/node/OD/sub-index output.
+- Central allCan import record and mapping/relationship consistency report.
+- Central request/response, timeout/retry, and response-hook registration
+  logs for one wall/bin.
+- Broker or packet evidence only when a connectivity branch is suspected.
+- Door-state, cart-in-position, lock command, and physical-door evidence when
+  lock failures are present.
+
+## Evidence Needed
+
+- Before/after configuration rows or an exact schema diff.
+- Gateway version/config identity and event-aligned mapping-generation output.
+- Representative mapping identities and aggregate consistency checks.
+- Raw central-control request, response, retry, and hook-registration logs.
+- Final MQTT proof for both query/edit and actual full-box triggering.
+- Same-condition post-fix regression after restart/reimport.
+
+Count equality, workbook correction, successful import, or a route hit is not
+runtime closure by itself.
 
 ## Exclusion Checks
 
-- Do not diagnose this as only UI frontend slowness if logs show repeated `queryFullWatcherTriggersNumber` or `PUBLISH_FAIL_MAX_RETRY_TIMES_EXCEEDED`.
-- Do not treat full-box sensor status topics `/FullWatcherForBox/...` as sufficient; trigger-count setting needs `/FullBoxTriggersNumber/...`.
-- Do not edit only central-control data if CAN gateway `ODTM` / mapping rows are missing.
-- Do not treat door-lock failure as mechanical lock failure until `/CartInPositionStatus`, `/CartLockStatus`, `/DoorLock`, and `/DoorStateSensor` response mappings are verified.
-- Do not trust CAN gateway log timestamps blindly when logs include default or stale dates; correlate by topic, node, OD, and source document timeline.
+- Do not route this to workstation WLED/HLED from a stale module label.
+- Do not call it frontend styling while import/query state is incomplete.
+- Do not use watcher-state success as trigger-count success.
+- Do not treat mixed-year or non-event-aligned gateway logs as fix proof.
+- Do not classify missing response-hook registration as network outage without
+  broker reachability, disconnect, latency, or packet evidence.
+- Do not call `ELECTROLOCK_LOCK_FAIL` a mechanical lock fault when the same
+  response says `DOOR_IS_OPENED`.
+- Do not close after editing XLSX or matching table counts; require runtime
+  request/response and trigger evidence.
 
 ## Confirmed Examples
 
-- `minisort-test-pt-0053`: Mini Plus full-box sensor trigger configuration opened slowly, did not display seed-wall trigger counts, and changing `A0` trigger count to `2` failed after a long spinner. Source analysis says `Physical Location ID` needed `-trigger-num`; CAN gateway lacked configuration, causing mapping generation failure. Corrected tables include `WALL-A-0-1-trigger-num` / `WALL-A-3-1-trigger-num` with function `FullBoxTriggersNumber`; log bundle later shows `/FullBoxTriggersNumber/WALL-A-0-1` mapped to `node_id 11`, `od_index 0x2110`. After CAN gateway config changes and mapping refresh, door locking and full-box trigger recovered.
+`minisort-test-pt-0053` showed minute-scale page loading, missing imported wall
+counts, and a silent A0 edit failure. Corrected A/B-0 and A/B-3 workbooks each
+contain 40 watcher rows and 40 trigger-count rows with systematic
+`-trigger-num` Physical Location IDs. The source attributes the failure to the
+missing suffix and missing gateway support, then reports recovery after gateway
+configuration change and mapping refresh.
+
+The observations independently confirm abnormal UI/import state, repeated
+trigger-number queries, corrected target schema, missing cart response hooks,
+and A/B open-door interlock responses.
 
 ## Unresolved Examples
 
-- `minisort-test-pt-0053`: before-fix table, raw `PUBLISH_FAIL_MAX_RETRY_TIMES_EXCEEDED` line, complete central-control request payload, and post-fix MQTT trigger proof are not local.
+For `minisort-test-pt-0053`, the remaining evidence boundaries are:
+
+- the before-fix workbook is missing;
+- the exact publish-failure line is source-reported, not available as raw log;
+- the supplied gateway archive's 2026 segment is heartbeat-only, while its
+  full-box mapping rows are historical 2023 data;
+- gateway `V3.0.12`, mapping-count reports, and final MQTT recovery proof are
+  unavailable;
+- the body names C/D door failure while images identify A/B.
+
+Therefore the configuration/mapping diagnosis is a source-supported working
+conclusion, not an independently reconstructed root cause or verified durable
+fix.
 
 ## Specialist Routing
 
-- Start with `scheduler-traffic` for central-control UI/API, mapping table, relationship table, and retry behavior.
-- Add `network-infra` for MQTT publish/query timeout and response-topic hook failures.
-- Add `embedded-software` / `can-bus` for CAN gateway config, ODTM generation, node/OD mapping, and gateway version.
-- Add `workstation` only if physical WLED/HLED workstation hardware behavior is directly involved; in this case the main evidence is wall sensor/door/cart mapping.
+- `scheduler-traffic`: central UI/API orchestration, allCan import, mapping and
+  relationship state.
+- `embedded-software`: gateway configuration, generation lifecycle, runtime
+  registration, and logs.
+- `can-bus`: topic-to-node/OD/sub-index mapping and event-aligned CAN evidence.
+- `vision-media`: UI and log-screenshot inspection.
+- Add `network-infra` only when independent broker or connectivity evidence is
+  present.

@@ -1,78 +1,172 @@
 # Leisai Lift Homing SDO/PDO Retry
 
+source_set: `m141-pt-0073`
+case_count: 1 M141 lift-homing case
+status: operational guidance for separating PDO state control, SDO parameter
+writes, local transport, physical homing, alarm propagation, and safe retry
+
 ## Symptoms
 
-- OmniSort / M141 startup begins, but one lift module fails to home while the other side homes normally.
-- UI may show no alarm even though the lift-side logs show motor communication failure.
-- The fault appears around startup homing and may remain after a restart.
-- Log evidence contains Leisai motor CANopen PDO enable/disable failures or SDO write timeout for the lift motor node.
+- M141 startup leaves one lift module homed and another unable to home.
+- The UI may report no alarm even when lower-layer logs contain fatal motor
+  control or communication errors.
+- Restart may not recover.
+- Logs may contain node-specific `PDO disable failed`, `PDO enable failed`,
+  `can_bus_SDO_write()` timeout, or `base_motor_SDO_set_homing_speed()` failure.
+
+## Safety Boundary
+
+- Clear and isolate the lift path; retain E-stop and prevent automatic motion
+  while node state, physical position, or homing completion is unknown.
+- Never retry motion blindly. Retry only a proven idempotent operation from a
+  known safe state.
+- A retry must remain bounded, preserve the first error, revalidate drive/node
+  state, and surface a terminal failure instead of masking it.
 
 ## Fault Tree
 
-1. Start from the failed homing side.
-   - Confirm which lift side failed, which side homed normally, and whether the UI exposed any alarm.
-   - Map the failed physical side to motor node ID before changing hardware.
-2. Inspect motor communication before mechanical origin checks.
-   - `PDO disable failed` / `base_motor_PDO_disable() <id> ERROR` indicates failure to transition the node into the expected disable/shutdown state.
-   - `PDO enable failed` / `base_motor_PDO_enable(), id: <id>` indicates failure to re-enable the motor control path.
-   - `timeout in can_bus_SDO_write()` followed by `base_motor_SDO_set_homing_speed(), id: <id>` points to CANopen SDO write timeout during homing parameter setup.
-3. Decide whether retry is a valid mitigation or only a mask.
-   - If the failure is transient and repeated homing succeeds after adding bounded retry, the retry can be an operational fix.
-   - If retry still exhausts or the same node fails repeatedly, capture raw CANopen frames, Leisai drive state, and UDP/parser logs.
-4. Keep secondary warnings in context.
-   - Length-sensor or loading-error lines near the same timestamp may be consequences of the module not entering a valid running/homing state.
-   - Do not promote them to root cause until PDO/SDO communication has been confirmed healthy.
-5. Check UI alarm propagation.
-   - If logs show fatal motor communication errors but UI has no alarm, diagnose both the motor communication path and upper-layer alarm/reporting path.
+1. Establish identity before diagnosis:
+   - feeder/site and host/process;
+   - physical lift side;
+   - controller/CAN channel;
+   - node ID, drive identity, firmware;
+   - startup request and attempt ID.
+2. Rebuild one attempt without collapsing layers:
+   - startup request;
+   - PDO disable request/result/state;
+   - PDO enable request/result/state;
+   - SDO object/index/subindex/value and response;
+   - homing command, physical movement, sensor/encoder transition, target;
+   - completion event, alarm event, and UI display.
+3. For PDO disable/enable failure, inspect node state, NMT/statusword,
+   heartbeat/EMCY, CAN errors/load, drive readiness, local UDP/parser
+   availability, command overlap, and stale response ownership.
+4. For SDO timeout, determine whether the request was sent and whether the
+   result was a response, abort, late response, no response, bus fault, drive
+   state rejection, or software timeout/order defect.
+5. If communication/configuration succeeds but physical homing does not,
+   inspect direction, obstruction, current/torque, origin sensor, encoder,
+   target tolerance, and healthy-side controls.
+6. Trace UI silence independently from lower-layer failure: error generation,
+   mapping, transport, service commit, alarm creation, and rendering.
+7. Assess retry only after the exact failed operation and safe starting state
+   are known; close with synchronized failure/recovery evidence and repeated
+   identified-build tests.
+
+## Diagnostic Rules
+
+- Preserve the first failed operation. `PDO disable`, `PDO enable`, local UDP,
+  physical homing, and SDO parameter write are not interchangeable evidence.
+- Scope node IDs by feeder/controller/host; node `15` alone does not identify a
+  physical side when separate controllers can reuse IDs.
+- Bind each retry to operation, request/attempt ID, state predicate, timeout,
+  backoff, and terminal result.
+- `Max retries reached: 5` proves exhaustion only for that visible retry site;
+  it does not prove process exit, whole-startup failure, or the scope of a later
+  retry change.
+- `homing complete, target reached` does not clear earlier PDO failures or prove
+  that a later SDO setup write succeeded.
+- An SDO timeout proves no completion within the software window, not whether
+  the request was absent, the frame was lost, the drive rejected it, or the
+  response arrived late.
+- Compare failed and healthy sides within the same startup using synchronized
+  application, CAN, drive, sensor/encoder, and physical-motion evidence.
+- Non-recurrence after retry is supporting evidence, not root-cause proof.
+  Preserve build/config, raw results, denominator, and induced exhaustion.
+- Lower-layer fatal errors plus no UI alarm require a separate alarm-lifecycle
+  investigation even when motion later succeeds.
 
 ## Evidence Needed
 
-- Case body with startup timestamp, failed side, and recovery attempt.
-- Lift/station logs around the startup click time and restart attempt.
-- Raw CANopen/candump traces if communication timeout recurs.
-- Node mapping from physical lift side to Leisai motor ID.
-- Retry-loop code/config change and retest logs.
-- UI screenshot or event log proving whether the error was surfaced.
+- Raw unfiltered logs from startup request through terminal result for both
+  lift sides, with feeder/host/process and attempt identity.
+- Physical-side to controller/channel/node/drive mapping.
+- CANopen request/response frames, SDO object/index/subindex/value/abort,
+  NMT, heartbeat, EMCY, statusword, and bus counters.
+- Synchronized encoder/current/torque, origin sensor, target tolerance, and
+  identifiable physical motion.
+- Exact retry code/config diff, operation scope, safe-state predicate,
+  timeout/backoff, deployed build, and terminal alarm behavior.
+- Raw repeated before/after tests, including timeout/retry-exhaustion injection.
+- Lower-layer event to UI-alarm mapping and delivery trace.
 
 ## Logs And Files To Inspect
 
-- Search lift/station logs for `PDO disable failed`, `base_motor_PDO_disable`, `PDO enable failed`, `base_motor_PDO_enable`, `can_bus_SDO_write`, `base_motor_SDO_set_homing_speed`, `Max retries reached`, `node_id`, and `homing complete`.
-- Search for side-effects such as `LENGTH_SENSOR_ERROR`, `LOADING_ERROR`, and `incoming UDP connection lost`, but keep them secondary until motor communication is cleared.
-- Compare the healthy and failed lift side logs for node ID, PDO state transition timing, SDO response timing, and homing completion.
-- If available, inspect Leisai drive model/firmware, CANopen node config, bus error counters, termination/power state, and cable/connector state.
+- `PDO disable failed`, `base_motor_PDO_disable`
+- `PDO enable failed`, `base_motor_PDO_enable`
+- `incoming UDP connection lost`, `incoming UDP connection recovered`
+- `Max retries reached`
+- `node_id`, `homing complete, target reached`
+- `timeout in can_bus_SDO_write`, `base_motor_SDO_set_homing_speed`
+- CANopen NMT, heartbeat, EMCY, statusword, SDO request/response/abort
+- origin sensor, encoder, current/torque, target reached, UI alarm event
+- Treat `LENGTH_SENSOR_ERROR` and `LOADING_ERROR` as concurrent/cascade clues
+  until a causal path is demonstrated.
 
 ## Likely Causes
 
-- Transient CANopen SDO/PDO communication timeout during startup homing parameter setup or motor state transition.
-- Leisai motor node or CAN bus timing instability around startup, especially if retry resolves repeated homing.
-- Upper-layer retry window too short for the node to complete disable/enable and SDO write after startup.
-- Alarm propagation gap when fatal motor communication errors remain in lower logs but the UI does not display a fault.
+These are open branches, not confirmed causes:
+
+- node/drive readiness or CANopen state-transition timing;
+- missing, late, aborted, or unconsumed SDO response;
+- CAN physical/load/power/termination or drive communication instability;
+- local UDP/parser/process interruption or command/retry ordering defect;
+- stale response or attempt ownership across startup transitions;
+- physical homing, sensor, encoder, direction, obstruction, or tolerance fault;
+- lower-layer error not mapped or delivered to the UI alarm lifecycle.
 
 ## Exclusion Checks
 
-- Exclude M141 feeder app-layer disconnect when there is no `所有供包机断连`, feeder TCP/service, or handshake evidence.
-- Exclude EasyBox stale safety-state recovery when there is no `一类急停`, `动力电源`, safety-lock, or EasyBox reboot-state evidence.
-- Exclude M129 Leisai torque/physical-limit branch when there is no torque threshold, physical stop, blocked motion, or `exception_torque` evidence.
-- Exclude pure mechanical origin-sensor failure until PDO/SDO communication and node status are healthy.
-- Exclude package length sensor as primary cause unless `LENGTH_SENSOR_ERROR` persists after the motor communication fault is gone.
+- Do not map node `15` to a physical side without feeder/controller scope.
+- Do not treat one UDP disconnect as a complete feeder app-layer disconnect or
+  as the cause of all PDO/SDO failures.
+- Do not infer one causal chain when a screenshot contains PDO failure,
+  `homing complete`, and a later SDO timeout without attempt/side boundaries.
+- Do not assume a source-reported new five-attempt retry is the existing
+  five-attempt PDO-enable loop; require the exact diff and operation.
+- Do not call retry an independently verified fix from non-recurrence text
+  alone.
+- Do not exclude physical/sensor failure solely because communication errors
+  exist or `homing complete` appears.
+- Do not replace the motor, drive, or CAN hardware from a screenshot alone.
+- Do not promote `LENGTH_SENSOR_ERROR` or `LOADING_ERROR` to root cause without
+  persistence and causal evidence.
+- Exclude the EasyBox stale-safety branch unless emergency, safety-lock,
+  rail-power, EasyBox, or gateway state is the stale signal.
+- Exclude the M129 torque/physical-limit branch unless torque, obstruction,
+  physical-limit, current, or motion evidence exists.
 
 ## Confirmed Examples
 
-- `m141-pt-0073`: M141-2 startup around `2026-06-08 16:16` caused one lift module to home normally and the other to fail homing with no UI alarm.
-  - Log screenshot shows `2026-06-08T16:16:20.541192+0800 FATAL base_motor.c:805 PDO disable failed`.
-  - Log screenshot shows `base_motor_PDO_disable() 15 ERROR`, then repeated `PDO enable failed` / `base_motor_PDO_enable(), id: 15`.
-  - The retry loop reaches `Max retries reached: 5. Exiting.` at `16:17:32.975335`.
-  - Later lines show `node_id: 15`, `homing complete, target reached`, then `timeout in can_bus_SDO_write()` and `base_motor_SDO_set_homing_speed(), id: 15`.
-  - Source analysis identifies `提升模组雷赛电机SDO通信超时`.
-  - Source resolution says adding 5 retries and re-homing two feeders 10 times each did not reproduce the issue.
+- `m141-pt-0073`: the source reports one-side homing failure and no UI alarm.
+  The reviewed screenshot directly shows node-15 PDO disable failure, five PDO
+  enable failures, one UDP loss/recovery pair, `homing complete`, and a later
+  SDO homing-speed write timeout. These are confirmed visible records, not a
+  confirmed single causal chain.
 
 ## Unresolved Examples
 
-- `m141-pt-0073` has no raw logs, candump, code diff, node-to-side mapping, or post-fix retest logs. Treat retry as the confirmed mitigation, not as frame-level proof of the exact bus timing root cause.
+- `m141-pt-0073`: the source reports adding five retries and twenty total
+  non-reproducing homing tests. Retry target, diff, build, raw retest, failed
+  side/node mapping, CAN mechanism, physical state, UI mapping, and root cause
+  remain unverified.
+
+## Acceptance Test
+
+On an identified build, test both lift sides repeatedly from controlled initial
+states. Preserve one-attempt application/CAN/drive/sensor/motion/alarm traces.
+Pass only when normal attempts complete, injected timeouts produce bounded
+operation-specific retries and a visible terminal error after exhaustion, no
+unsafe duplicate motion occurs, and the healthy side and unrelated M141
+startup paths retain their behavior.
 
 ## Specialist Routing
 
-- `can-bus`: CANopen SDO/PDO timeout, node state, Leisai drive response, bus captures, and electrical bus checks.
-- `embedded-software`: retry logic, UDP parser state, homing parameter setup, state-machine transitions, and UI alarm propagation.
-- `robot-motion`: lift homing sequence, failed-side/healthy-side comparison, and mechanical origin flow after communication is stable.
-- `vision-media`: visual confirmation of lift module layout, UI state, or future video evidence.
+- Start with `can-bus` for CANopen request/response, node state, drive response,
+  and physical bus evidence.
+- Add `embedded-software` for operation ownership, retry semantics, UDP/parser,
+  state ordering, and alarm propagation.
+- Add `robot-motion` for lift direction, physical homing, sensor/encoder,
+  current/torque, and healthy-side comparison.
+- Use `vision-media` only for identifiable, synchronized physical/UI evidence;
+  an unlabeled static photo is context, not root-cause proof.

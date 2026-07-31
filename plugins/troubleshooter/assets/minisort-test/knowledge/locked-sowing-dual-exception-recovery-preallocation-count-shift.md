@@ -1,84 +1,92 @@
-# Locked-Sowing Dual Exception Recovery Shifts Preallocated Count
+# Locked-Sowing Dual Exception Recovery Shifts Station Ownership
 
 source_set: `minisort-test-pt-0049`
-case_count: 1 locked-sowing dual-station exception recovery case
-status: runtime routing rules for Mini Plus locked-sowing mode where both stations enter exception handling, the first recovered side gains one deliverable unit, the later recovered side loses one, and total quantity remains correct
+case_count: 1 reviewed locked-sowing dual-station exception-recovery case
+status: runtime rules for a conserved aggregate with an incorrect per-station ownership vector; the exact implementation cause and proposed pre-allocation fix remain unverified
 
 ## Symptoms
 
-- Mini Plus production mode has two stations in locked-sowing mode for the same SKU.
-- Both stations have exception popups at nearly the same time.
-- Station 1 exception is processed first, then station 2.
-- Expected station locked counts remain `0/2` and `0/8`.
-- Actual final counts become `0/3` and `0/7`.
-- UI may show `锁定条码可投递数量发生变化` after recovery.
-- The sum of both stations stays correct, but the ownership split is wrong.
+- Mini Plus production mode has two stations locked to the same SKU.
+- A stable `0/2 + 0/8` allocation later becomes `1/2 + 1/8` while one parcel is active on each side.
+- Both stations show exception popups; station 1 is recovered before station 2.
+- After station 1 recovery, station 1 is `0/3` while station 2 still shows `1/8`; after station 2 recovery the final vector is `0/3 + 0/7`.
+- The aggregate denominator remains 10, but one unit of station ownership moves from station 2 to station 1.
+- UI may show `锁定条码可投递数量发生变化`.
 
 ## Fault Tree
 
-1. Confirm the locked-sowing dual-station recovery precondition.
-   - Case `minisort-test-pt-0049` source says both stations are in locked-sowing mode.
-   - Video `frame-080.0s.jpg` shows both stations with exception popups.
-2. Confirm this is post-exception recovery, not initial allocation.
-   - Source says single-side exception recovery updates normally.
-   - Source says the problem appears when both feeders trigger exceptions and are processed sequentially.
-3. Compare station ownership before and after recovery.
-   - Video `frame-095.0s.jpg` shows station 1 `0/2`, station 2 `0/8`.
-   - Video `frame-145.0s.jpg` shows station 1 `0/3`, station 2 `0/7`.
-4. Preserve semantic counters, not just total arithmetic.
-   - Source says both sides' summed delivery quantity is accurate.
-   - The defect is that the first processed side becomes total delivery quantity minus the later side's quantity while the later side still has an in-transit unit.
-5. Check pre-allocation handling.
-   - Source resolution says both sides should get a pre-allocated quantity when the allocation API is called.
-   - A parcel reaching the grid should deduct pre-allocated quantity automatically.
-   - Exception recovery should roll deliverable quantity directly back to pre-allocated quantity.
+1. Confirm the exact dual-recovery sequence.
+   - Record both station IDs, SKU, numerator/denominator values, exception types, and popup times.
+   - In `minisort-test-pt-0049`, original video shows `0/2 + 0/8`, then `1/2 + 1/8`, both popups, `0/3 + 1/8` after station 1 recovery, and `0/3 + 0/7` after station 2 recovery.
+2. Test the station-ownership invariant before aggregate arithmetic.
+   - Compare the ordered pair `(station1Qty, station2Qty)` and parcel-owner set after every recovery step.
+   - `2 + 8 == 3 + 7` does not make the recovery correct.
+3. Test for a non-commutative aggregate/peer-state read.
+   - Replay both recovery orders from the same snapshot.
+   - The source claims the first side is derived from total deliverable quantity minus the later side's mutable quantity while an in-transit unit remains there; treat this as a hypothesis until logs or code identify the read and writer.
+4. Inspect per-side allocation snapshots and state ownership.
+   - Trace pre-allocated, in-transit, grid-arrived/completed, abnormal, recoverable, and deliverable states by parcel ID and station ID.
+   - Check whether recovery uses the station's own immutable/versioned snapshot or rebalances from peer live state.
+5. Inspect concurrency, retries, and versions.
+   - Correlate popup generation, operator action, API receipt, state version read, write/commit, cache publication, and UI refresh.
+   - Check duplicate callback idempotency, stale-version rejection, partial commits, and retry reconciliation.
+6. Separate UI, cache, and persistence.
+   - The video proves the displayed transition, not the backend formula, persisted owner, or deployment of a fix.
 
 ## Diagnostic Rules
 
-- If final counts shift from expected `0/2 + 0/8` to `0/3 + 0/7`, route to dual exception recovery/pre-allocation before generic in-transit allocation.
-- Total quantity equality is not proof of correctness; station ownership must remain stable across exception recovery.
-- During recovery, preserve per-station `preAllocatedQty`, in-transit quantity, completed quantity, abnormal quantity, and station ownership.
-- Do not recompute the first recovered station as `total - laterSideCurrentQty` while the later side still has a parcel in transit.
-- Treat `锁定条码可投递数量发生变化` as a locked-sowing account/cache update signal that requires before/after station-count comparison.
+- Compare per-station ownership vectors and parcel-owner sets; aggregate conservation alone is insufficient.
+- `recover(A); recover(B)` and `recover(B); recover(A)` must converge to the same station vector and parcel ownership from the same starting snapshot.
+- Restore each side from its own immutable/versioned allocation snapshot; do not compute it from `aggregate - peerCurrentQty` while peer state is mutable.
+- Treat counters as projections of an identity ledger spanning pre-allocated, in-transit, grid-arrived/completed, abnormal, and recoverable states.
+- Make recovery operation-ID idempotent and reject or reconcile stale-version writes.
+- Preserve backend event/commit order separately from popup display/close order.
+- Treat `锁定条码可投递数量发生变化` as an observed refresh signal, not proof of writer, formula, persistence, or repair.
+- A fix requires both recovery orders, either-side in-transit placement, duplicate callback, partial-commit retry, and post-deployment tests that assert aggregate and owner vector.
 
 ## Evidence Needed
 
-- Frontend/backend logs for both exception popups, recovery clicks, allocation API calls, and station cache refresh.
-- Cache/DB snapshots for total quantity, pre-allocated quantity, in-transit quantity, abnormal quantity, completed quantity, `siteUuid`, and locked-sowing flags.
-- Source diff showing pre-allocation storage and rollback behavior.
-- Post-fix retest proving dual exception recovery preserves `0/2` and `0/8` while still deducting pre-allocation after grid delivery.
+- Frontend and backend logs with station, SKU, parcel, exception, allocation, and recovery operation IDs.
+- State reads/writes with versions and commit results for both recovery orders.
+- DB/cache snapshots of per-station pre-allocation, in-transit, completed, abnormal, recoverable, deliverable, and parcel owner.
+- Definitions for the displayed numerator and denominator at each transition.
+- Source diff and deployed build showing the actual rollback source and idempotency/version behavior.
+- Post-fix video/log regression for both orders and single-side recovery.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/minisort-test/0049-CstlwAP7miSFDFkOnGMcmPCensf-2026-03-31-Mini-Plus-扫描同一SKU锁定播种模式下两站点都存在异常-异常处理后先处理异常的那侧数据会-1.md`.
-- Local video: `assets/minisort-test-pt-0049/001-source-CDHJbiragoZUT0xMtmWcu3ncn3c.mp4`, 148.235s H.264/AAC MP4, 2560x1486, 32.3 MB.
-- Extracted frames: `/tmp/minisort-test-pt-0049-frames/frame-080.0s.jpg`, `frame-095.0s.jpg`, `frame-100.0s.jpg`, `frame-120.0s.jpg`, `frame-145.0s.jpg`, and `contact-sheet.jpg`.
-- Search terms: `minisort-test-pt-0049`, `两站点都存在异常`, `先处理异常`, `异常处理后先处理异常的那侧数据会+1`, `0/2`, `0/8`, `0/3`, `0/7`, `预分配数量`, `在途量`, `锁定条码可投递数量发生变化`.
+- Runtime knowledge source case: `minisort-test-pt-0049`.
+- Original video identity: token `CDHJbiragoZUT0xMtmWcu3ncn3c`, SHA-256 `524ffcb2569c540c414b6df6ae0197a8e05d42dd7c475a8c884e7b72b719e705`, 148.235s, 2560x1486.
+- Key video windows: `68-88s` first dual recovery; `98-123.5s` second setup; `123.5-143.5s` second dual recovery and ownership shift.
+- Service searches: station ID, SKU, parcel ID, allocation/recovery operation ID, version, pre-allocation, in-transit, abnormal, commit, retry, and cache publication.
+- Search terms: `双异常`, `恢复顺序`, `0/2`, `0/8`, `1/2`, `1/8`, `0/3`, `0/7`, `站点归属`, `总量守恒`, `预分配数量`, `在途量`, `顺序无关`, `幂等`, `锁定条码可投递数量发生变化`.
 
 ## Likely Causes
 
-- Exception recovery recalculates one station from aggregate remaining quantity instead of restoring that station's own pre-allocation.
-- The later recovered side still has an in-transit unit, so the earlier recovered side receives one extra unit when the system computes `total - laterSideQty`.
-- Pre-allocation is not stored or not used as the recovery rollback source of truth.
+- Non-commutative recovery reads aggregate quantity plus peer-side mutable state, causing the first recovered side to absorb a peer in-transit unit.
+- Per-side pre-allocation/ownership snapshot is missing, stale, overwritten, or not selected as the rollback source.
+- Duplicate or out-of-order recovery callbacks, stale versions, or partial commits rebalance one side without atomically preserving the ownership vector.
+- UI cache and persisted ownership diverge. This remains open until snapshots identify the affected layer.
 
 ## Exclusion Checks
 
-- Do not route this to scanner failure just because station 2 has `扫码失败:111112`; the primary symptom is locked-count ownership shift.
-- Do not route to `locked_sowing_allocation_in_transit_count_not_excluded` unless the symptom is allocation-time `0/37` vs `0/38` while another side has an in-transit parcel.
-- Do not route to WRS return-box timeout or batch exception branches unless evidence includes WRS return-box detail counters.
-- Do not call the case fixed by total arithmetic equality; station-specific ownership is the invariant.
-- Exclude this branch only after proving no dual exception recovery happened or after logs show each side restored from its own pre-allocation.
+- Do not diagnose scanner hardware from `扫码失败:111112`; it does not explain a conserved-total cross-station ownership transfer.
+- Do not infer backend event or commit order from popup order alone.
+- Do not call `aggregate - peerCurrentQty` the confirmed implementation without logs or code.
+- Do not call the source's pre-allocation proposal a verified fix without a source diff, deployed build, and post-fix regression.
+- Keep `minisort-test-pt-0046` separate: it is allocation-time in-transit exclusion (`0/37` vs `0/38`), not ordered dual recovery (`0/2 + 0/8 -> 0/3 + 0/7`).
+- Do not close the incident because the aggregate denominator remains 10.
 
 ## Confirmed Examples
 
-- `minisort-test-pt-0049`: two Mini Plus locked-sowing stations both enter exception handling. The source expects `0/2` and `0/8`; after processing station 1 first and station 2 second, final video evidence shows `0/3` and `0/7`, with `锁定条码可投递数量发生变化`. Source analysis says the first side is calculated from total delivery quantity minus the later side's quantity because an in-transit unit remains on the later side. Resolution is to maintain per-side pre-allocation and roll recovery back to that value.
+- `minisort-test-pt-0049`: revision 239 and the current source-visible MP4 were reviewed. Video directly shows the two station popups, the expected baseline `0/2 + 0/8`, the second-cycle `1/2 + 1/8`, station 1 recovery producing `0/3 + 1/8`, and station 2 recovery producing `0/3 + 0/7`. The source claims a later-side in-transit unit and proposes per-side pre-allocation rollback; neither the exact formula nor the fix is independently verified.
 
 ## Unresolved Examples
 
-- `minisort-test-pt-0049`: no raw logs, DB/cache snapshots, source diff, automated regression test, or post-fix retest is local.
+- `minisort-test-pt-0049`: no service logs, operation/version trace, DB/cache/parcel ledger, field definitions, source diff, deployed build identity, reverse-order regression, or post-fix retest is available.
 
 ## Specialist Routing
 
-- Start with `scheduler-traffic` for locked-sowing station ownership, allocation API semantics, and in-transit/pre-allocation counters.
-- Add `embedded-software` for frontend/backend code paths, cache updates, and recovery formula review.
-- Add `vision-media` for UI video/frame confirmation.
+- Start with `scheduler-traffic` for per-station ownership, allocation/recovery transaction ordering, idempotency, and state versions.
+- Add `embedded-software` for service/cache/UI writers, formulas, and implementation diff.
+- Add `vision-media` for the exact popup/count timeline and evidence boundary.

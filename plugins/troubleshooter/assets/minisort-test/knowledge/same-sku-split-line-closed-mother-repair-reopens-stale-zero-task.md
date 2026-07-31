@@ -1,84 +1,239 @@
-# Same-SKU Split-line Closed Mother Repair Reopens Stale Zero Task
+# Same-SKU Split-Line Closed Mother Rejoins And New Mother Becomes Zero
 
-source_set: `minisort-test-pt-0022`
-case_count: 1 Mini Plus same-SKU split-line role-switch recovery case
-status: runtime routing rules for same-SKU split-line / multi-piece delivery where a repaired original mother side continues a previously closed task without scanning and causes the new mother data to become zero
+status: runtime diagnostic knowledge
+
+runtime_area: `omnisort.minisort_test.same_sku_split_line_closed_mother_repair_reopens_stale_zero_task`
 
 ## Symptoms
 
-- Mini Plus production mode has both stations enabled for multi-piece delivery.
-- Mother and child sides are sorting the same SKU.
-- Mother side faults after completing some deliveries and then closes the task.
-- Child side scans/continues the same SKU and should become the new mother after its current JOB boundary.
-- After the original mother repairs the fault, it enters the previously closed split-line task without scanning.
-- The new mother-side data becomes `0`.
+Use this branch when:
 
-## Fault Tree
+- two stations share one SKU in split-line or multi-piece delivery;
+- the original mother faults and explicitly closes its task;
+- the child finishes or approaches its current JOB boundary and is expected to
+  become the new mother;
+- the repaired original mother unexpectedly re-enters a split popup or old
+  task, especially without a visible new scan/admission;
+- the new-mother projection becomes zero or the two station projections
+  diverge.
 
-1. Confirm same-SKU split-line role state.
-   - In `minisort-test-pt-0022`, source steps explicitly involve mother and child sides sorting concurrently.
-   - Local video frames show operation desks 1 and 2 in same-SKU multi-piece popup/fault flows.
-2. Confirm mother-side close before repair.
-   - Source says the mother side closes the task after fault.
-   - This should remove that station from the active mother role for the closed split-line task.
-3. Confirm intended role switch.
-   - Child side should finish the current JOB, then stop next JOB because mother had a fault and close the split-line window.
-   - Child side then becomes the new mother and can perform JOB `4`.
-   - Original mother should become the new child only after scanning the same SKU and inheriting the highest not-started JOB.
-4. Inspect stale task reopen.
-   - Actual behavior is that the repaired original mother directly enters the previously closed split-line task without scanning.
-   - Source says this leads to new mother data becoming `0`.
-5. Distinguish the conflicting flow.
-   - Source analysis says this scene collided with a separate flow: when both sides are delivering and one side reaches the "one more delivery can complete" timing, the last delivery completion with exception needs to reopen the delivery popup.
-   - That branch is valid only for still-active task ownership; it must not be reused for a closed-mother role-switch recovery.
+Do not merge this with a still-active final-delivery exception. An active task
+may legitimately reopen a popup; a task generation already committed as
+closed must not be resurrected.
+
+## Evidence Boundary
+
+A representative reviewed UI sequence directly showed:
+
+- one station presenting a same-SKU split popup, then a packaging-height fault
+  and a closed-system page;
+- the peer station later presenting a split popup;
+- after recovery/notification activity, both split popups coexisting;
+- one station ending at available/current/remaining `0/0/0`, while the peer
+  showed available `98` and a next-delivery quantity `5` prompt.
+
+That sequence confirms the fault/close/recovery boundary and divergent UI
+projection. It does not prove backend mother/child roles, absence of a
+sub-second scan, old-task resurrection, the callback that reopened a popup, or
+the exact repair. Treat those as claims or hypotheses until correlated logs
+and state are available.
 
 ## Evidence Needed
 
-- Frontend/backend logs for close-task, repair, scan, popup reopen, and role-switch events.
-- Cache/DB snapshots for active mother site, child site, closed task id, active split-line task id, popup cache, and current JOB ownership.
-- Code diff for branch separation between last-delivery abnormal popup reopen and closed-mother role-switch recovery.
-- Post-fix retest proving the repaired original mother must scan and becomes a child rather than reopening the closed task.
-- UI video or logs showing the new mother data remains nonzero after role switch.
+Freeze one incident timeline before refresh or manual recovery:
+
+- operation ID, SKU/product identity and effective build/config;
+- split generation and cache/publication version;
+- task ID, lifecycle (`active`, `faulted`, `close_requested`, `closed`) and
+  close commit time;
+- station ID, role (`mother`/`child`) and role epoch before and after promotion;
+- current JOB owner and highest unstarted JOB;
+- scan input, admission result and new-child binding;
+- fault, recovery, final-delivery and popup callback/event IDs;
+- authoritative quantity vector and each station's API/UI projection version.
+
+Preserve close intent and close commit separately. A dismissed popup, UI
+refresh, screen transition or operator statement is not proof that backend
+close committed.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/minisort-test/0022-JCszwUMmsizmCNk3O9KcGRVLn9g-2026-03-26-Mini-Plus-扫描同一SKU拆行模式下母侧关闭任务修复故障后出现异常.md`.
-- Local video: `assets/minisort-test-pt-0022/001-source-Od3nbj7inoBPHixWgRtcG5mUn13.mp4`.
-- Extracted frames:
-  - `training/minisort-test/evidence-frames/minisort-test-pt-0022/frame-00.0s.jpg`
-  - `training/minisort-test/evidence-frames/minisort-test-pt-0022/frame-05.0s.jpg`
-  - `training/minisort-test/evidence-frames/minisort-test-pt-0022/frame-10.0s.jpg`
-  - `training/minisort-test/evidence-frames/minisort-test-pt-0022/frame-15.0s.jpg`
-  - `training/minisort-test/evidence-frames/minisort-test-pt-0022/frame-20.0s.jpg`
-  - `training/minisort-test/evidence-frames/minisort-test-pt-0022/frame-25.0s.jpg`
-  - `training/minisort-test/evidence-frames/minisort-test-pt-0022/frame-30.0s.jpg`
-- Search terms: `母侧关闭任务`, `母侧修复故障`, `未扫码直接进行之前关闭的拆行任务`, `新的母侧数据都为0`, `重新打开投递弹窗`, `当前未开始的最高JOB任务`, `role switch`, `closed split-line task`.
+- Close-task request, commit, retry and terminal-state logs.
+- Child current-JOB completion and child-to-mother promotion transaction.
+- Repaired-station scan/admission and new-child binding.
+- Final-delivery exception and popup-reopen callback guards.
+- Cache build/commit/publication and station projection payloads.
+- Delayed, duplicate and replayed event IDs with generation checks.
+- DB/Redis rows for task lifecycle, station role epoch and JOB ownership.
+- Source diff, effective build/config/deployment identity and exact post-change
+  replay.
+- UI recording for chronology only; it cannot prove authoritative ownership.
+
+## Fault Tree
+
+1. **Closed task resurrected**
+   - A recovery or popup callback changes a committed `closed` generation back
+     to an active presentation.
+2. **Old generation accepted**
+   - A delayed callback, cache value or UI publication from the old split
+     generation passes after role promotion.
+3. **Partial role promotion**
+   - Old-mother removal, child promotion, JOB transfer and projections are
+     committed or published from different versions.
+4. **Invalid rejoin admission**
+   - The repaired old mother is bound to the new split without an explicit
+     scan/admission and new-child role epoch.
+5. **Wrong branch gate**
+   - The guard for an active last-delivery exception ignores task lifecycle
+     and runs for a closed-task role transition.
+6. **Projection-only defect**
+   - Authoritative task/role state is correct but one station renders a stale
+     or mixed-version quantity projection.
 
 ## Likely Causes
 
-- The repaired original mother station reuses stale closed task state.
-- A popup-reopen branch intended for active last-delivery abnormal recovery is applied to a closed-mother role-switch path.
-- Role ownership/cache is not reset or re-bound before the repaired station rejoins.
-- Quantity display for the new mother is calculated from stale/closed task state and becomes zero.
+- An old-generation final-delivery or recovery callback passes an incomplete
+  active-task guard after close.
+- Child promotion and old-mother removal commit or publish from different
+  role/cache versions.
+- The repaired station is rebound without current-generation admission.
+- Backend ownership is correct but one station keeps a stale popup projection.
+
+These remain branches until task lifecycle, generation, role, admission and
+callback evidence confirms one of them.
+
+## State And Role Invariants
+
+For every transition, correlate this identity tuple:
+
+```text
+operation_id
+split_generation
+task_id + task_lifecycle
+site_id
+role + role_epoch
+SKU/product identity
+JOB owner
+cache/publication version
+event/callback ID
+```
+
+Required invariants:
+
+- `closed` is terminal for one task generation;
+- exactly one active mother exists per split generation;
+- each JOB has one owner;
+- promotion creates or commits the current role epoch before publication;
+- a repaired old mother joins only through explicit admission into the current
+  generation as child;
+- old-generation callbacks are rejected or reconciled idempotently;
+- both station projections derive from one committed version.
+
+## Diagnostic Procedure
+
+1. Confirm from authoritative logs whether close committed and record the old
+   task generation.
+2. Align child JOB completion, promotion, new-mother assignment and projection
+   publication.
+3. Find every recovery/final-delivery/popup callback after close. Compare its
+   task ID, split generation and role epoch with the current state.
+4. Prove whether a scan/admission occurred before the repaired station joined.
+   Do not infer this solely from a visible scan list.
+5. Compare DB/cache ownership with both API payloads and both UI projections
+   from the same version.
+6. Replay delayed and duplicate old callbacks. They must produce a no-op or
+   explicit reconcile result.
+7. If backend state is correct, isolate frontend cache and popup projection;
+   otherwise repair the first invalid lifecycle or role transition.
+
+## Repair Guard
+
+Separate the two flows explicitly:
+
+```text
+active task
++ current-generation ownership
++ valid final-delivery exception
+=> popup reopen may be allowed
+
+closed old-mother task
++ child promotion
++ repaired station rejoin
+=> old task must remain closed;
+   require new scan/admission and new-child binding
+```
+
+Safe implementation properties:
+
+- guard popup reopen by task lifecycle, split generation and role epoch;
+- treat stale callbacks as idempotent no-op/reconcile;
+- commit old-mother removal, child promotion, JOB transfer and new projections
+  atomically or behind one version gate;
+- create the repaired station's child binding only after explicit admission;
+- never fix this by suppressing every recovery popup, because the active-task
+  branch remains valid.
+
+## Acceptance Matrix
+
+- active final-delivery exception where reopen is valid;
+- explicit old-mother close followed by child promotion;
+- old mother repairs before and after the child JOB boundary;
+- repaired station scans, does not scan, scans a different SKU and repeats a
+  scan;
+- delayed, duplicate and out-of-order callbacks from the old generation;
+- cache refresh, retry, restart and reconnect;
+- both stations faulted;
+- zero, one and multiple remaining JOBs;
+- same SKU and different SKU;
+- before/after DB/cache role state, API payloads and both UI projections;
+- exactly one mother, unique JOB ownership, no closed-task resurrection and
+  one current generation across repeated post-change runs.
 
 ## Exclusion Checks
 
-- Do not route to lift-module double-count unless source/logs show lift parcels duplicated in feeder and robot in-transit quantity.
-- Do not route to duplicate `add-barcode` unless repeated scan API calls appear within milliseconds.
-- Do not route to LockMission/order-group missing unless logs show `ORDER_NOT_FOUND_IN_ORDER_GROUP` or mission creation failure.
-- Do not diagnose scanner/RFID hardware when the repaired station enters a closed task without a scan; this is a state/role ownership bug.
-- Do not treat a popup reopening as automatically correct; first prove the task was still active and owned by that station.
+- Do not diagnose scanner hardware first merely because the source says
+  "without scanning"; prove admission and generation binding.
+- Do not choose lift-parcel double-count without stable parcel-set overlap.
+- Do not choose duplicate add-barcode without repeated operation requests and
+  duplicate mutation.
+- Do not choose LockMission/order-group miss without its lookup failure and
+  mission timeline.
+- Keep child last-parcel lift recovery and lift-route/feeder metadata reorder
+  as separate branches.
+- Do not treat popup appearance, zero fields, a route hit or source prose as
+  proof of backend task resurrection.
+- Do not call the repair verified without a diff, deployed identity and exact
+  replay.
 
 ## Confirmed Examples
 
-- `minisort-test-pt-0022`: mother and child sides sort same-SKU tasks. After mother side faults and closes the task, child side scans the SKU. Expected role switch makes the child the new mother and the original mother a new child after scanning. Actual behavior is that the repaired original mother enters the previously closed split-line task without scanning, causing the new mother data to become `0`. Source analysis says this incorrectly reused the last-delivery abnormal popup-reopen flow.
+- A reviewed UI sequence showed one station fault and reach a closed-system
+  page, then later showed both split popups with one station at `0/0/0` and
+  the peer at available `98` plus next quantity `5`. This confirms the
+  divergent projection after the fault/close/recovery boundary.
 
 ## Unresolved Examples
 
-- `minisort-test-pt-0022`: local evidence lacks raw logs, cache/DB snapshots, code diff, automated regression, and post-fix retest. Video frames support the UI flow but do not prove backend role/cache state by themselves.
+- When only that UI sequence and a source statement about no-scan old-task
+  reentry are available, backend mother/child roles, close commit, scan
+  admission, stale callback identity, exact root cause and repair remain
+  unresolved.
+
+## Evidence Boundary In Answers
+
+State separately:
+
+- what the UI directly showed;
+- which station roles and no-scan behavior were source/operator claims;
+- whether close commit, role epoch and split generation were captured;
+- whether a stale callback or mixed projection was measured;
+- which alternate branches remain open;
+- whether the exact post-fix replay passed.
 
 ## Specialist Routing
 
-- Start with `scheduler-traffic` for split-line task ownership, mother/child role transition, close-task semantics, and popup reopen gates.
-- Add `embedded-software` for frontend/backend state-machine branch separation and regression tests.
-- Add `vision-media` for UI/video frame confirmation only.
+- `scheduler-traffic`: task lifecycle, role ownership, JOB transfer,
+  generation/callback gates and atomic publication.
+- `embedded-software`: state-machine implementation, idempotency, cache/API
+  versioning and regression tests.
+- `vision-media`: UI chronology and projection-only evidence boundaries.

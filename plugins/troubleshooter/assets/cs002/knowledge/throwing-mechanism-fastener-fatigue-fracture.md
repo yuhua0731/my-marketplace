@@ -1,117 +1,187 @@
-# CS002 Throwing Mechanism Fastener Fatigue Fracture
+# CS002 Throwing-Mechanism Fixed-Joint Fracture
 
 ## Scope
 
-Use this when a CS002 / OmniFlow baffle robot has throwing-mechanism fixed-hole,
-sheet-metal, bracket, or screw-connection fracture during operation.
+Use this when a CS002 / OmniFlow baffle robot has a throwing-mechanism fixed
+hole, formed sheet-metal member, bracket, or screw connection fractured during
+operation.
 
-This is primarily a mechanical vibration, fastener retention, and handling
-structure issue. Treat motor/CAN/software signals as secondary unless same-window
-logs prove they preceded the mechanical failure.
+Start with mechanical evidence and the upstream lift/rail transition. Route to
+embedded software or CAN only when same-window control evidence precedes the
+mechanical impulse; absence of logs does not make those branches impossible.
+
+## Evidence Boundary From cs002-pt-0062
+
+Directly reviewed evidence shows:
+
+- a full-width separation in a formed black member near the fixed joint;
+- a small fastener group, elongated adjustment slots, and the surrounding load
+  path;
+- a visible gap/step and imperfect alignment at the lift-plate/horizontal-rail
+  joint;
+- handheld close-ups of the joint and fasteners, but no loaded robot crossing,
+  stable-reference displacement, torque test, or vibration measurement.
+
+The source, not the direct media evidence, claims that fixing points were too
+few, reducer backlash and rail height difference caused severe vibration,
+screws loosened, and repeated bending caused fatigue at a microcracked fold.
+Keep those statements as hypotheses until measurements, chronology, fracture
+evidence, and a successful correction are recorded.
 
 ## Symptoms
 
-- Baffle robot throwing mechanism fixed connection is `震断`, fractured, or
-  cracked near screw holes, long slots, folded edges, or corner fastener groups.
-- Photos show cracked black sheet metal near the throwing mechanism / base-frame
-  connection.
-- Screws or nuts near the broken region are loose, have visible clearance, or
-  show shifted witness marks.
-- Source mentions severe vibration when the robot passes a lift plate /
-  horizontal-track height transition.
+- Throwing-mechanism fixed hole, formed member, bracket, or screw connection is
+  cracked, torn, or fully separated during operation.
+- Fracture is near a small fastener group, elongated slot, folded edge, or bend.
+- A lift-plate/horizontal-rail joint has a visible step/gap or a measured
+  transition impulse.
+- Fasteners appear loose or shifted, with chronology still unproven.
 
 ## Fault Tree
 
-- Too few fixing points or poor load path:
-  - Small corner fastener groups and long slots concentrate dynamic load at the
-    folded sheet-metal edge.
-- Fastener loosening under vibration:
-  - Loose screws increase mechanism vibration amplitude, causing repeated
-    bending at the fixed hole or fold.
-- Lift backlash and height transition excitation:
-  - Large reducer backlash or height difference between the lift plate and
-    horizontal rail creates impact vibration as the robot passes the transition.
-- Sheet-metal bend fatigue:
-  - Folded regions can contain microcracks or lower fatigue margin; repeated
-    bending eventually fractures the sheet metal.
+### Failure Mode And Origin
+
+- Formed-member fatigue at a bend or fixed hole.
+- Single-event overload or impact tear.
+- Fastener pull-through, missing hardware, or slot slip.
+- Material, bend-radius, weld, forming, thickness, or surface/process defect.
+
+Inspect the fracture surface, initiation site, deformation direction, edge
+distance, bend radius, material/thickness, and matching marks on nearby parts.
+
+### Fastener Retention And Chronology
+
+- Under-torque or lost preload.
+- Missing/incorrect washer, locking hardware, or thread-locking process.
+- Elongated-slot slip or fretting under cyclic load.
+- Vibration loosening that amplifies joint motion.
+- Apparent looseness created after bracket deformation or fracture.
+
+Loose fasteners can be cause, amplifier, or consequence. Decide with witness
+paint, removal torque/preload, slot wear/fretting, locking state, maintenance
+history, and comparison with an unaffected unit.
+
+### Lift/Horizontal-Rail Excitation
+
+- Rail/plate height step, gap, or alignment error.
+- Lift reducer backlash.
+- Loaded crossing speed, wheel contact, or current/torque impulse.
+- Structural resonance or insufficient damping/stiffness.
+
+A visible step prioritizes measurement; it does not quantify severity or prove
+causation. Measure height/alignment and reducer backlash separately, then record
+fixed-reference video, acceleration, or motor current/torque during loaded
+crossings.
+
+### Local Load Path
+
+- Too few fixing points for the actual dynamic load.
+- Long-slot direction, edge distance, or fastener spacing concentrates bending.
+- Thin formed sheet, small bend radius, or low bracket stiffness cycles at the
+  fracture origin.
+
+These geometries are risk indicators, not root causes by themselves. Compare
+the drawing, tolerance, stiffness, fastener pattern, unaffected robots, and
+measured strain/crack origin.
+
+### Control Contribution
+
+Check drive, trajectory, CAN, and software only when timestamps/logs show an
+abnormal command, current/torque event, speed, or communication state before the
+mechanical shock. Do not call control primary from a mechanical fracture alone.
+
+## Diagnostic Sequence
+
+1. Preserve robot ID, location, load, speed, runtime/cycles, event timestamp,
+   failed part, fastener state, and the fracture before disassembly.
+2. Classify the break: fixed-hole tear, formed-member fracture, fastener
+   pull-through, weld/bend crack, overload, or progressive fatigue.
+3. Record witness marks and removal torque before retightening; inspect washers,
+   locking hardware, thread locker, slot fretting, missing parts, and comparison
+   units.
+4. Measure lift-plate/horizontal-rail height and alignment plus reducer backlash
+   independently.
+5. Run loaded crossings with a fixed reference and record acceleration or motor
+   current/torque; correlate the transition impulse with local joint motion.
+6. Compare the drawing and actual fixing-point count, slot direction, edge
+   distance, bend radius, material thickness, and bracket stiffness.
+7. Inspect the fracture surface/history before calling fatigue, overload, or a
+   process defect.
+8. After correction, repeat loaded crossings and verify lower transition input,
+   retained torque/witness marks, no new deformation/crack, and no recurrence.
 
 ## Evidence Needed
 
-- Robot IDs, location, runtime window, load state, and whether the fracture is
-  on one or multiple robots.
-- Close-up photos of the fracture surface, fixed holes, folded edge, screws,
-  nuts, washers, and witness paint.
-- Dynamic video or slow-motion capture when the robot crosses the lift/track
-  transition.
-- Measurement of lift reducer backlash and height difference between lift plate
-  and horizontal rail.
-- Fastener torque/process record, thread-locking method, washer/locking hardware
-  spec, and post-run torque check.
-- Repair action and retest result under the same transition and load.
+- Original fracture-surface macro/micrographs before cleaning or repair.
+- Fixed-reference slow-motion video of the loaded transition crossing.
+- Lift/rail height, gap, alignment, and reducer-backlash measurements.
+- Acceleration and/or motor current/torque over the crossing window.
+- Fastener removal torque, witness paint, slot fretting, washers/locking parts,
+  thread-locker process, and post-run retention.
+- Part drawing, tolerance, material/thickness, bend radius, weld/forming record,
+  and comparison with unaffected units.
+- Same-window drive/CAN/software logs when control contribution is suspected.
+- Exact repair and repeated loaded-crossing acceptance results.
 
 ## Logs And Files To Inspect
 
-- Case body and local media under `assets/<case_id>/`.
-- Videos showing lift/track height transition, mechanism shaking, or screw
-  movement.
-- Maintenance records for reducer backlash, rail/lift height adjustment, screw
-  torque, thread locker, washer, and reinforced bracket changes.
-- If available: motor current/torque spikes during the transition and any
-  same-window drive/CAN alarms.
+- Original fracture photos and fixed-reference transition videos.
+- Fastener torque/witness-paint records, locking specification, drawing, and
+  material/forming records.
+- Height/alignment, reducer-backlash, acceleration, current/torque, and loaded
+  crossing measurements.
+- Same-window drive/CAN/trajectory logs only when a control contribution is
+  suspected.
+- Repair configuration, repeated crossing data, post-run retention, and crack
+  inspection records.
 
 ## Likely Causes
 
-- The throwing mechanism and base frame are fixed by too few points, allowing
-  repeated bending at a weak folded sheet-metal region.
-- Severe vibration from lift backlash and height step loosens screws and
-  increases mechanism motion.
-- Fatigue fracture occurs at the folded/fastened region after repeated bending.
+Keep these as ranked hypotheses until their required evidence is present:
 
-## Diagnostic Rules
-
-- For fixed-hole or folded-edge fracture, inspect the upstream vibration source
-  before replacing the broken sheet metal.
-- If screws are loose, check whether looseness is cause, amplifier, or
-  consequence: inspect witness marks, torque, thread locking, washers, and slot
-  wear.
-- Dynamic transition checks matter: run the robot through the lift/horizontal
-  rail transition while observing the throwing mechanism and fastener group.
-- Strengthening only the broken part is incomplete unless fixing-point count,
-  screw retention, reducer backlash, and height difference are also addressed.
+- transition excitation plus retention loss causing cyclic local bending;
+- a poor local load path at the fastener/slot/formed-member geometry;
+- single-event overload or impact;
+- material, thickness, bend-radius, weld, or forming-process damage;
+- a control-induced impulse only when same-window logs precede the event.
 
 ## Exclusion Checks
 
-- Exclude CAN/software as primary when no logs show communication or drive
-  errors before the mechanical crack.
-- Exclude a pure material defect until fastener retention, fixing-point count,
-  and vibration source are checked.
-- Exclude simple screw replacement as a complete fix unless post-run torque and
-  no-new-crack retest are recorded.
+- Do not call screw looseness the initiating cause from a post-failure image or
+  caption alone.
+- Do not call fatigue confirmed without fracture-surface/history evidence.
+- Do not call a visible rail step the root cause without measurements and a
+  loaded crossing response.
+- Do not call few fixing points or long slots defective without drawing,
+  retention, load-path, and comparison evidence.
+- Do not call CAN/software primary without preceding same-window evidence; do
+  not claim it impossible when logs are absent.
+- Replacing the fractured part or screws is not closure. Stop only after the
+  correction, transition input, retention, crack inspection, and repeated
+  recurrence result are documented.
 
 ## Confirmed Examples
 
-- `cs002-pt-0062`: CS002 `I39B67S` / `I39B45S` baffle robots had throwing
-  mechanism screw-fixed connection fractured during operation. Source analysis
-  says the throwing mechanism and base frame had few fixing points; the CS002
-  lift reducer had large backlash; the lift plate and horizontal rail had a
-  large height difference; the robot generated severe vibration at this
-  position. Loose screws increased mechanism vibration amplitude, and repeated
-  bending caused sheet-metal fatigue fracture at the folded weak point. Local
-  images show the cracked fastener/fold area and loose/clearance-prone fastener
-  region; video thumbnails show lift/track transition and fastener group
-  context.
+`cs002-pt-0062` concerns CS002 baffle robots `I39B67S` and `I39B45S`.
+Revision `231` and all five source-visible assets were reviewed. The images
+confirm the fracture location and fastening/slot context; complete video decode
+and sampled visual review confirm the rail-joint gap/step and close-up geometry,
+but not vibration magnitude, reducer backlash, screw-loosening chronology, or
+fatigue. The source solution is empty, so the case remains a verified diagnostic
+pattern rather than a confirmed root-cause or repair example.
 
 ## Unresolved Examples
 
-- `cs002-pt-0062`: full frame-by-frame video inspection, vibration measurement,
-  fastener torque/process record, fracture analysis, repair action, and retest
-  evidence were not available locally.
+- `cs002-pt-0062`: initiating cause, fatigue mechanism, fastener-loosening
+  chronology, backlash/height/vibration magnitude, audio narration, exact
+  repair, repeated loaded-crossing result, post-run retention, and recurrence
+  remain unverified.
 
 ## Specialist Routing
 
-- `mantis-handling`: throwing mechanism, baffle robot structure, fastener group,
-  lift transition, reducer backlash, and dynamic vibration.
-- `vision-media`: fracture photos, screw looseness, long-slot/fold geometry,
-  and video of transition vibration.
-- `embedded-software` / `can-bus`: only if same-window logs show drive/CAN
-  faults before mechanical failure.
+- `mantis-handling`: joint structure, throwing mechanism, fastener retention,
+  lift transition, reducer backlash, and loaded crossing.
+- `vision-media`: fracture origin, witness marks, slot wear, alignment, fixed
+  reference, and motion chronology.
+- `embedded-software` / `can-bus`: conditional same-window drive, trajectory,
+  current/torque, and communication evidence.

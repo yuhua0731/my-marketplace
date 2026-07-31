@@ -1,184 +1,222 @@
-# Ant Wormhole Runtime Reboot Uptime Drop
+# Ant Wormhole Reset-Epoch And Recovery Boundaries
 
-source_set: `problem-tracking-unknown-pt-0081`, `problem-tracking-unknown-pt-0115`
-case_count: 2 G-building Ant robot wormhole/edge-host runtime reboot cases
-status: runtime routing rules for Ant/Wormhole and OrangePi edge-host cases
-where robot-side state can look idle/healthy while controller uptime, boot
-time, process continuity, or connectivity evidence proves a reboot branch
+source_set: `problem-tracking-unknown-pt-0081`,
+`problem-tracking-unknown-pt-0115`
+case_count: 2
+status: runtime diagnostic knowledge for Ant/Wormhole application-runtime and
+shared OrangePi/edge-host reboot reports
 
 ## Symptoms
 
-- Ant robot in a test environment is reported as having a wormhole reboot.
-- Robot application log shows an uptime drop during operation.
-- After the reboot, network and MQTT may reconnect normally, so the reboot
-  symptom can be hidden if only post-recovery network state is checked.
-- Two Ant robots may stop at the same time with solid green indicators, no
-  alarm, and final robot state `IDLE` when the shared OrangePi/edge host
-  reboots.
-- Previously created `screen` sessions disappearing, Pi boot time near the
-  event window, repeated no-terminal/no-display failures, and successful
-  industrial-PC replacement are edge-host reboot or hardware-reliability
-  evidence.
+- An Ant robot is reported to have rebooted during normal operation.
+- An application log has a large timestamp gap and an `UPTIME` rollback,
+  followed by startup and reconnect markers.
+- Several Ant robots may stop together while robot logs remain `IDLE` and a
+  shared OrangePi loses process sessions or shows a new boot time.
+- A short surveillance clip may show one robot transition from motion to a
+  stationary green-lit state while providing no host, broker, robot-log, or
+  second-robot evidence.
+- DHCP or MQTT may recover while robot pose, readiness, command acceptance, and
+  task availability remain unproved.
+
+## Reset-Scope Model
+
+Track these epochs separately:
+
+1. edge host or OpenWrt boot epoch;
+2. embedded-controller boot epoch;
+3. application/logging-process epoch;
+4. downstream CAN-node epoch;
+5. scheduler/broker session epoch.
+
+One counter rollback names only the layer that owns that counter. Correlate
+independent clocks, startup markers, boot reasons, process/session continuity,
+and upstream offline/online events before extending the conclusion to another
+layer.
 
 ## Fault Tree
 
-1. Prove reboot from robot-side uptime discontinuity.
-   - In `problem-tracking-unknown-pt-0081`, source says G building robot
-     `A2036` wormhole rebooted around `15:53`.
-   - Local log drops from `2026-04-03T07:53:45Z` `UPTIME:7295` to
-     `2026-04-03T07:55:43Z` `UPTIME:43`.
-   - The gap is about 118 seconds, consistent with reboot/reconnect time.
-   - In `problem-tracking-unknown-pt-0115`, the direct proof is not an app
-     uptime counter; it is OrangePi boot time `2026-05-07 11:15`, about
-     15 minutes clock offset, and lost `screen` processes near the `11:26`
-     stop window.
-2. Inspect last visible activity before the gap.
-   - The last command before reboot is
-     `A2036-SET-2026-04-03T15:53:42.043568-0`.
-   - It completes with `status:COMPLETE_SUCCESS`, and the main state returns
-     to idle.
-   - For `problem-tracking-unknown-pt-0115`, source says robot logs showed no
-     abnormal error and final state was `IDLE`; that shifts attention from
-     robot motion to the shared edge host.
-3. Inspect post-reboot recovery.
-   - CANopen stack starts, wireless interface initializes, DHCP gives
-     `192.168.40.10`, gateway is `192.168.40.1`, MQTT resolves
-     `192.168.2.40`, and MQTT connects.
-   - This proves post-reboot recovery, not the reboot root cause.
-   - If OrangePi cannot be reached later, external display has no signal, and
-     terminal access is impossible, treat it as a hardware/board/storage/power
-     reliability branch until host logs prove otherwise.
-4. Check whether the log contains reset-cause evidence.
-   - No local `<err>`, `FATAL`, `watchdog`, `panic`, `HardFault`, or explicit
-     reset reason appears around the uptime drop.
-   - Application logs alone are insufficient to decide power, watchdog,
-     kernel, OpenWrt, or hardware cause.
-   - Host boot time and lost sessions prove reboot continuity but do not by
-     themselves distinguish brownout, watchdog, kernel panic, SD-card/storage,
-     or board failure.
-5. Separate from low-temperature LAN detection failures.
-   - This branch is runtime reboot with DHCP/MQTT recovery.
-   - It is not the low-temperature repeated power-cycle case where
-     `192.168.40.1` detection fails.
-6. Verify mitigation.
-   - Replace the suspect OrangePi with an industrial PC or known-good
-     OrangePi.
-   - Monitor whether simultaneous Ant stop and host reboot recur.
+1. **Prove a new reset epoch.**
+   - Prefer two independent monotonic signals or one rollback plus a complete
+     startup sequence.
+   - For A2036, wall-clock records jump from `07:53:45Z` to
+     `07:55:43Z`; `UPTIME` rolls `7295 -> 43`; the internal timer rolls
+     `02:01:13.653 -> 00:00:26.585`; CANopen and network startup follow.
+   - This proves a new logging-runtime epoch, not by itself a whole-host,
+     whole-robot, controller-only, or process-only reset.
+2. **Inspect the last complete operation.**
+   - A2036's final visible spin command reports `COMPLETE_SUCCESS` and
+     returns `MainTop::Idle`.
+   - That excludes a visible command timeout/failure. It does not exclude
+     motion/load, delayed power, watchdog, or hardware triggering.
+3. **Separate service recovery from operational recovery.**
+   - CANopen startup, DHCP `192.168.40.10`, gateway `192.168.40.1`, MQTT
+     resolution/connection, config receipt, and barcode startup prove
+     transport/service initialization.
+   - For A2036, the remaining capture has no later command status; MainTop
+     enters `Unknown`; position and motor state remain zero. Pose,
+     readiness, homing, task availability, command acceptance, and return to
+     service are therefore not proved.
+4. **Assess evidence completeness before using negative searches.**
+   - Zero hits for watchdog, panic, HardFault, brownout, reset reason, and
+     kernel errors are weak when early boot/event blocks are missing.
+   - `Missing block(s): previous block_id 0, current block_id 376` immediately
+     after startup means a reset reason could be outside the capture.
+5. **Test shared-host scope.**
+   - Simultaneous robot stops, normalized host boot time near the event, lost
+     `screen` sessions, and no host terminal/display favor a shared edge-host
+     branch.
+   - First record each clock's timezone, offset magnitude, offset direction,
+     and measurement time. In pt-0115, the source says the Pi clock differed by
+     about 15 minutes but does not give the direction, so `11:15` cannot be
+     placed reliably against the `11:26` event.
+   - A missing interactive `screen` session is process-continuity evidence, not
+     standalone proof of a host reboot. Check boot ID/uptime and the supervisor
+     or service restart record independently.
+   - They still do not distinguish board, storage, power, watchdog, kernel, or
+     manual reset without host evidence.
+6. **Inspect process supervision and recovery.**
+   - Identify every robot-facing process previously launched under `screen`,
+     its service owner, restart policy, readiness probe, dependency ordering,
+     and post-boot session/task restoration.
+   - A host reboot is not operationally sufficient as the stop cause unless
+     the missing process or session is tied to both robots' command path.
+7. **Keep neighboring branches distinct.**
+   - Low-temperature repeated power-cycle failure to detect
+     `192.168.40.1` is a network-boot branch, not this normal-operation
+     reset-epoch branch.
+   - A manual robot reboot while a system is paused followed by heartbeat-gate
+     failure is an upper-session/readiness branch.
+8. **Close with cause-specific proof.**
+   - A replacement observation is useful mitigation evidence, not exact
+     component causality.
+   - Require the suspected cause, deployed change, and repeated same-condition
+     tests that prove both connectivity and operational recovery.
 
 ## Diagnostic Rules
 
-- Search for `UPTIME` discontinuity first when users report wormhole reboot.
-- Record the last command/status before the gap and the first boot/recovery
-  markers after the gap.
-- Treat DHCP/MQTT reconnect as recovery evidence; do not mistake it for root
-  cause.
-- When robot logs have no error and the final state is `IDLE`, still inspect
-  OrangePi/edge-host boot time, uptime, process continuity, and terminal
-  access before closing as robot-side normal.
-- Treat simultaneous stop of multiple Ant robots plus solid green indicators as
-  a shared controller or communication-continuity branch, not a per-robot
-  mechanical branch.
-- Lost `screen` processes after a suspected stop window are useful reboot
-  evidence for OrangePi-style hosts.
-- Exclude MQTT-server restart only with same-window evidence; if MQTT is
-  excluded, continue with edge-host reset and hardware reliability checks.
-- Require OpenWrt/wormhole logs, watchdog/reset reason, dmesg, power telemetry,
-  and heartbeat/offline events before claiming reboot mechanism.
-- If reset cause is unavailable, train the case as reboot proof plus evidence
-  gap, not as a confirmed power/network/software root cause.
+- First align UTC and local time, then find the last good record and first
+  startup record.
+- Never compare a host boot timestamp with an event until clock offset
+  direction and measurement time are known; retain an interval when only an
+  approximate magnitude is available.
+- Confirm reset epoch with a second monotonic clock or startup sequence; never
+  infer the reset layer from `UPTIME` alone.
+- Keep host, controller, process, downstream node, and scheduler session epochs
+  separate.
+- Treat `screen` loss as a process/session-continuity clue. Corroborate a host
+  reboot with boot ID, monotonic uptime, `last reboot`, journal or kernel
+  startup markers, then inspect supervisor/autostart behavior.
+- Record the final command and state before the gap. A successful command only
+  excludes visible command failure.
+- Treat DHCP/MQTT reconnect as transport recovery, not root cause and not full
+  robot recovery.
+- Search the entire remaining capture for pose restoration, readiness/homing,
+  command status, task receipt, and state-machine closure.
+- If a logger reports missing blocks, explicitly downgrade absence-of-error
+  evidence and request an uninterrupted boot/reset-reason capture.
+- Reconcile host `last reboot`, dmesg/watchdog/power, controller reset reason,
+  logger block continuity, downstream bootup frames, and scheduler
+  offline/online plus task availability on one timeline.
+- For multiple robots stopping together, prioritize shared host,
+  communication, or upper-session continuity before independent mechanical
+  causes.
+- Treat a green indicator and robot `IDLE` as local-state observations, not
+  proof that the shared command path, task session, or recovery handshake is
+  available.
 
 ## Evidence Needed
 
-- Wormhole/OpenWrt system log, kernel log, dmesg, and reset reason.
-- Watchdog, brownout, power rail, or battery voltage evidence around `15:53`.
-- Scheduler/heartbeat/offline event log around the same window.
-- AP/Wi-Fi/packet-capture evidence if network root cause is suspected.
-- Post-fix or repeated-run evidence showing whether reboot recurs.
-- OrangePi `last reboot`, boot log, `dmesg`, watchdog, brownout, filesystem,
-  SD-card/storage, power-rail, and thermal evidence.
-- Process list or session inventory proving which `screen` processes were lost.
-- Replacement observation record after industrial-PC or known-good OrangePi
-  swap.
+- Edge-host/OpenWrt `last reboot`, boot log, dmesg, kernel panic, watchdog,
+  supervisor, filesystem/storage, thermal, and reset reason.
+- Controller reset-cause register, boot banner, reset input, brownout, rail
+  voltage/current, and battery voltage waveform.
+- Complete logger sequence covering early startup without missing blocks.
+- Scheduler/broker heartbeat, offline/online, session, task, and command
+  availability around the same UTC window.
+- AP/switch, ping/ARP, packet capture, and broker-side ingress if network cause
+  is suspected.
+- Post-reset pose, homing/readiness, task receipt, command result, and physical
+  transition.
+- Deployed hardware/software identity plus repeated idle, motion/load,
+  reconnect, and restart acceptance tests.
 
 ## Logs And Files To Inspect
 
-- Case body:
-  `cases/needs-assets/problem-tracking-unknown/0081-DYHJwUB1fiTK3MkfqAYcptzKnje-2026-04-03-G楼A2036蚂蚁机器人虫洞重启.md`.
-- Robot log:
-  `assets/problem-tracking-unknown-pt-0081/001-source-X9MwbQs33oeTGmxx2ZPc1c9xn8b.log`.
-- Search terms: `A2036`, `UPTIME:7295`, `UPTIME:43`,
-  `A2036-SET-2026-04-03T15:53:42.043568-0`, `COMPLETE_SUCCESS`,
-  `CANopenStack starting`, `net_dhcpv4`, `192.168.40.10`,
-  `192.168.40.1`, `MQTT client connected`, `robot/commandSet/create/A2036`.
-- Case body:
-  `cases/accepted/problem-tracking-unknown/0115-EI0uwGjzVinh0zkWuRTcSHFXnxd-2026-05-07-orangepi重启导致蚂蚁停机.md`.
-- Video:
-  `assets/problem-tracking-unknown-pt-0115/retry-source-TRxgbNfYNoToCexAsUmc3Cgknsi.mp4`.
-- Representative frame:
-  `training/problem-tracking-unknown/evidence-frames/problem-tracking-unknown-pt-0115/retry-source-TRxgbNfYNoToCexAsUmc3Cgknsi.mp4.png`.
-- Search terms: `orangepi重启导致蚂蚁停机`, `OrangePi`, `orangepi重启`,
-  `蚂蚁3.0`, `蚂蚁2.5`, `绿色长亮`, `无报警`, `IDLE`, `screen进程丢失`,
-  `最后一次pi系统启动时间`, `2026-05-07 11:15`, `2026-05-07 11:26`,
-  `外接显示器`, `无信号`, `无法访问Pi终端`, `工控机`.
+- Search application/controller logs for `UPTIME rollback`, `UPTIME:7295`,
+  `UPTIME:43`, `02:01:13.653`, `00:00:26.585`,
+  `CANopenStack starting`, `MainTop::StartState -> MainTop::Unknown`,
+  `Missing block(s)`, `net_dhcpv4`, and `MQTT client connected`.
+- Search host and scheduler records for `last reboot`, `boot time`,
+  `boot_id`, `screen process`, `systemd`, `supervisor`, `restart policy`,
+  `watchdog`, `brownout`, `reset reason`,
+  `scheduler offline online`, `pose restore`, and `command availability`.
 
 ## Likely Causes
 
-- Unknown runtime reboot of wormhole/robot controller.
-- Candidate branches include power interruption/brownout, watchdog/software
-  reset, kernel/OpenWrt reboot, manual reset, or hardware instability.
-- Available evidence proves reboot occurrence and recovery, but not the cause.
-- OrangePi/edge-host reboot or hardware instability causing multiple Ant
-  robots to stop while robot-side logs remain normal/IDLE.
-- OrangePi board, storage, power, or display/terminal failure when repeated
-  no-connect and no-signal symptoms appear after the stop.
+- Confirmed category for pt-0081: application/logging runtime entered a new
+  reset epoch; exact scope and initiator are unknown.
+- Candidate pt-0081 branches: edge-host/OpenWrt reset, embedded-controller
+  reset, process restart, power interruption/brownout, watchdog, kernel fault,
+  manual reset, or hardware instability.
+- Source-supported pt-0115 branch: shared OrangePi/edge-host reboot and lost
+  robot-facing process continuity. The local video proves a physical stop
+  window only; raw host and robot records are unavailable.
+- Candidate pt-0115 mechanisms: board, storage, power, watchdog, kernel, or
+  thermal instability; replacement success narrows mitigation but does not
+  identify the exact failed mechanism.
 
 ## Exclusion Checks
 
-- Exclude low-temperature LAN-detection branch unless cold-cycle conditions and
-  repeated `192.168.40.1` detection failure are present.
-- Exclude barcode NoRead as root cause unless it aligns directly with reset and
-  stops recovering before the gap.
-- Exclude command execution failure when the last visible command completed
-  successfully before the uptime drop.
-- Exclude AP/network outage without pre-reset disconnect evidence; post-reset
-  DHCP/MQTT recovery is expected.
-- Do not infer watchdog/power/kernel cause from uptime drop alone.
-- Exclude workstation/WLED/light-strip root cause when green light is only the
-  observed robot state and host reboot evidence exists.
-- Exclude per-robot mechanical failure when two robots stop together and both
-  lack robot-side alarms.
-- Do not infer a confirmed OrangePi hardware root cause from replacement
-  success alone; keep board/storage/power as candidates unless host diagnostics
-  prove one.
+- Do not turn a runtime counter rollback into a whole-device or Wormhole-host
+  reboot claim without cross-layer evidence.
+- Do not infer watchdog, brownout, kernel, manual reset, or hardware cause from
+  uptime and startup markers alone.
+- Do not infer AP/MQTT root cause from successful reconnect; require pre-event
+  path failure.
+- Do not infer barcode NoRead cause when warnings repeatedly recover and no
+  causal transition aligns with the reset.
+- Do not infer full recovery from CAN/DHCP/MQTT startup alone.
+- Do not infer low-temperature LAN failure without cold-cycle recurrence and
+  repeated gateway-detection failure.
+- Do not transfer pt-0115's shared OrangePi/replacement evidence to a
+  single-robot case without matching host evidence.
+- Do not treat one surveillance video as proof that two robots stopped, that
+  robot logs ended `IDLE`, or that a shared host rebooted.
+- Do not align pt-0115's Pi `11:15` boot time to the `11:26` stop until the
+  approximately 15-minute offset direction is known.
+- Do not treat a missing `screen` session as host-reboot proof without an
+  independent boot-epoch marker.
+- Do not call replacement success an exact board, storage, or power root cause.
 
 ## Confirmed Examples
 
-- `problem-tracking-unknown-pt-0081`: G building robot `A2036` was reported to
-  have a wormhole reboot around `15:53`. Local robot log proves uptime drop
-  `7295 -> 43` between `15:53:45` and `15:55:43` local time. The last visible
-  command completed successfully before the gap; after reboot, DHCP and MQTT
-  recovered.
-- `problem-tracking-unknown-pt-0115`: G building Ant 3.0 and Ant 2.5 stopped
-  together around local `2026-05-07 11:26`; robot logs had no abnormal error
-  and final state was `IDLE`. Source excluded MQTT-server restart and confirmed
-  OrangePi reboot from Pi boot time `11:15` with about 15 minutes clock offset
-  plus lost `screen` processes. Follow-up no-connect/no-display/no-terminal
-  symptoms led to replacing OrangePi with an industrial PC; no abnormal reboot
-  was observed after replacement at the time of the record.
+- **pt-0081:** source reports A2036 Wormhole reboot around local `15:53`.
+  Dual monotonic rollback and startup markers prove a new logging-runtime
+  epoch. Final pre-gap command succeeds and transport initializes afterward.
+- **pt-0115:** two Ant robots stop together; robot-side records remain normal
+  or `IDLE` according to the source. A reviewed 22.684-second clip directly
+  shows one robot move into view and then remain stationary with green
+  illumination during the `11:26` window. The source excludes an MQTT-server
+  restart and correlates OrangePi boot time plus lost `screen` sessions; later
+  no-terminal/no-display symptoms and industrial-PC replacement support a
+  shared-host reliability branch and mitigation, not exact mechanism.
 
 ## Unresolved Examples
 
-- `problem-tracking-unknown-pt-0081`: reset cause is unknown because no
-  OpenWrt/dmesg/watchdog/power/scheduler heartbeat evidence is local.
-- `problem-tracking-unknown-pt-0115`: raw OrangePi logs, reset reason, power
-  rail, storage, thermal, process inventory, robot logs, MQTT logs, and a
-  formal post-replacement recurrence window are not local.
+- **pt-0081:** the captured interval does not prove operational re-entry.
+  Reset layer, initiator, cause, fix, and retest remain unknown.
+- **pt-0115:** raw host cause, exact failed component/mechanism, and formal
+  post-replacement recurrence closure remain unavailable.
 
 ## Specialist Routing
 
-- Start with `embedded-software` for uptime, reboot, reset reason, and
-  application startup sequence.
-- Add `network-infra` for DHCP/MQTT/AP evidence and reconnect timeline.
-- Add `robot-motion` only to evaluate the last command and physical state
-  before reboot.
-- Add `vision-media` only if future UI/video evidence is provided.
+- Start with `embedded-software` for clock continuity, boot markers, reset
+  scope, logger completeness, and state-machine recovery.
+- Add `network-infra` for host/AP/DHCP/MQTT/session timelines.
+- Add `hardware` when brownout, rail, board, storage, thermal, or replacement
+  evidence exists.
+- Add `robot-motion` only for last-command/load and post-reset
+  pose/readiness evidence.
+- Add `vision-media` only when display, indicator, or physical-state media is
+  supplied.

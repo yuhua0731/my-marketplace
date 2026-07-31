@@ -13,7 +13,8 @@ Use this as the human-readable entrypoint before specialist routing.
 
 ## Route Order
 
-- Reboot, shutdown, charging, low voltage: embedded-software first, then can-bus/scheduler/network.
+- Reboot, shutdown, or low voltage without a charger context: embedded-software first, then direct power/CAN/network evidence.
+- Robot stationary at a charging coordinate while battery falls: hardware contact/power and embedded telemetry first, then vision-media; scheduler and boost/CAN remain evidence-conditional.
 - Shutdown blocked after robot lock/manual lock: scheduler-traffic first, then embedded state-machine only if logs show command/state failure.
 - DM code loss, deviation, angle, collision precursor: robot-motion first, then embedded/can-bus/media.
 - Disconnect, AP, MQTT, Kafka, RVS, site-wide service symptoms: network-infra first.
@@ -23,87 +24,158 @@ Use this as the human-readable entrypoint before specialist routing.
 - Robot ALLCAN-LED or body state lights stuck on initialization color: embedded-software first, then can-bus/media if state-frame or visual evidence exists.
 - WLED/HLED/light strip, workstation sensor/display/operator station: workstation; do not classify as Ant only because an Ant was nearby.
 
-## Mantis 1000W Xinliu Retrofit Following Error And Jitter
+## Mantis Dual-Climb Motor Retrofit Following Error And Jitter
 
 Knowledge file: `docs/cs006/knowledge/mantis-1000w-xinliu-retrofit-following-jitter.md`
 
 ### First Checks
 
-1. Confirm retrofit scope before diagnosing a generic overload.
-   - Preserve old/new motor model, reducer ratio, encoder resolution, drive parameters, wiring, and code branch.
-   - `10:1` reducer ratio compatibility does not prove control compatibility.
-2. Compare motor/drive parameterization.
-   - Check electronic gear ratio, encoder direction/resolution, motor current/torque limits, speed/position loop gains, acceleration/deceleration, jerk profile, and following-error threshold.
-3. Inspect paired-motor synchronization.
-   - Capture actual/demand positions for both climb motors in the same timestamp window.
-   - If positions diverge at high speed and still jitter at low speed, inspect dual-motor synchronization controller and mechanical load sharing.
-4. Keep power-feed and mechanical branches as exclusions.
-   - Rail power/capacitor voltage must still be measured, especially for upward climb.
-   - Mechanical rail, chain, guide, coupling, or backlash issues need visual/current evidence before becoming primary.
+1. **Test identity and chronology**
+   - Record robot/project, old and new motor/drive/encoder models, firmware,
+     parameter-set hash, application build, deployment target, load, direction,
+     travel range, and exact speed/acceleration/jerk command.
+   - Correlate the command, fault, video, parameter change, and retest on one
+     clock. Do not assume an unlabeled clip is pre-fix or post-fix.
+2. **End-to-end kinematic mapping**
+   - Compare encoder counts per revolution, feedback direction, motor pole
+     pairs, electronic-gear numerator/denominator, reducer ratio, pulley or
+     sprocket diameter, units, zero offset, and physical displacement per count.
+   - Verify both climb sides independently over a known physical displacement.
+3. **Replacement motor and drive model**
+   - Compare rated voltage/current/speed/torque, peak current/torque, torque
+     constant, back-EMF constant, rotor inertia, brake voltage/torque/release
+     delay, thermal limits, motor identification/autotune, and drive model.
+   - Read back the values loaded by each drive; a source file or intended table
+     is not the effective parameter set.
+4. **Current, speed, and position loops**
+   - Compare current limits, torque limits, feed-forward, gravity compensation,
+     current/speed/position gains, filters, notch/resonance settings, following
+     error thresholds, acceleration/deceleration, and jerk.
+   - Look for saturation, oscillation, integrator wind-up, excessive gain, or
+     an overly tight threshold.
+5. **Dual-axis synchronization**
+   - Capture synchronized demand position, actual position, velocity,
+     following error, torque/current, enable state, brake state, statusword,
+     error code, and controller timestamp for both sides.
+   - Check master/slave or cross-coupled control, sync-offset reset, update
+     period, PDO mapping, side assignment, sign, startup ordering, and what
+     happens when either side limits or faults.
+6. **Motion profile and gravity load**
+   - Separate upward, downward, acceleration, constant-speed, deceleration,
+     stop, and holding phases.
+   - Compare no-load and representative load at low and target settings. A
+     vertical axis can pass downward or no-load while failing upward under
+     gravity.
+7. **Mechanical coupling and load sharing**
+   - Inspect belt/chain/rack tension, coupling, pulley/sprocket, brake release,
+     guide alignment, rail friction, backlash, looseness, binding, structural
+     skew, and left/right load distribution.
+   - Use paired current and position evidence to separate mechanical drag from
+     control oscillation.
+8. **Electrical supply and feedback integrity**
+   - Measure drive input/DC-link/rail voltage and current during the same
+     motion; inspect motor phases, brake supply, encoder wiring, shielding,
+     grounding, connectors, and noise.
+   - Keep rail-power-zero secondary unless a synchronized measurement supports
+     it.
+9. **Software/configuration deployment**
+   - Trace source change, parameter artifact, build, target, process/firmware,
+     reload or reboot, and readback. Confirm left/right tables were both
+     updated and not swapped or partly retained.
+10. **Closure matrix**
+    - Repeat upward/downward, low/target speed, low/target acceleration and
+      no-load/representative-load cases.
+    - Require no drive fault, bounded left/right position difference, bounded
+      following error, stable holding, acceptable current/temperature,
+    repeatable action time, and no regression after restart/emergency stop.
 
 ### Evidence
 
-- Raw NXP/node402/dual402/CAN logs around the following error.
-- Drive parameter dump before and after 1000W Xinliu adaptation.
-- Weichuang vs Xinliu motor and encoder specs, rated torque/current, inertia, pole pairs, and gear ratio confirmation.
-- Paired motor actual/demand positions, velocity, current/torque, and following error during vertical motion.
-- Video or frame sequence showing the abnormal jitter.
-- Rail/supercapacitor voltage and current during the same vertical motion.
-- Same-condition retest after parameter/tuning changes.
+- Old/new motor, encoder, drive, brake, reducer, pulley/sprocket, inertia,
+  current/torque, pole-pair, and motor-constant specifications.
+- Effective parameter readbacks from both drives, including electronic
+  gearing, direction, limits, gains, filters, feed-forward, jerk, following
+  threshold, and synchronization.
+- Time-aligned paired target/actual/velocity/following-error/current/torque/
+  statusword/error/brake traces.
+- Exact build, parameter-set hash, deployment target, load, direction, travel,
+  command profile, rail/DC-link measurements, and mechanical inspection.
+- A synchronized video/telemetry marker and repeated target-condition closure
+  matrix.
 
 ### Exclusions
 
-- Do not assume `10:1` reducer ratio alone means retrofit compatibility.
-- Do not route to `rail_power_zero` without rail/capacitor voltage or cabinet wiring proof.
-- Do not classify jitter as mechanical jam without video/current/inspection evidence.
-- Do not treat lowering speed/acceleration to `0.5` as a complete fix when jitter persists or the audit requirement is higher.
-- Do not replace the motor before comparing parameters, logs, and synchronization evidence.
+- Do not condemn the replacement motor from wattage or vendor name alone.
+- Do not call code adaptation the cause merely because the symptom followed it.
+- Do not call the issue a torque shortage without synchronized torque/current,
+  load, and limit evidence.
+- Do not call jitter a rail jam or mechanical binding from video alone.
+- Do not inherit a rail-power-zero conclusion from another CS006 case.
+- Do not interpret a green or red indicator without the device LED semantics.
+- Do not infer paired motor position from a single camera view.
+- Do not use clip duration as the store/retrieve action time unless the clip
+  boundaries and operation semantics are proven.
+- Do not accept `0.5` speed/acceleration as a final workaround when the required
+  target is higher.
+- Do not treat `已解决，正常运行中` as independent repair proof.
 
 ### Examples
 
-- `cs006-pt-0003`: CS006-003 met Mantis 2.5 climb/horizontal `10:1` reducer ratio requirements, but the climb motor had been changed from Weichuang to `1000w 心流电机`. After code adaptation, vertical running at `1.5m/s`, acceleration `1.0m/ss`, produced climb-motor following error and two-motor position desynchronization. After torque analysis, reducing speed and acceleration to `0.5` still produced abnormal jitter. Local QuickLook thumbnail confirms the vertical Mantis test setup, but dynamic video details are not decoded locally.
+A CS006 Mantis field report says a climb motor was changed from Weichuang to a
+1000 W Xinliu motor while the reducer remained `10:1`. It reports following
+error and two-motor position mismatch at `1.5 m/s` and `1.0 m/s²`, then jitter
+after lowering speed and acceleration to `0.5`. A fully decodable 17.367-second
+portrait clip shows one gross down/up climb sequence, but has no command,
+telemetry, fault overlay, load identity, or fix marker and is filmed handheld.
 
-- `cs006-pt-0003`: no raw drive/CAN logs, parameter dump, motor spec comparison, torque calculation, voltage/current waveform, decoded video frame sequence, or final retest result is local.
+The current source says the issue is resolved, without naming a change or
+retest. Therefore the case supports the retrofit/synchronization fault tree and
+evidence requirements, not a confirmed root cause or repair.
 
-## Mantis Climb Overtorque From Zero Rail Power
+## Mantis Climb Overtorque With Missing Rail Power
 
 Knowledge file: `docs/cs006/knowledge/mantis-climb-overtorque-rail-power-zero.md`
 
 ### First Checks
 
-1. Confirm the load and motion profile.
-   - Record load, direction, speed, acceleration, vertical distance, and whether capacitor lead-out or test wiring changed.
-   - Upward climb under load is a stronger rail-power stress condition than descent.
-2. Check external/rail power before motor replacement.
-   - Measure rail-power voltage at the cabinet, rail, pickup, module input, and during climb.
-   - Inspect cabinet neutral line, supply polarity, series-supply wiring, and rail pickup/contact.
-   - If actual rail supply is `0V`, overtorque/following error is likely a consequence of supply collapse and capacitor depletion.
-3. Correlate supercapacitor voltage with motor fault timing.
-   - If capacitor voltage drops while current rises and motor reports overtorque/following error, treat power feed as the first branch.
-   - Use raw NXP/CAN and waveform data when available to align voltage dip, torque warning, and fault reaction.
-4. Verify after correction.
-   - Correct neutral/polarity/rail-power wiring.
-   - Repeat the same loaded upward climb and record rail voltage, capacitor voltage/current, and NXP/CAN logs.
+1. External energy path unavailable.
+   - Cabinet neutral/reference conductor open or misconnected.
+   - Series supplies have wrong topology, polarity orientation, reference or grounding.
+   - Cabinet output, rail conductor, pickup/contact, cable or module input is open/high resistance.
+   - Static voltage is present but collapses during loaded upward motion.
+2. Onboard energy path cannot cover the demand.
+   - Supercapacitor state, connection, boost/DC-link path or protection is insufficient when rail input is absent or low.
+3. Mechanical demand is excessive.
+   - Load, rail/guide friction, skew, binding, interference or pickup contact raises motor torque.
+4. Dual-motor control or feedback diverges.
+   - Following error can be a consequence of energy/torque loss or a primary synchronization/feedback issue.
+5. Instrumentation changes the test.
+   - Added lead-out harness, probe reference, burden or grounding changes the setup or misrepresents the measured boundary.
+6. CAN/communication.
+   - Keep secondary unless raw bus/drive evidence precedes the energy, torque or motion symptom.
 
 ### Evidence
 
-- Raw NXP log around overtorque/following error.
-- CAN/drive pcap/candump or fault frames around the climb fault.
-- Oscilloscope waveform export for capacitor voltage/current and rail supply.
-- Cabinet/rail wiring photos before and after correction.
-- Measured rail-power voltage at cabinet output, rail, pickup, and module input.
-- Same-condition retest after wiring correction: load, speed, acceleration, direction, voltage/current, and fault status.
+- Raw NXP/drive log around overtorque, following error and fault reaction.
+- Raw waveform export with channel/probe endpoints, calibration, trigger, absolute timestamp and synchronized event marker.
+- Cabinet neutral/reference and series-supply topology/polarity photos before and after correction.
+- De-energized continuity/polarity records and staged static/loaded measurements at every energy-path boundary.
+- Load proof, motion height, pickup/contact condition, mechanical drag/alignment and both motors' target/actual/current/torque.
+- Capacitor/boost/DC-link model, state, limits and added lead-out harness schematic/burden.
+- One-variable correction record and repeated same-condition loaded upward-climb results.
 
 ### Exclusions
 
-- Do not replace climbing motor, drive, or controller before verifying rail power and cabinet wiring.
-- Do not treat `NODE402 OVERTORQUE` as proof of mechanical overload if rail supply is absent.
-- Do not conclude CAN root cause from fault reaction screenshots without CAN frames.
-- Do not use descent success to clear power-feed risk; upward loaded climb has different energy demand.
-- Do not close without same-condition loaded upward climb retest after wiring correction.
+- Do not replace motor, drive or controller before verifying the full external and onboard energy path under load.
+- Do not infer rail `0V` from capacitor sag; measure named endpoints.
+- Do not call a cabinet neutral or series-polarity defect independently confirmed from field prose alone.
+- Do not classify CAN as root cause from fault-state text without raw bus evidence.
+- Do not use descent success as an equivalent upward-climb acceptance test.
+- Do not ignore or blame an added measurement harness without a controlled comparison.
+- Do not claim durable closure from an unspecified adjustment and no-recurrence statement.
 
 ### Examples
 
-- `cs006-pt-0001`: CS006-001 tested a 35kg Mantis at `1.5m/s`, acceleration `1.0m/ss`, vertical displacement `0~6600mm`. Descent on `2026-04-02` did not show the issue; upward climb on `2026-04-03` emergency-braked and NXP reported motor following error. Local log screenshot shows repeated `NODE402 OVERTORQUE`, `dual402 following error`, and `FaultReaction`. Oscilloscope photo supports capacitor voltage dropping during climb. Source resolution found G-floor CS006 cabinet neutral not connected and two series `29V` rail supplies wired in opposite positive/negative directions, making actual rail power `0V`; after adjustment, later testing had no abnormality.
+- `cs006-pt-0001`: current-source revision 327 reports a 35 kg CS006-001 upward test at maximum `1.5m/s`, acceleration `1.0m/ss` and explicit `0-6600mm` range. The original log image shows repeated `NODE402 OVERTORQUE`, a `dual402 id:2 following error` at `2026-04-03T04:12:56Z`, and `FaultReaction`. The scope image shows voltage cursors at `56.20V` and `42.20V` across `2.960s` with a changing current trace. The source reports an unconnected cabinet neutral and opposite polarity orientation of two series 29 V supplies, says actual rail power was `0V`, and reports no abnormality after adjustment. The exact wiring, endpoint measurement, correction attribution and repeated retest remain unverified.
 
-- `cs006-pt-0001`: no raw NXP log, CAN/drive trace, waveform export, wiring photos, exact rail voltage measurement record, or same-condition post-fix retest log is local.
+- `cs006-pt-0001`: no raw log/waveform, probe endpoints, cabinet/rail/pickup wiring originals, staged voltage/current measurements, exact correction split, mechanical/dual-motor evidence or same-condition repeated closure record is available.

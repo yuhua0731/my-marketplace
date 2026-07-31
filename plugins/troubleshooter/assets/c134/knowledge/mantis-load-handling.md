@@ -84,8 +84,8 @@ status: refined into evidence-strength patterns from visible text
    - `c134-0259`: source concludes Mantis plane was lower than shelf/storage position at `B7-L15-T4`; adjust Mantis deposit height before chasing motor hardware.
    - `c134-0434`: FLO shows `M-A1-S1-1` `ARM_MOTOR_SINGLE#following error, 55259` while extracting `TOTE-H-100281`; source says `A1-S2-B4` pick position needs lowering `6MM`, so height/access geometry is the first branch.
    - `c134-0430`: FLO shows `M-A2-S1-1` `ARM_MOTOR_SINGLE#following error, 10040` while extracting `TOTE-L-600316`; source says `A2-S2-B6` whole pick is biased toward `B1`, matching offset/external-load before motor-hardware diagnosis.
-   - `c134-0448`: `M-A3-S2-1` failed `RETRACT_PICKUP` for `TOTE-H-101481` with `ARM_MOTOR_SINGLE#following error, 10204`. RMS creates retract command `S1020654`, NXP sends node402 id 5 target `0`, repeated `NODE402 OVERTORQUE` appears before the fault, and video shows the arm/fork not fully retracted at the rack side. Inferred CAN TPDO curves preserved in the training pack show position/velocity/load behavior consistent with overload or stall, but object labels remain inferred without EDS/DBC/SDO mapping.
-   - For cases like `c134-0448`, use a standardized CAN evidence chart when raw PDO data is available: position following (`0x6062` demand vs `0x6064` actual), speed response (`0x606B` demand vs `0x606C` actual), and load evidence (`0x6074` torque demand vs `0x6077` torque actual). Use one time axis and mark command creation, target change, first overtorque/current warning, and fault time. If no EDS/DBC or SDO PDO mapping is available, explicitly mark object labels as inferred and do not call motor hardware bad until tote/fork/shelf interference and no-load retest are checked.
+   - `c134-0448`: `M-A3-S2-1` failed `RETRACT_PICKUP` for `TOTE-H-101481` with `ARM_MOTOR_SINGLE#following error, 10204`. RMS proves expected arm `-790`, future arm `0`, command creation and processing. NXP then records node-5 target `0`, repeated `NODE402 OVERTORQUE`, error `34321/10204`, and fault reaction. Direct SocketCAN parsing independently finds continuous node-5 TPDO traffic, raw-field divergence at `04:39:14.430268Z`, and node-5 EMCY at `04:39:14.431710Z`; video shows incomplete retract. This confirms a loaded retract/following-error event, not its exact physical or hardware cause.
+   - For cases like `c134-0448`, first preserve CAN ID, payload, byte layout, and timestamps. Only label channels as position, speed, torque/current, or named CiA402 objects when the exact EDS/DCF, captured SDO PDO mapping, or firmware structure is available. A source-generated chart may be retained as a source claim, but raw behavior and EMCY chronology must remain independently traceable. Prioritize tote/fork/shelf/access-geometry checks, then use a controlled no-load retract to discriminate external load from motor/drive/transmission failure.
 14. For command-cache errors, inspect RCS/RMS command lifecycle before hardware.
    - `c134-0013`: `"Could not get RobotCommand ... from local commands dictionary"` while mechanism had not extended; clear plus reset arms recovered.
 15. For anti-pinch sensor mismatches, verify physical obstruction and IO mapping.
@@ -104,7 +104,8 @@ status: refined into evidence-strength patterns from visible text
 |---|---|---|---|
 | UI + NXP node402 following/stall error | strong | Mantis arm/fork fault branch | physical root cause alone |
 | CAN quick stop / `60FD` / TPDO timing | strong | firmware/IO timing branch | scheduler-only conclusion |
-| CAN motor PDO evidence chart with object labels | strong | overload/stall/following-error proof and motor-vs-load branch split | motor hardware replacement without mechanical exclusion |
+| Mapped CAN motor PDO chart with retained mapping provenance | strong | overload/stall/following-error behavior and motor-vs-load branch split | motor hardware replacement without mechanical exclusion |
+| Unmapped raw TPDO fields plus node EMCY chronology | medium/strong | prove traffic continuity, raw divergence, node/error order, and targeted follow-up | named objects, units, or exact failed component |
 | 1 mm `coordY` expected/actual mismatch | strong | access-node/offset config branch | motor replacement |
 | torque >200% or speed collapse | strong | external load/interference branch | pure software conclusion |
 | SAS `No PDs or Tunnels available` | strong | scheduler target-selection branch | actuator fault |
@@ -120,7 +121,7 @@ status: refined into evidence-strength patterns from visible text
 - No deposit target / scheduler contention: `c134-0311`; route SAS/PD/tunnel selection first.
 - External load, high torque, PT deformation: `c134-0362`, `c134-0318`, `c134-0364`; video/torque/contact evidence outranks motor swap guesses.
 - ARM following error with physical interference: `c134-0270`, `c134-0229`, `c134-0327`, `c134-0010`, `c134-0155`, `c134-0448`; inspect tote bottom, side guide, limit strip, and shelf clearance.
-- CAN PDO evidence chart for arm motor following error: `c134-0448`; plot position, velocity, and torque/current object values around the fault window as diagnostic evidence, not just an illustration.
+- Raw CAN plus source-generated motor chart for arm following error: `c134-0448`; preserve node-5 IDs, payloads, raw fields, EMCY, command/warning/fault times, and mapping limits. Plot named objects only when mapping provenance exists.
 - Height/offset geometry corrections: `c134-0259`, `c134-0430`, `c134-0432`, `c134-0434`, `c134-0435`; accept operational fix while keeping firmware/motor cause unproven without logs.
 - Anti-pinch/sensor mismatch: `c134-0008`, `c134-0425`, `c134-0431`, `c134-0303`; separate physical obstruction from IO instability.
 - Command dictionary/cache desync: `c134-0013`; inspect RCS/RMS command lifecycle before mechanism inspection.
@@ -131,7 +132,10 @@ status: refined into evidence-strength patterns from visible text
 - RMS/RCS command-set lifecycle with command index and timestamps.
 - NXP logs for HSM, node402, quick stop, target reached, state mismatch.
 - CAN logs for pull motor, fork, finger motors, `60FD` IO, TPDO timing.
-- For motor following-error/stall/overtorque cases with raw CAN, plot PDO object curves: position demand/actual, velocity demand/actual, torque/current demand/actual, with object IDs and units.
+- For motor following-error/stall/overtorque cases with raw CAN, first retain
+  CAN IDs, payloads, raw field layout, and EMCY order. Plot position
+  demand/actual, velocity, and torque/current with object IDs and units only
+  when EDS/DCF, captured SDO mapping, or firmware layout proves them.
 - SAS task/container and available shelf/PD/tunnel selection logs.
 - access node and accessNodeOffset config for rest, load, deposit points.
 - torque curves for pull/fork/finger motors.
@@ -187,7 +191,13 @@ status: refined into evidence-strength patterns from visible text
 - If Mantis shaking clears only after an Ant below leaves, inspect reservations, mode changes, and shared access-zone occupancy before motor hardware.
 - UI says front load sensor error: verify against video and CAN/GPIO mapping before replacing the sensor.
 - UI says `ARM_MOTOR_SINGLE#following error`: inspect tote skew,挡边 contact, and arm load before concluding motor/driver failure.
-- CAN curves prove torque/current limit, velocity collapse, or position following error: confirm motor abnormal behavior, but do not call motor hardware bad until external load/interference, access-height, fork alignment, and tote posture are excluded.
+- Mapped CAN curves can prove torque/current limit, velocity collapse, or
+  position following error. Unmapped fields can prove raw divergence and event
+  order only. In either case, do not call motor hardware bad until external
+  load/interference, access height, fork alignment, tote posture, and a
+  controlled no-load comparison are checked.
+- A later EMCY or mechanism alarm is secondary unless chronology or physics
+  shows it preceded and caused the first arm event.
 - Source says Mantis plane is lower than shelf/货位: measure and adjust deposit height/access-node offset before motor debugging.
 - UI says `ARM_MOTOR_SINGLE#stall`: inspect physical obstruction, tote side-guide contact, and torque/current before concluding motor/driver failure.
 - UI says missing `RobotCommand`: inspect command lifecycle/local dictionary/cache first; mechanical inspection is secondary if the mechanism did not move.
@@ -208,7 +218,10 @@ status: refined into evidence-strength patterns from visible text
 - Preserve RMS logs before clear/reset; many cases become unrecoverable without them.
 - Trust exact robot labels and asset filenames (`M-A2-S1-1`, `A2巷道螳螂`) over a stale `Ant` extraction label.
 - For repeated same-location Mantis failures such as `A2-S2-B6`, compare before/after access-node offsets and keep FLO screenshots with exact following-error codes.
-- For CAN-supported motor faults, include the PDO evidence chart in the diagnosis result so the conclusion is traceable to object-level data rather than only UI/NXP error text.
+- For CAN-supported motor faults, include a traceable event table or chart with
+  command, raw/mapped fields, warning, EMCY, and application-fault timestamps.
+  State the mapping provenance explicitly; never promote inferred labels to
+  authoritative object-level data.
 
 ## Confirmed Examples
 
@@ -225,7 +238,14 @@ status: refined into evidence-strength patterns from visible text
 - `c134-0259`: A2 `B7-L15-T4` deposit failure was operationally attributed to Mantis plane lower than the shelf position; recommended action was adjusting Mantis deposit height.
 - `c134-0303`: FLO marked `Anti-pinch Rear`; field inspection found fork looseness and likely belt pressure-block looseness, making mechanical maintenance the primary branch.
 - `c134-0368`: `A2-S2-B12-L10-T3` pull failure was operationally attributed to arm bias toward `B13`; recommended offset correction was toward `B1` about `7mm`.
-- `c134-0448`: RMS and NXP align on retract command `S1020654` for `TOTE-H-101481`; NXP records node402 id 5 target `0`, repeated `NODE402 OVERTORQUE`, then `ARM_MOTOR_SINGLE#following error, 10204`. Near video shows incomplete retract at the rack side. Inferred CAN curves in `training/c134/evidence-plots/c134-0448/` show load rising to about `2000` raw before the fault. This confirms a real overload/stall/following-error event and supports external load/interference as the first branch unless no-load retest reproduces the same current/torque profile.
+- `c134-0448`: RMS and NXP align on retract command `S1020654` for
+  `TOTE-H-101481`; NXP records node-5 target `0`, repeated overtorque, then arm
+  following error `10204`. Direct pcapng parsing shows continuous node-5
+  traffic, raw `0x485` fields `2000/2003` at `04:39:14.391553Z`, raw `0x285`
+  divergence at `04:39:14.430268Z`, and node-5 EMCY `34321/10204` at
+  `04:39:14.431710Z`. This confirms the loaded retract event and chronology.
+  It does not map TPDO objects or prove external interference, motor hardware,
+  or power root cause.
 - `c134-0430` and `c134-0432`: repeated `A2-S2-B6` M2 pull failures were operationally attributed to pick offset bias toward `B1`; `c134-0430` additionally records `ARM_MOTOR_SINGLE#following error, 10040`.
 - `c134-0434`: `A1-S2-B4` M1 pull failure records `ARM_MOTOR_SINGLE#following error, 55259`; source action was lowering the pick position by `6MM`.
 - `c134-0435`: `A3-S2-B5-L5-T4` pull failure source action was adjusting toward `B1` by `3-4mm`; robot label remains inconsistent between title and body.
@@ -258,6 +278,10 @@ status: refined into evidence-strength patterns from visible text
 - `c134-0327`: `ARM_MOTOR_SINGLE#following error, 55405`; tote partly riding on limit strip/限位条 is strong physical evidence, but CAN torque proof is not closed.
 - `c134-0357`: `ARM_MOTOR_SINGLE#following error, 10307`; NXP confirms fault transition and photo shows tote in access area, but physical/CAN root cause remains unresolved.
 - `c134-0369`: `ARM_MOTOR_SINGLE#following error, 55272`; source observed tote skew, but exact contact point/CAN proof remains unresolved.
+- `c134-0448`: loaded retract, overtorque, raw CAN divergence, node-5 EMCY, and
+  following error are confirmed; exact contact/access geometry, mapped motor
+  objects, no-load behavior, root cause, corrective action, and acceptance
+  remain unresolved.
 - `c134-0217`: `A2-S2-B2` PT取箱失败 with complete CAN/NXP assets; NXP text search found no node402 fault/following-error string, so RMS/FLO error and CAN decoding are still needed.
 - `c134-0168`: `A3-S2-B9` pull failure with only images; source says No.2 Mantis could not be connected, so logs could not be extracted.
 - `c134-0303`: NXP/wormhole were 0KB, so firmware/CAN branch is not closed even though mechanical evidence is strong.

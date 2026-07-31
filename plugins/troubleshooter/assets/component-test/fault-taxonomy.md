@@ -4,37 +4,37 @@
 
 - Product line: `unknown_or_new`
 - Corpus: `component-test`
-- Primary specialists: `vision-media`, `hardware`
-- Secondary specialist: `embedded-software`
+- Primary specialists: `mechanical-structure`, `vision-media`
+- Conditional specialists: `hardware`, `embedded-software`
 - Runtime knowledge: `component-test/knowledge/baffle-light-curtain-bracket-clearance-wear.md`
-- Pattern: large baffle robot lifting/lowering motion rubs against a Keyence light-curtain bracket because the bracket installation position leaves insufficient clearance. Powder and rub marks are mechanical evidence; adjust bracket position to leave more than `1mm` gap and verify full-travel clearance plus sensor alignment.
+- Pattern: wear powder or witness marks appear where a lifting baffle passes an adjacent light-curtain bracket. Preserve the as-found interface, identify the true contact pair, measure worst-case full-travel dynamic clearance against an approved drawing/tolerance, and separately validate light-curtain alignment and safety behavior after adjustment. An unscaled view cannot measure the gap, and a reported `>1mm` field action is not a universal specification or durable-closure proof.
 
 ## `omnisort.component_test.throw_motor_batch_parameter_abnormal`
 
 - Product line: `omnisort`
 - Corpus: `component-test`
-- Primary specialists: `vision-media`, `embedded-software`, `hardware`
-- Secondary specialist: `can-bus`
+- Primary specialists: `vision-media`, `mechanical-structure`, `hardware`, `embedded-software`
+- Conditional specialist: `can-bus` only after mapped drive/CAN evidence exists
 - Runtime knowledge: `component-test/knowledge/throw-motor-batch-parameter-abnormal.md`
-- Pattern: multiple Flowser/Xinliu throw motors across lift, Mini, and baffle contexts report `短路`, `堵转`, and no-load abnormal noise, while supplier flags abnormal motor configuration parameters. Treat as a batch/configuration/mechanical-handling investigation; require parameter export/diff, electrical measurements, shaft/pulley inspection, and vendor teardown before declaring root cause.
+- Pattern: one record combines lift, Mini, and baffle throw-motor reports labeled `短路`, `堵转`, and no-load abnormal noise, while a supplier reportedly flags abnormal configuration. Build a per-unit ledger, decode each alarm, preserve pre-change profiles, isolate electrical/mechanical/application branches, and apply a common-cause gate; neither a batch nor parameter root cause is established without shared identity/profile evidence and unit-specific retests.
 
 ## `omniflow.component_test.baffle_throw_motor_shared_7_5a_fuse_overload`
 
 - Product line: `omniflow`
 - Corpus: `component-test`
-- Primary specialists: `hardware`, `embedded-software`
-- Secondary specialists: `can-bus`, `vision-media`
+- Primary specialist: `hardware`
+- Conditional specialists: `mechanical-structure` for jam/drag/stall evidence, `embedded-software` for command chronology, `can-bus` for aligned bus evidence, and `vision-media` for original physical evidence
 - Runtime knowledge: `component-test/knowledge/baffle-throw-motor-shared-fuse-overload.md`
-- Pattern: CS002 medium baffle robot stops because a `7.5A` fuse blows after the throwing motor and newly added baffle motor share the same fused branch. Treat as branch-load/fuse-sizing and power-distribution design first; verify combined current, inrush/stall margin, wiring capacity, and independent fuse branches before diagnosing CAN or motor parameter faults.
+- Pattern: a CS002 medium baffle robot reportedly stops with a blown `7.5A` fuse; the source attributes it to throwing and later-added baffle motors sharing one fused branch and proposes separate `7.5A` fuses. Treat shared-load/protection coordination as the leading source claim, not a confirmed cause: identify the fuse and topology, compare branch/common current-time behavior with the exact fuse curve, isolate transient/stall/short/driver/fuse-selection branches, and prove every shared upstream path plus the installed remedy before closure.
 
 ## `component_test.allcan_led_flash_tool_jlink_verify_failures`
 
 - Product line: `unknown_or_new`
 - Corpus: `component-test`
-- Primary specialists: `embedded-software`, `vision-media`
-- Secondary specialists: `can-bus`, `hardware`
+- Primary specialists: `embedded-software`, `hardware`
+- Secondary specialist: `vision-media`; add `can-bus` only for post-flash runtime CAN evidence.
 - Runtime knowledge: `component-test/knowledge/allcan-led-flash-tool-jlink-verify-failures.md`
-- Pattern: ALLCAN-LED flashing failures split into two branches: pre-connect J-Link runtime/DLL errors such as `Expected to be given a valid DLL`, and post-program verify failures such as `Error while verifying programmed data`. Treat verify failure as distinct from total programming failure when the device appears to boot after power cycle; compare passing/failing boards, fixture contact, power/SWD integrity, and raw J-Link verify logs.
+- Pattern: keep pre-connect J-Link DLL errors separate from post-program verification. For verify failures, map the reported address to the image and memory target: case `component-test-pt-0078` repeats `0x90020000`, offset `0x20000` in the UI-mapped external-QSPI region at `0x90000000`. Same-address recurrence prioritizes layout/erase/loader issues; moving or setup-sensitive addresses prioritize power/SWD/QSPI/fixture integrity. Runtime LED behavior proves execution, not bit-exact flash/QSPI success.
 
 ## `component_test.allcan_led_esp_flash_tool_crash`
 
@@ -43,7 +43,7 @@
 - Primary specialists: `embedded-software`, `vision-media`
 - Secondary specialist: `hardware`
 - Runtime knowledge: `component-test/knowledge/allcan-led-esp-flash-tool-crash.md`
-- Pattern: ALLCAN-LED ESP/WLED flash tool exits or crashes while GUI is configured for `Wled-esp8266` / `ESP8266`. Separate GUI wrapper failure from actual ESP flashing by running the visible `esptool.exe` command directly; if `Hash of data verified` appears, inspect packaged runtime, subprocess handling, port/baud arguments, and crash logs before blaming target hardware or CAN.
+- Pattern: ALLCAN-LED ESP/WLED GUI exits during chip detection and its PyInstaller parent may report `-1073740940` / `0xC0000374` (`STATUS_HEAP_CORRUPTION`). Treat process integrity as a separate stage from ESP serial flashing: preserve the exit code, capture WER/full dump and faulting stack, then run a same-board GUI/CLI matrix for esptool version, baud, packaging, command and reset behavior. Direct write/hash/reset success deprioritizes blanket target/image/port failure but does not prove the GUI fixed or the firmware operational; do not blame a visible DLL or CAN without evidence.
 
 ## `omniflow.component_test.allcan_dm_dirty_floor_code_loss`
 
@@ -58,18 +58,18 @@
 
 - Product line: `omniflow`
 - Corpus: `component-test`
-- Primary specialists: `embedded-software`, `can-bus`
-- Secondary specialists: `mantis-handling`, `vision-media`
+- Primary specialists: `embedded-software`, `hardware`
+- Secondary specialists: `mantis-handling`; add `can-bus` for bus-specific command/communication evidence and `vision-media` for original setup/scope media.
 - Runtime knowledge: `component-test/knowledge/allcan-dm-flash-power-cycle-reset.md`
-- Pattern: Mantis 3.0 / C144 ALLCAN-DM SD-card update is interrupted because whole-machine power-on causes the power baseboard to perform a secondary power-on and restart DM. Stabilize DM power with independent 24V or controlled baseboard power commands before blaming firmware image, SD card, or CAN.
+- Pattern: G楼/C144 Mantis 3.0 ALLCAN-DM SD-card update reportedly becomes abnormal when the power-baseboard secondary event restarts DM. First isolate the exact update stage and correlate rail/current/reset/boot reason with baseboard state. External 24V requires baseboard-feed isolation and no-backfeed checks; controlled commands require acknowledged state and a stable settle window. After interruption, cleanly recover, rewrite, verify/read back, cold boot, and retest. Firmware/card and CAN remain evidence-conditional; the source has no waveform, log, successful workaround proof, or final fix.
 
 ## `omniflow.component_test.motor_drive_emergency_stop`
 
 - Product line: `omniflow`
 - Corpus: `component-test`
-- Primary specialists: `can-bus`, `embedded-software`, `mantis-handling`, `vision-media`
+- Primary specialists: `hardware`, `mantis-handling`, `embedded-software`, `can-bus`, `vision-media`
 - Runtime knowledge: `component-test/knowledge/motor-drive-emergency-stop.md`
-- Pattern: motor/drive does not stop or hold correctly after emergency stop, or descending load generates back-EMF/DC-bus overvoltage. Correlate physical motion, drive parameters, NXP node402 behavior, SocketCAN SYNC/heartbeat, per-node SDO request/response, mapped EMCY/status transitions, and loaded retest evidence; do not equate application timeout with bus-wide loss.
+- Pattern: motor/drive does not stop or hold correctly after emergency stop, or descending load is reported to generate regenerative/DC-bus overvoltage. Correlate calibrated motion and clearance, measurement chain, E-stop/STO/enable/quick-stop, brake command/coil/engagement, DC-link waveform, protection-device rating/wiring/thermal behavior, drive parameters, NXP node402 and SocketCAN evidence, then repeat the original loaded condition. Do not call a lower reported peak safe while alarms remain, and do not equate application timeout with bus-wide loss.
 
 ## `component_test.allcan_s_can_transceiver_failure`
 
@@ -112,16 +112,17 @@
 - Primary specialists: `embedded-software`, `vision-media`
 - Secondary specialists: `scheduler-traffic`, `can-bus`
 - Runtime knowledge: `component-test/knowledge/baffle-raise-pause-completion-flag-recovery.md`
-- Pattern: after baffle robot throw failure and recovery, loading fails because the baffle is raised again. If pause happens before baffle-up completes and the completion flag is only set in movement state, pause/recovery misses the completion event; set completion when the baffle-up state completes and regression-test pause during actuator motion.
+- Pattern: after baffle robot unload failure and recovery, the next Move raises the gate again and receiving fails. Trace physical/drive completion, `BeltGateFSM::Up`, event 20, durable completion-flag write, parent state and next-command decision separately. Source case 0117 attributes the defect to pause before gate-up completion and movement-state-only flag ownership, but its log has no readable pause/flag trace; treat that cause and the source-proposed actuator-owned completion fix as source-supported until code/runtime proof exists.
+- Evidence boundary: failure video identifies D002/M111/`ROBOT_UNLOAD_ERROR`; follow-up video is a separate D004 run. Attached HEX shares commit/build strings with the log but conflicts on displayed version. Neither one follow-up clip nor `已验证修复` proves same-device repeated regression or deployment identity.
 
 ## `omniflow.component_test.lift_motor_enable_fail_encoder_c90`
 
 - Product line: `omniflow`
 - Corpus: `component-test`
-- Primary specialists: `embedded-software`, `vision-media`
-- Secondary specialists: `can-bus`, `hardware`
+- Primary specialists: `hardware`, `embedded-software`, `vision-media`
+- Secondary specialist: `can-bus` when a drive or fieldbus trace exists
 - Runtime knowledge: `component-test/knowledge/lift-motor-enable-fail-encoder-c90.md`
-- Pattern: dual-motor lift reports `D端提升机电机2使能失败` while the servo drive displays `Er.C90`. Treat it as encoder communication/intermittent connector/EMI branch first; power-cycle recovery argues against confirmed permanent wire break but does not close the case without connector, cable, grounding, parameter, and retest evidence.
+- Pattern: dual-motor lift reports `D端提升机电机2使能失败` while the servo drive displays `Er.C90`. Start at the encoder connector and moving harness, then signal integrity/grounding, cable identity, parameters, and endpoint hardware. Power-cycle recovery does not exclude an intermittent open or confirm EMI; closure requires preserved as-found evidence and repeated lift-motion verification.
 
 ## `omniflow.component_test.baffle_motor_can_communication_loss`
 

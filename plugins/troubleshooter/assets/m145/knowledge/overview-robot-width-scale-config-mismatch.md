@@ -1,69 +1,108 @@
-# Overview Robot Width Scale Config Mismatch
+# Overview Robot Width Geometry And Config Provenance
 
 ## Symptoms
 
-- M145 / OmniSort overview page shows robot icons wider than slot/grid cells.
-- The source says robot width configuration was checked and appeared normal.
-- Screenshots show robot physical/config width values such as `机器人宽 (mm) = 674` and runtime config such as `positionMap.shuttleWidth = 0.674`.
+- An OmniSort overview map draws the robot glyph wider or narrower than a
+  slot/grid cell.
+- The page may otherwise show robots online/running with no alarm or physical
+  motion symptom.
+- A table or config screenshot may appear numerically plausible but belong to
+  a different model, project, process, revision, or runtime snapshot.
 
 ## Fault Tree
 
-1. Separate display geometry from motion geometry.
-   - In `m145-pt-0156`, the visible symptom is on the Sort Control System overview page; no robot motion, collision, or loading failure is locally documented.
-   - If the robot runs normally and only the icon is too wide, prioritize frontend/map rendering and config transformation.
-2. Check parameter-table to runtime-config unit conversion.
-   - Local parameter-table screenshot shows `机器人宽 (mm) = 674`.
-   - Local config screenshot shows `positionMap.shuttleWidth: 0.674`.
-   - These are consistent if the renderer expects meters, so do not stop at "width config is wrong".
-3. Compare icon width against grid geometry.
-   - Inspect `horizontalTrackLength`, `verticalTrackLength`, `gridCountInOneTrackSide`, slot/grid width, canvas/SVG scale, zoom level, and CSS transform.
-   - Check whether robot width is drawn in the wrong axis, double-scaled, treated as pixels instead of meters, or compared to a grid cell using a different unit.
-4. Confirm model/version selection.
-   - The parameter-table note says large fixed parameter `655`, while the highlighted value is `674`; verify whether M145 should use `674`, `655`, or a model-specific override.
-5. Root cause remains blocked until raw config and frontend/runtime payload prove the exact mismatch.
+1. Separate display geometry from runtime/physical geometry.
+   - Reproduce at a recorded map zoom and capture robot and slot dimensions in
+     the same rendered frame.
+   - Check physical clearance, station alignment, path execution, and
+     reservation behavior. If those are normal, prioritize the overview data
+     and rendering chain.
+2. Prove configuration provenance before comparing values.
+   - Identify the target project/site, robot model, running process/container,
+     effective config path/hash, and loaded revision.
+   - Capture the API/WebSocket payload used by the same frontend snapshot.
+   - A screenshot whose path names another project is an evidence mismatch,
+     even when its value looks plausible.
+3. Reconcile model width.
+   - Compare drawing/physical width, selected model preset, parameter-table
+     value, and approved overrides.
+   - If the selected value differs from preset notes, require an explicit
+     model or customization rationale.
+4. Trace the full geometry chain.
+   - Compare physical/model width -> effective runtime width -> slot/grid
+     geometry -> rendered pixels.
+   - Verify units (`mm`, `m`, pixels), orientation/axis, coordinate system,
+     map scale, page/map zoom, and device pixel ratio.
+   - Check stale payload/cache, fixed CSS dimensions, double conversion, wrong
+     axis, and separate scale functions for robots and cells.
+5. Close the fault with controlled before/after proof.
+   - Record the exact config/payload/code change.
+   - Reproduce at the same zoom and verify both visual geometry and any
+     scheduler/motion geometry that was in scope.
 
 ## Evidence Needed
 
-- Raw `rcs_config.json`, not only screenshot, including full `positionMap`.
-- Frontend/API payload consumed by the overview page for `shuttleWidth`, track lengths, grid counts, and zoom.
-- Renderer code or config mapping that converts meters/mm to pixels.
-- Slot/grid width definition and physical/logical cell dimensions.
-- Browser zoom/device pixel ratio and whether the screenshot is affected by page zoom.
-- Before/after fix screenshot and commit/config diff.
+- Target process-effective config, path, hash/revision, and load provenance.
+- Exact robot model/preset, physical width, and approved override.
+- Runtime/API geometry payload consumed by the overview page.
+- Slot/grid logical dimensions and the renderer's unit/axis/pixel formula.
+- Map/page zoom and device-pixel-ratio state from the same rendered frame.
+- Before/after screenshot plus config/code diff and operational validation.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/needs-assets/m145/0156-NExQwYVYKixaUMk5iPLcrArUnAh-2026-06-11-M145界面概览图机器人宽度不对.md`.
-- Local overview screenshot: `assets/m145-pt-0156/retry-image-001-B8Lhb298so4wKFxAlbqcAvIsnqg.png`.
-- Local parameter screenshot: `assets/m145-pt-0156/retry-image-002-MXnXbbjSio8trDxQPwWc0F1LnPd.png`.
-- Local config screenshot: `assets/m145-pt-0156/retry-image-003-EdYwbEH8zo4XPQx2kaccpoHDnlf.png`.
-- Search terms: `shuttleWidth`, `positionMap`, `horizontalTrackLength`, `verticalTrackLength`, `gridCountInOneTrackSide`, `机器人宽`, `格口宽度`, `overview`, `canvas`, `scale`.
+- Effective `rcs_config.json` or equivalent runtime geometry source.
+- Process startup logs that identify config path and revision.
+- API/WebSocket payload containing `shuttleWidth`, slot/grid dimensions, track
+  geometry, model identity, and zoom/scale inputs.
+- Frontend canvas/SVG/CSS geometry code and model/preset mapping.
+- Search terms: `shuttleWidth`, `positionMap`, `gridCountInOneTrackSide`,
+  `horizontalTrackLength`, `verticalTrackLength`, `机器人宽`, `格口宽度`,
+  `map scale`, `zoom`, `runtime geometry payload`, `config provenance`.
 
 ## Likely Causes
 
-- Frontend overview renderer uses a different unit or scale than `positionMap.shuttleWidth`.
-- Slot/grid width and robot width are converted from different coordinate systems.
-- Runtime service or frontend cache reads stale geometry despite the screenshot showing the expected config.
-- Model-size selection is ambiguous because the parameter table note and highlighted value do not agree.
+- Robot and slot geometry are converted through different units, axes, or
+  coordinate systems.
+- The frontend uses stale/cached geometry or a fixed pixel width.
+- The wrong model/preset or a stale custom override supplies robot width.
+- Investigation compares a config from another project or non-effective path.
+- Scale or zoom is applied twice to one glyph type or omitted for another.
+
+These are branches to test, not root-cause claims.
 
 ## Exclusion Checks
 
-- Do not diagnose scheduler hardlink/config-loss unless command payloads or robot physical/map position diverge.
-- Do not diagnose CAN gateway or IO function-code compatibility unless missing buttons or IO controls are involved.
-- Do not diagnose mechanical width or collision without physical clearance, collision, loading, or motion evidence.
-- Do not claim frontend renderer root cause from screenshots alone; require raw payload and scale calculation.
+- Do not call a width config correct or incorrect until project, model,
+  process, path, revision, and runtime payload provenance match.
+- Numeric equivalence such as `674 mm == 0.674 m` proves only unit conversion;
+  it does not prove that either value belongs to the target runtime.
+- Do not claim a frontend defect without the consumed payload and rendering
+  calculation.
+- Do not route to CAN, IO, mechanics, or motion control without physical,
+  command, reservation, collision, or alignment evidence.
+- Do not compare pixel widths from screenshots captured at different zoom or
+  scale states.
 
 ## Confirmed Examples
 
-- None. `m145-pt-0156` is evidence-limited but useful as a diagnostic pattern.
+- None. No reviewed case currently proves the initiating component and fix.
 
 ## Unresolved Examples
 
-- `m145-pt-0156`: overview screenshot shows M001/M002/M003 robot icons wider than slot/grid cells. Parameter screenshot shows `机器人宽=674mm`, and config screenshot shows `shuttleWidth=0.674`; root cause is not proven because raw config, runtime payload, renderer code, grid width definition, and fix result are missing.
+- `m145-pt-0156`: the M145 overview at `2026-06-11 18:01:15` visibly draws
+  `M001/M002/M003` wider than adjacent slot cells. A parameter table shows
+  `674 mm` while its note lists `480/549/655`; a separate screenshot shows
+  `shuttleWidth: 0.674` but visibly comes from
+  `Downloads/M147/rcs_config.json`. Therefore the M145 effective width,
+  renderer input, root cause, and fix remain unknown.
 
 ## Specialist Routing
 
-- Start with `scheduler-traffic` for map/config/runtime geometry and site/grid definitions.
-- Add `vision-media` to inspect screenshots and compare rendered icon width to grid width.
-- Add `embedded-software` only if the running service loads stale config or publishes wrong geometry to frontend.
-
+- Start with `scheduler-traffic` for project/site geometry, effective config,
+  runtime payload, slot definitions, and reservation scope.
+- Add `vision-media` to verify same-frame glyph/cell geometry and zoom state.
+- Add `embedded-software` when process config loading, model mapping, or
+  geometry publication is implicated.
+- Escalate to `robot-motion` or mechanical investigation only when physical or
+  scheduler geometry is also abnormal.

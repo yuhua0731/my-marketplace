@@ -1,73 +1,107 @@
-# Lift To Feeder Transfer Light Curtain Missing Causes Parcel Lost
+# Lift-To-Feeder Transfer Detector Missing Or Uncommissioned
+
+status: runtime diagnosis for parcel-loss alarms when an M111 lift/feeder transfer detector is absent or its detection chain is incomplete
 
 ## Symptoms
 
-- Mini / M111 feeder retrofit or new feeder installation.
-- The lift module and feeder transfer boundary lacks a Keyence light-curtain sensor.
-- During throwing, the parcel reaches the `拉锯段` and the system reports `包裹丢失`; throwing cannot continue.
-- Installing the missing light curtain restores normal feeder supply.
+- A Mini/M111 feeder installation or retrofit cannot complete throwing.
+- The packet reports a missing Keyence light curtain or other parcel-presence detector at the lift-to-feeder boundary.
+- `包裹丢失` appears when a parcel reaches the source-named `拉锯段`.
+- Operation is reported normal after a detector is installed or commissioned.
+
+## Evidence Boundary
+
+- A photo with red boxes or apparently empty mounting areas localizes the physical inspection. It does not prove the project design requirement, detector model/topology, complete absence, wiring state, or causal mechanism.
+- Alarm text and operator chronology do not identify the exact missing input edge or package-tracing predicate without synchronized input and state logs.
+- Normal operation after an installation change supports the altered detection boundary operationally. It does not prove a sole cause or durable fix without the exact change and controlled post-change evidence.
+- `光幕` can mean a process-presence detector or a safety-rated protective device. Identify the model and intended function before applying safety semantics.
 
 ## Fault Tree
 
-- Confirmed branch: missing transfer light-curtain coverage.
-  - In `m111-pt-0033`, the source explicitly says no Keyence light-curtain sensor was installed between the lift module and feeder.
-  - The local image shows the lift-module / feeder transfer area with red boxes marking the side positions around the transfer boundary.
-  - The source resolution says the feeder worked normally after installing the light curtain.
-- Likely branch: package-tracing state loses the parcel-presence handoff between lift and feeder.
-  - The alarm appears when the parcel reaches the `拉锯段`, which is consistent with an expected sensor transition missing at the transfer boundary.
-- Blocked confirmation branch: controller logs and sensor-state proof.
-  - No local feeder log, CANIO input trace, wiring drawing, or post-fix validation image/log is available.
+1. **Design requirement and identity**
+   - Verify project/revision drawing, BOM, IO table, work instruction, detector function, model, topology, and required coverage.
+   - Do not label an empty-looking location defective without the approved design reference.
+2. **Physical presence and coverage**
+   - Inspect both sides, brackets, emitter/receiver/reflector arrangement, beam/field path, dead zones, parcel trajectory/height, transfer gap, and obstruction.
+   - Distinguish absent hardware from obscured, incomplete, displaced, or wrong-location coverage.
+3. **Power, wiring, and alignment**
+   - Verify supply, ground, polarity, connector, cable, indicator, alignment, output type, and a raw local transition.
+   - A device body in a photo does not prove it is powered, aligned, wired, or producing the expected output.
+4. **IO mapping and transport**
+   - Trace the output through its exact controller/CANIO channel, active level, debounce, timestamp, device-location definition, and effective deployed config.
+   - Inspect raw CAN only when physical identity and mapping are established and transport remains suspect.
+5. **Package-tracing sequence**
+   - Align parcel position and motion with detector edges, lift/feeder states, `拉锯段`, `包裹丢失`, command ownership, and recovery.
+   - Use the event dictionary/code to separate missing detection from an actual slipped, jammed, or lost parcel.
+6. **Adjacent branches**
+   - Existing but mispositioned sensors: measure order/coordinates and compare effective `sensor.json`.
+   - Physical transfer loss: inspect belt motion, gap, guides, parcel dimensions/orientation, slip, jam, and containment.
+   - Stale package state or task ownership: inspect only after the detector chain is proven.
+7. **Closure**
+   - Preserve the approved as-built detector and IO/config identity.
+   - Repeatedly test representative parcel sizes, positions, speeds, starts/restarts, and recovery paths with correct input/state sequence and no false parcel-loss alarm.
 
 ## Diagnostic Rules
 
-- For Mini/M111 `包裹丢失` during throw at the `拉锯段`, verify the physical light-curtain coverage at the lift-module to feeder transfer before tuning software.
-- If the Keyence light curtain is absent at this boundary, treat the case as an installation/design coverage gap, not as a robot dispatch, scheduler, or `sensor.json` position issue.
-- After adding the light curtain, verify:
-  - sensor power/alignment;
-  - controller/CANIO input toggles when a parcel crosses;
-  - feeder package-tracing log no longer reports parcel lost at the transfer;
-  - a real throw test completes feeder supply.
-- Keep missing light curtain distinct from mispositioned light curtain:
-  - missing sensor coverage -> install/commission the transfer detector;
-  - existing sensors but slide/multi-package/length errors -> inspect `/etc/station_config/sensor.json` and physical sensor order.
+- Confirm required physical detector presence and coverage before changing `sensor.json`, software, scheduler, or robot behavior.
+- Separate physically absent, present-but-unpowered, misaligned, unwired, wrong-polarity, wrongly mapped, electrically stale, and software-ignored states.
+- Treat annotated photos as location evidence, not design, identity, electrical, or causal proof.
+- Correlate raw detector edges with package-tracing transitions; `包裹丢失` alone cannot name the missing edge or predicate.
+- Keep missing physical coverage distinct from existing-sensor position/order configuration mismatch.
+- Identify process-versus-safety function before bypass, reset, coverage, or acceptance decisions.
+- Treat restoration after installation as operational evidence, not complete root-cause proof, until the exact change and controlled before/after tests are preserved.
+- Close only with approved hardware/mapping, input traces, end-to-end parcel tests, restart/recovery checks, cycle count, and recurrence window.
 
 ## Evidence Needed
 
-- Feeder package-tracing logs around `包裹丢失`.
-- CANIO or controller input trace for the transfer light-curtain signal before and after installation.
-- Electrical drawing / IO table showing the expected Keyence light-curtain position and input mapping.
-- Post-fix image or video showing the installed light curtain and parcel crossing test.
+- Project/revision drawing, BOM, IO table, work instruction, commissioning checklist, detector model/manual, and process-versus-safety classification.
+- Full transfer-interface photos before and after installation with readable device, bracket, connector, wiring, node/channel, and coverage identity.
+- Named supply/ground/polarity measurements, indicator/alignment state, raw local output, controller/CANIO input, active level, debounce, and timestamps.
+- Effective IO/config files and hashes, including detector location/order and `sensor.json` only when that branch applies.
+- Synchronized parcel video, feeder/lift logs, detector edges, package-tracing state, alarm code/dictionary, and recovery sequence.
+- Exact installation/change record plus repeated post-change parcel matrix, cycle count, restart/recovery result, and recurrence duration.
 
 ## Logs And Files To Inspect
 
-- Feeder package-tracing log around `包裹丢失`, `拉锯段`, `package lost`, `lost package`, `length_sensor_state`, and transfer sensor events.
-- CANIO / sensor input state logs for the added Keyence light curtain.
-- IO table, installation drawing, and wiring record for the lift-to-feeder transfer detector.
+- Feeder/package tracing around `包裹丢失`, `拉锯段`, `package lost`, parcel arrival/departure, detector edge, state transition, and recovery.
+- Raw controller or CANIO input state with physical channel identity, active level, debounce, and timestamp.
+- Project IO definition, device-location mapping, deployed configuration/hash, and relevant `sensor.json` diff when sensors already exist.
+- Electrical drawing, BOM, detector manual, wiring/pinout, supply measurements, alignment/indicator capture, and commissioning record.
+- Synchronized before/after parcel-transfer video and repeated acceptance record.
 
 ## Likely Causes
 
-- Keyence light curtain omitted during the new feeder installation or retrofit.
-- Transfer detection point not covered by any installed sensor, leaving the package-tracing state machine without the expected parcel-presence transition.
-- IO table, installation checklist, or commissioning checklist did not enforce the lift-to-feeder boundary detector.
+- A required transfer-presence detector was omitted from installation or retrofit.
+- Detector hardware exists but is unpowered, unwired, wrong-polarity, misaligned, obstructed, or outside the parcel path.
+- Physical input is mapped to the wrong controller/CANIO channel, active level, debounce, or effective device-location/config entry.
+- Existing sensor coordinates/order do not match physical transfer geometry.
+- An actual parcel slip, gap entry, jam, belt-motion problem, or stale package state produces the same alarm while the detector chain is healthy.
 
 ## Exclusion Checks
 
-- Exclude feeder sensor-position configuration only after verifying all required light curtains are physically present and controller input states toggle.
-- Exclude robot or scheduler root cause when installing the missing light curtain restores normal feeder supply.
-- Exclude J5/J6 feeder panel power wiring unless the immediate evidence is sensor port no-voltage rather than absence of the sensor at the boundary.
-- Exclude workstation/WLED routing; this is feeder/lift transfer detection.
+- Do not call the detector missing from one annotated or incomplete photo without design and full-interface evidence.
+- Do not claim the exact package-tracing mechanism without synchronized input/state logs or code/event semantics.
+- Do not start with `sensor.json` position tuning while required physical presence and input coverage remain unproved.
+- Do not route to feeder-panel J5/J6 power without named connector voltage/wiring evidence.
+- Do not prioritize robot, scheduler, CAN, or communication branches without their own command, task, channel, or transport evidence.
+- Do not treat the term `光幕` as proof of a safety-rated device.
+- Do not call one reported normal supply result durable closure.
 
 ## Confirmed Examples
 
-- `m111-pt-0033`: Mini M111 new feeder installation lacked the Keyence light curtain between the lift module and feeder. During throwing, parcels reached the `拉锯段` and triggered `包裹丢失`, preventing throwing. The source states that after installing the light curtain, feeder supply was normal.
+- A source packet may report a required lift-to-feeder detector absent, parcel loss at a named transfer segment, and normal supply after detector installation. Together these facts support the missing/uncommissioned detection-boundary route operationally, while the exact design, input sequence, and durability remain to be proved.
 
 ## Unresolved Examples
 
-- `m111-pt-0033`: missing feeder logs, CANIO input traces, IO/wiring drawing, and post-fix media keep the controller-side confirmation blocked, even though the operational resolution is clear.
+- An annotated transfer photo without readable detector identity, wiring, design reference, package motion, alarm, or post-install state cannot distinguish omission from incomplete coverage, power/alignment/mapping failure, or an unrelated package-loss branch.
+
+## Search Terms
+
+`Mini M111`, `新增供包机`, `提升模组`, `供包机`, `转接边界`, `光幕未安装`, `光幕缺装`, `传感器缺装`, `基恩士光幕`, `检测覆盖`, `拉锯段`, `包裹丢失`, `投不了包`, `package lost`, `transfer detector`, `parcel presence`, `CANIO input`, `sensor mapping`, `sensor.json`.
 
 ## Specialist Routing
 
-- Start with `vision-media` for physical detector presence, coverage, bracket position, and parcel-crossing path.
-- Use `embedded-software` for feeder package-tracing state and transfer sensor event interpretation.
-- Add `can-bus` or CANIO review only if the sensor is present but input state does not toggle or is mapped incorrectly.
-- Add `scheduler-traffic` only if package ownership or throw task state remains inconsistent after transfer detection is verified.
+- Start with `hardware` for detector identity, function, supply, wiring, polarity, alignment, output type, and controller input chain.
+- Use `vision-media` for physical presence/coverage, parcel path, annotation limits, and synchronized transfer sequence.
+- Use `embedded-software` for IO mapping, effective config, package-tracing state, event semantics, and recovery ordering.
+- Add `can-bus` only after physical node/channel identity when a CANIO input or transport fault remains.

@@ -1,87 +1,99 @@
-# WMS mult-led Color Override Ignored
+# WMS mult-led Color Accepted But Not Applied
 
 source_set: `problem-tracking-unknown-pt-0026`
-case_count: 1 WMS/WCS batch light-strip color override case
-status: runtime routing rules for `/wms/common/mult-led` requests that return success while the physical wall light-strip color stays on the default/green path instead of the requested color
+case_count: 1
+status: runtime guidance for accepted `/wms/common/mult-led` requests whose physical wall-light color does not follow the requested value
 
 ## Symptoms
 
-- WMS sends `POST /wms/common/mult-led`.
-- Request body includes target wall/cell data and `color`.
-- HTTP/API response succeeds.
-- Physical wall light-strip color remains green or otherwise does not follow the requested color.
-- Source context says M123 installed an M131 version.
+- WMS/WCS sends `POST /wms/common/mult-led` with a wall target, index, `color`, and `isTwinkle`.
+- HTTP/API response is successful.
+- Two distinct requested color values can leave the same predominantly green wall-light pattern.
+- The affected lights remain illuminated; this is a wrong-state problem, not a total power-loss symptom.
+
+## Evidence Boundary
+
+- Directly observed: one request cycle uses `index: 4, color: 4`, another uses `index: 4, color: 1`, both return HTTP 200/`success: true`, and the later physical observations remain predominantly green.
+- Directly observed: a supplied code comparison changes both visible actuator-branch assignments from `color = ...` to `_color_ = color = ...`; expressions and conditions do not change.
+- Source claim: M123 installed an M131 version, the defect was a code bug, and the action was to modify code.
+- Not proven: actual resolved target IDs, enum meanings, downstream field consumption, emitted controller payload, exact deployed root cause, and post-fix success.
 
 ## Fault Tree
 
-1. Confirm request success is not command correctness.
-   - Video frame shows a successful response for `/wms/common/mult-led`.
-   - HTTP 200 only proves request handling, not the final light command color.
-2. Confirm physical symptom.
-   - Video frames show multiple wall light strips lit green after the request; only a small segment appears red/non-green.
-   - This is wrong-color behavior, not total light-strip outage.
-3. Inspect version/config context.
-   - Source says M123 installed M131 version.
-   - Check whether the version changes WMS color constants, wall layout, actuator mode, or full-box override behavior.
-4. Inspect actuator color resolution code.
-   - Screenshot shows the relevant branch under `businessInstance.isActuator && !throwFail`.
-   - It sets `twinkle = isTwinkleByWms`.
-   - The visible color path includes `isColorByWms || colorInfo.DOWN`.
-   - Full-box override can set color to `colorInfo.FULL`.
-5. Confirm generated device command.
-   - Compare request `color`, resolved runtime `color` / `_color_`, and actual payload sent to WLED/HLED controller.
+1. Resolve request identity and target semantics.
+   - Record actual `systemId`, `wallId`, `index`, color enum, `isTwinkle`, and target physical segment.
+   - Do not use unresolved client templates as final request evidence.
+2. Separate API acceptance from output correctness.
+   - HTTP 200 and `success: true` show handler acceptance only.
+   - Continue through runtime resolution, command generation, controller acknowledgement, and physical output.
+3. Compare input and parallel color-state fields.
+   - Capture request `color`, `isColorByWms`, resolved `color`, and `_color_`, including type and value.
+   - Identify which field the downstream WLED/HLED command actually consumes.
+4. Traverse every actuator override branch.
+   - Inspect `businessInstance.isActuator`, `throwFail`, `colorInfo.DOWN`, `isFull`, `isCoverFullBoxColorWhenActuatorMode`, and `colorInfo.FULL`.
+   - Confirm `color` and `_color_` remain equal after each applicable branch.
+5. Verify emitted command and target mapping.
+   - Capture the exact WLED/HLED payload, controller acknowledgement, index-to-segment mapping, and observed target color in one window.
+6. Bound version and configuration differences.
+   - Compare exact M123/M131 build identity, color constants, feature flags, wall layout, and actuator/full-box settings.
+7. Close with a regression matrix.
+   - Exercise colors `1` and `4`, multiple indices, default/down/full-box conditions, normal operation, and restart/reload boundaries.
 
 ## Diagnostic Rules
 
-- For `/wms/common/mult-led` color-not-effective symptoms, inspect WMS/WCS color resolution before replacing light strips or chasing CAN/network.
-- Preserve request body fields `systemId`, `wallId`, `index`, `color`, and `isTwinkle`, plus response body and observed light color.
-- Capture runtime values for `isColorByWms`, `color`, `_color_`, `colorInfo.DOWN`, `colorInfo.FULL`, `isFull`, and `isCoverFullBoxColorWhenActuatorMode`.
-- Verify whether `isColorByWms || colorInfo.DOWN` collapses an explicit WMS color into a boolean/default value or lets `colorInfo.DOWN` win.
-- Treat project-version mismatch as a configuration branch: compare M123/M131 color constants and actuator/full-box feature flags.
+- Pair each request with resolved runtime fields, emitted payload, acknowledgement, and physical target color; an API response alone is not closure.
+- When `color` and `_color_` coexist, log both before and after every assignment branch and locate the downstream consumer.
+- Treat the supplied `_color_ = color = ...` change as a strong state-synchronization candidate, not a confirmed root cause or verified repair.
+- Preserve actual target IDs and enum meanings. A visible red or green segment cannot be mapped to `index` or `color` without the product mapping.
+- Prioritize server-side mapping/state/command generation when active lights retain one state after two distinct accepted colors.
+- Treat cross-project version installation as a branch to verify, not proof of incompatibility.
 
 ## Evidence Needed
 
-- WMS/WCS logs around request parsing and light command generation.
-- Runtime variable dump or debug logs for the color resolution block.
-- Device-side WLED/HLED command payload and acknowledgement.
-- Full source diff and test case for `/wms/common/mult-led` color override.
-- Post-fix video showing requested color changes all intended wall cells.
+- Backend logs covering request resolution, color-state assignments, branch conditions, and command generation.
+- Runtime values and types for `isColorByWms`, `color`, `_color_`, `colorInfo.DOWN`, `colorInfo.FULL`, `isFull`, `isCoverFullBoxColorWhenActuatorMode`, `businessInstance.isActuator`, and `throwFail`.
+- Actual `systemId`, `wallId`, `index`, color-enum mapping, and target-segment mapping.
+- Exact emitted WLED/HLED payload, controller acknowledgement, and device-side log.
+- Repository/commit/full diff, deployed build identity, and automated tests for all assignment branches.
+- Post-fix physical retest for colors `1` and `4`, multiple indices, full-box/default paths, normal path, and restart/reload.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/problem-tracking-unknown/0026-XdAYwsDnHibDO7kmDXkcELddnuf-2026-04-14-灯带批量控制接口-wms-common-mult-led-其-color-不生效.md`.
-- Local image: `assets/problem-tracking-unknown-pt-0026/001-image-12578a05140d.png`.
-  - 2012 x 380 PNG.
-  - Shows code diff around `businessInstance.isActuator`, `isTwinkleByWms`, `isColorByWms || colorInfo.DOWN`, `_color_`, `colorInfo.FULL`, and `isCoverFullBoxColorWhenActuatorMode`.
-- Local video: `assets/problem-tracking-unknown-pt-0026/002-source-QLcJboa9BoryHQxnPCpchcjrnth.qt`.
-  - QuickTime/H.264/AAC, 19.267 seconds, 960 x 540, 3,076,681 bytes.
-  - Representative frames show the `/wms/common/mult-led` request with `color: 1`, success response, and wall light strips remaining mostly green.
-- Search terms: `problem-tracking-unknown-pt-0026`, `M123`, `M131`, `灯带批量控制接口`, `/wms/common/mult-led`, `mult-led`, `color不生效`, `isColorByWms`, `colorInfo.DOWN`, `colorInfo.FULL`, `_color_`, `isFull`, `isCoverFullBoxColorWhenActuatorMode`, `businessInstance.isActuator`, `throwFail`.
+- WMS/WCS access and application logs for `/wms/common/mult-led`, including resolved request variables and response correlation ID.
+- Debug snapshots around `isColorByWms`, `color`, `_color_`, actuator/full-box conditions, and the command-builder input.
+- WLED/HLED outbound command logs, controller acknowledgement, target wall/index map, and device-side state logs.
+- Exact service build metadata, configuration/color-enum tables, source commit/diff, and branch-level tests.
+- Timestamp-aligned video or现场记录 showing the requested value and intended physical segment before and after the correction.
 
 ## Likely Causes
 
-- WMS-requested `color` is overwritten by default/down color logic in actuator mode.
-- Full-box override or version-specific configuration applies after WMS color parsing.
-- M123 running an M131 version exposes a mismatch in color constants or feature-flag defaults.
+- Strong candidate: the command path consumes a parallel color-state field that was not synchronized when the visible local `color` changed.
+- Competing branch: input color enum, wall/index, or target-segment mapping resolves differently from the operator's expectation.
+- Competing branch: default/down/full-box logic changes the resolved color on a branch not visible in the limited image.
+- Competing branch: M123/M131 build or configuration changes color constants or actuator/full-box behavior.
+- Lower-priority branch: the emitted payload is correct but the intended controller/segment does not apply it.
 
 ## Exclusion Checks
 
-- Do not diagnose robot `ALLCAN-LED` firmware/state mapping unless the evidence is robot body lights and robot runtime states.
-- Do not diagnose workstation WLED reboot/power loss when the lights stay illuminated and only color selection is wrong.
-- Do not diagnose network/API transport when `/wms/common/mult-led` returns success; continue into command payload/color mapping.
-- Do not close on UI/API success without comparing requested color, generated command color, and physical light output.
+- Do not route wall/workstation light strips to robot-body `ALLCAN-LED` state-color diagnosis.
+- Do not diagnose total WLED/HLED power loss while the strips remain illuminated.
+- Do not call default/full-box overwrite confirmed from the presence of those expressions alone.
+- Do not assume `_color_` is the downstream command field without runtime or source context.
+- Do not treat a persistent red segment as proof that either requested color worked until target mapping is known.
+- Do not replace hardware until a correct payload is proven to reach the intended controller/segment without expected output.
+- Do not close on the supplied code image or source `修改代码` statement without deployed-code and post-fix evidence.
 
 ## Confirmed Examples
 
-- `problem-tracking-unknown-pt-0026`: M123 installed M131 version. `/wms/common/mult-led` `color` does not take effect; after changing to another color, wall grid lights remain green. Source analysis says code bug, action/resolution says modify code, and the screenshot points to actuator color assignment around `isColorByWms || colorInfo.DOWN`.
+- An accepted batch-light request used `index: 4` with `color: 4`, then `color: 1`; both physical checks remained predominantly green. The supplied code image synchronized `_color_` with `color` in two actuator branches, making parallel state divergence the first code-level check while leaving root cause and repair unconfirmed.
 
 ## Unresolved Examples
 
-- `problem-tracking-unknown-pt-0026`: no raw logs, runtime variable dump, device command payload, full source diff, or post-fix retest is local.
+- The actual target IDs, enum mapping, target segment, runtime values, downstream consumer, emitted payload, exact build/commit, and post-fix result remain unknown.
 
 ## Specialist Routing
 
-- Start with `workstation` for WLED/HLED wall light behavior and visible color verification.
-- Add `embedded-software` for color mapping/code-path review.
-- Add `scheduler-traffic` only for WMS/WCS API integration and wall/cell targeting.
-- Add `vision-media` for video/frame inspection of actual light color.
+- Start with `workstation` for wall WLED/HLED target and physical-state validation.
+- Add `embedded-software` for request-to-runtime state and command-generation analysis.
+- Add `scheduler-traffic` for WMS/WCS endpoint and target-identity correlation.
+- Add `vision-media` when physical segment/color evidence must be read from video.

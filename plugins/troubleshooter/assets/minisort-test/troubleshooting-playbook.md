@@ -13,7 +13,8 @@ Use this as the human-readable entrypoint before specialist routing.
 
 ## Route Order
 
-- Reboot, shutdown, charging, low voltage: embedded-software first, then can-bus/scheduler/network.
+- Reboot, shutdown, or low voltage without a charger context: embedded-software first, then direct power/CAN/network evidence.
+- Robot stationary at a charging coordinate while battery falls: hardware contact/power and embedded telemetry first, then vision-media; scheduler and boost/CAN remain evidence-conditional.
 - Shutdown blocked after robot lock/manual lock: scheduler-traffic first, then embedded state-machine only if logs show command/state failure.
 - DM code loss, deviation, angle, collision precursor: robot-motion first, then embedded/can-bus/media.
 - Disconnect, AP, MQTT, Kafka, RVS, site-wide service symptoms: network-infra first.
@@ -58,47 +59,107 @@ Knowledge file: `docs/minisort-test/knowledge/baffle-motor-gear-ratio-accdec-sdo
 
 - `minisort-test-pt-0100`: exact requested/accepted values, successful readback, failure-time command/state trace, and logged long-run retest remain unavailable; the source diagnosis is consistent and likely, not independently reconstructed end to end.
 
-## Conical Screw Belt Edge Baffle Gap Jam
+## Head-Heavy Item Belt-Edge Containment Failure
 
 Knowledge file: `docs/minisort-test/knowledge/conical-screw-belt-edge-baffle-gap-jam.md`
 
 ### First Checks
 
-- Confirmed branch: the problematic object geometry is head-heavy and directionally unstable.
-  - Source text says the screw is `头重脚轻（锥形物品）`.
-  - Source text says it easily rotates in place while the robot is running.
-  - Photo `001-image-1266516026a2.jpg` shows a long screw on the belt with the head on one end and a narrow threaded shaft.
-- Confirmed branch: the failure position is the belt edge / baffle-side boundary.
-  - Source text says the object easily slides out to the belt edge during throw-off and gets stuck on the baffle motor.
-  - Photo `002-image-2ac66d64435b.jpg` shows the screw head at the right-side belt edge near the metal baffle/guard gap.
-- Evidence-backed branch: this is a physical handling and media-inspection pattern, not a CANopen parameter failure.
-  - No source text mentions `CO_SDOClientDownload`, `6083`, `6084`, motor ratio, or baffle non-descent.
-  - The failure is object pose/geometry entering a mechanical boundary during throw-off.
-- Blocked branch: full motion sequence and final remediation.
-  - The local video is available, but without `ffmpeg/ffprobe` only a QuickLook representative frame was extracted.
-  - The representative frame shows the MiniSort baffle/throwing scene, but not the exact jam instant.
-  - Source `Analysis`, `Resolution`, and `Actions Taken` are empty or `unknown`.
+### 1. Item admissibility
+
+- Record item length, width/head diameter, shaft/body diameter, mass, center of
+  mass, surface, rolling tendency, aspect ratio, and initial orientation.
+- Compare those values with the approved feeder and robot item envelope.
+- If no envelope exists, treat direct handling as unqualified rather than
+  assuming ordinary rectangular-parcel behavior.
+
+### 2. Media-bounded motion reconstruction
+
+- Mark first visibility, pose change, edge approach, loss of view, final
+  position, and retrieval.
+- Separate direct observations from operator/source descriptions of an unseen
+  interval. An earlier pose change plus a later jam position does not prove the
+  connecting path when the camera misses it.
+- Use a fixed calibrated view when lateral drift, guide contact, or actuator
+  timing is the discriminating evidence.
+
+### 3. End-to-end containment
+
+- Map feeder belt, transfer interface, robot belt, throw boundary, retaining
+  strips, side troughs, guards, actuator/drive envelope, and drop path.
+- Measure each opening against every item feature and possible orientation.
+  Include belt tracking, guide/strip deflection, assembly tolerance, vibration,
+  and the dynamic transfer overlap.
+- A retaining strip on one machine is not continuous containment if an
+  unguarded discontinuity remains at the interface.
+
+### 4. Physical escape versus actuator/control fault
+
+- Prioritize the physical branch when media shows orientation instability and
+  an edge-gap final state.
+- Open motor/CAN/software branches only for baffle non-motion, wrong command
+  timing/state, mapped CAN/SDO errors, abnormal current/torque, or motion
+  profiles correlated to the escape.
+- Final proximity to a source-named motor does not identify that component or
+  prove it failed.
+
+### 5. Containment design maturity
+
+- Current operational containment may be a tray/carrier.
+- A direct-handling redesign requires compatible retaining strips/guides on
+  every relevant machine and a safe transfer overlap.
+- Review new strips/guards for pinch, snag, collision, sensor occlusion,
+  service access, cleaning, jam recovery, fastener retention, and dynamic
+  clearance.
+
+### 6. Validation
+
+- Use the original risk item class and worst orientations, including
+  head-leading/head-trailing and edge-biased placement.
+- Cover normal and worst permitted belt speed, acceleration/deceleration,
+  transfer direction, throw destination, load, and repeated cycles.
+- Acceptance requires no uncontrolled rotation, escape, gap entry, drop, jam,
+  unsafe contact, or abnormal actuator state. Record cycle/sample count and
+  failures.
 
 ### Evidence
 
-- Full frame sequence from before rotation, edge drift, throw-off, and jam.
-- Belt width, side-guide/baffle gap size, baffle motor protrusion, and object dimensions/weight distribution.
-- Test matrix for cylindrical, boxed, spherical, long, head-heavy, and conical items.
-- Before/after evidence for any guide rail, side guard, baffle cover, belt speed, throw timing, or item-orientation fix.
-- Whether the failure repeats only for screws/conical objects or for all small long objects.
+- Item dimensions, mass, center of mass, surface/friction, and supported-item
+  specification.
+- Belt width, speed and acceleration; side-gap, guide, retaining-strip, guard,
+  actuator, and transfer-interface dimensions and tolerances.
+- Fixed-camera video covering the complete pose-change-to-final-contact path.
+- Belt/baffle commands and states, motor current/torque, and mapped errors when
+  an actuator branch remains plausible.
+- Feeder/robot guide design, installation photos, inspection measurements, and
+  same-item before/after test matrix.
 
 ### Exclusions
 
-- Do not route this to `baffle_motor_gear_ratio_accdec_sdo_range` unless logs show SDO aborts on `6083`/`6084` or the baffle does not descend.
-- Do not diagnose scheduler or WRS quantity logic; the symptom is physical object trajectory/jam.
-- Do not blame generic belt speed without visual proof of lateral drift, rotation, or a gap capture point.
-- Do not claim a fix without a post-fix run using the same screw/conical item class.
+- Do not generalize one screw/bolt sample to all parcels or all conical items.
+- Do not claim an unseen edge-entry path was observed.
+- Do not identify an adjacent component as a motor from position alone.
+- Do not start with baffle CAN/SDO tuning unless non-motion or controller
+  evidence supports it.
+- Do not route an OmniSort Mini feeder/robot containment issue to
+  `mantis-handling` merely because it is physical handling.
+- Do not accept one-sided guidance as full transfer-chain containment.
+- Do not claim a tray or dual-strip design fixed the issue without same-item
+  retest evidence.
 
 ### Examples
 
-- `minisort-test-pt-0103`: during Mini drag-chain baffle robot receive/throw testing with screws, the screw was head-heavy and rotated in place while the robot ran. During throw-off it slid toward the belt edge and got stuck near the baffle motor, causing throw failure. Photos show the screw geometry and the screw head positioned at the belt edge near the metal baffle/guard gap.
+- `minisort-test-pt-0103`: current source revision `169` reports a
+  head-heavy/source-defined conical screw item rotating, slipping to the belt
+  edge, and causing throw failure. The original video directly shows pose
+  change around `0.50-1.15 s` and a later stationary side-gap position around
+  `12.6-16.2 s`; two original images show the bolt/screw geometry and final
+  head/shaft relationship at the edge boundary.
 
-- `minisort-test-pt-0103`: full video frame sequence, exact jam timestamp, gap dimensions, item dimensions, fix choice, and post-fix retest are not local.
+- `minisort-test-pt-0103`: the camera does not show exact gap entry or
+  identifiable motor contact. Geometry, motion/command logs, feeder redesign,
+  dual-strip installation, tray retest, and post-change direct-delivery test
+  remain absent.
 
 ## Conveyor External Error Replay Force Unload
 
@@ -106,43 +167,51 @@ Knowledge file: `docs/minisort-test/knowledge/conveyor-external-error-replay-for
 
 ### First Checks
 
-- Confirmed branch: feeder disconnect/reconnect creates an external error at central control.
-  - In `minisort-test-pt-0070`, source analysis says the feeder disconnected at about `11:45`.
-  - The screenshot shows `2026-06-03T11:45:55.280000+0800 ERROR: M143-SITE-1-CONVEYOR: disconnect`.
-  - The same screenshot shows `M143-SITE-1-CONVEYOR: recover` and `set errorCode by server: CONVEYOR RECONNECTED`.
-  - Source analysis calls this external error `外部错误0x06` for `供包机断连`.
-- Confirmed branch: reset clears central-control error state but the feeder can replay the old external error after the next startup.
-  - Source text says test staff reset the system at `13:15` without clicking the force-unload popup.
-  - After reset, central control no longer has the `供包机断连` / `外部错误0x06` error-code record.
-  - On startup, the feeder sends the same `外部错误0x06` back to central control.
-- Confirmed branch: recovery/force-unload cannot close cleanly when the error code is no longer known by central control.
-  - Source analysis says the operator clicked error recovery and force unload started.
-  - Because central control had no matching `供包机断连` error code, the force-unload state could not end and the robot continued force-unloading.
-- Design branch: the preferred durable fix is embedded-side suppression of old external errors across startup.
-  - Source lists three options and states that embedded modification makes the old startup-sent external error stop being pushed after the next boot.
-  - This produces normal operation: no force unload, no popup, and if an external error happens during operation, feeder disconnect/reconnect can recover automatically without force unload.
+- Observed branch: feeder/conveyor disconnect and recover context.
+  - The only image directly shows `2026-06-03T11:45:51.262000+0800..11:45:55.280000+0800`, including `K16A28MN` force-unload/status and dispatch lines, `M143-SITE-1-CONVEYOR: disconnect`, `recover`, `set errorCode by server: CONVEYOR_RECONNECTED`, and a yellow door-bulb change.
+  - It does not show external error `0x06`, the 13:15 reset, boot replay, popup action, non-ending force unload, pause timeout, or a fix result.
+- Source-claimed branch: central reset clears an error state retained by the feeder.
+  - Source says staff reset at `13:15` without handling the force-unload popup.
+  - Source analysis says central control cleared the disconnect-associated `外部错误0x06`, then feeder replayed it after startup into a consumer that no longer had a matching record.
+- Source-claimed branch: unmatched recovery cannot close the force-unload lifecycle.
+  - Source analysis says error recovery started force unload but could not end it because the live matching disconnect record was absent.
+  - Confirm with event identity, boot/session epochs, producer/consumer state, acknowledgements, and force-unload end-condition logs.
+- Protocol-design branch: stale/duplicate/live event classification across independent resets.
+  - Give every external error a source equipment identity, generation/event ID, boot/session epoch, active/cleared state, and acknowledgement lifecycle.
+  - Duplicate delivery must be idempotent; consumer reset must not silently discard a live fault; previous-boot suppression must not hide a still-active fault.
+- Candidate-fix branch: the source lists three options but proves none as deployed.
+  - Default-code substitution can create an unexplained popup.
+  - Automatic five-second force unload can wrongly discard startup parcels or blur abnormal-chute behavior.
+  - Embedded suppression of a previous-boot event is safer only if a current live fault is still detected, reported, and recoverable.
 
 ### Evidence
 
-- Raw central-control log around `2026-06-03T11:45:47` to `11:45:55`, including complete `errorCode`, popup, recover, and force-unload lines.
-- Feeder/embedded log proving whether `外部错误0x06` was persisted and resent after reboot.
-- System reset log around `13:15`, including central-control error-state cleanup.
-- UI operation record: whether the force-unload popup was ignored, dismissed, or recovered before reset.
-- Post-fix retest for all three candidate solutions, especially embedded suppression of startup replay.
+- Raw central-control log around `11:45`; the screenshot is right-cropped and does not expose complete payloads.
+- Central reset/boot log around `13:15`, including error-state cleanup and boot/session identity.
+- Feeder embedded persistence/replay log for `外部错误0x06`.
+- End-to-end event identity: equipment, generation/event ID, boot/session epoch, acknowledgement, active/cleared state, and complete payload.
+- UI operation record for popup bypass and the later recovery command.
+- Complete force-unload start/progress/end-condition and pause request/response logs.
+- Code/config/deployment version identifying the selected candidate solution.
+- Controlled regression for central-only reset, feeder-only reboot, simultaneous reboot, live reconnect, first-five-second parcel, abnormal chute, duplicate delivery, and delayed acknowledgement.
 
 ### Exclusions
 
 - Do not route to generic M111 conveyor-recovery race only from `Mini`, `供包机`, `恢复`, and `强排`; this is a MiniSort Test stale external-error replay case.
-- Do not diagnose feeder motor or belt hardware if logs show disconnect/recover and error-code replay explains the force-unload state.
-- Do not treat the vanished popup as recovery; the source says the popup disappeared after system reset while the stale external error still came back.
+- Do not call the cross-reboot replay/root-cause chain observed; it is source analysis without reset/boot logs.
+- Do not equate `CONVEYOR_RECONNECTED` with `外部错误0x06`; the image shows only the former.
+- Do not treat the vanished popup as recovery; it can indicate consumer-state cleanup.
+- Do not diagnose feeder motor or belt hardware before aligning the current event generation, recovery state, and command/ACK logs.
 - Do not choose central-control auto force-unload as a final fix without checking abnormal-mouth force-unload behavior, because source warns parcels delivered within 5 seconds after startup can be force-unloaded incorrectly.
 - Do not choose a default-error-code popup fix as final if product behavior requires no unexplained popup after normal reboot.
+- Do not suppress all previous-boot errors; prove a genuinely active fault remains visible and recoverable.
+- Do not call any candidate deployed or durable without version and regression evidence.
 
 ### Examples
 
-- `minisort-test-pt-0070`: after feeder parameter changes and feeder reboot, test staff reset the system without clicking the force-unload popup. Later, the feeder replayed `外部错误0x06` for `供包机断连`; central control had already cleared that error-code record, so recovery/force unload could not finish and the robot continued force-unloading. Screenshot evidence shows `M143-SITE-1-CONVEYOR: disconnect`, `recover`, `set errorCode by server: CONVEYOR RECONNECTED`, and dispatch error-return lines around `2026-06-03T11:45:55`.
+- `minisort-test-pt-0070`: source reports force unload after a reset boundary and analyzes it as central cleanup plus feeder replay of old `0x06`. The image independently confirms only a short `M143-SITE-1-CONVEYOR` disconnect/recover/`CONVEYOR_RECONNECTED` and dispatch context around `11:45:51..11:45:55`.
 
-- `minisort-test-pt-0070`: raw logs, embedded retained-error storage, central-control reset cleanup logs, and post-fix retest artifacts are not local.
+- `minisort-test-pt-0070`: exact replay, error ownership, event generation, force-unload end failure, pause-timeout linkage, selected fix, deployment, and regression remain unproven.
 
 ## Cross-Site Shuttle Dispatch Info Stale After Force Throw
 
@@ -156,45 +225,53 @@ Knowledge file: `docs/minisort-test/knowledge/cross-site-shuttle-dispatch-info-s
 - Confirmed branch: the current station cannot immediately call the shuttle back from the opposite site.
   - Lines `130062-130076` show station 1 barcode `111115`, mission `6895022926312073.8`, destination `M123-WALL-B-3` / `B3-3`, HT3, and shuttle K02A11MN.
   - Lines `130080-130093` show `hasShuttleDispatching` on HT3, `tryToLetOtherSiteShuttleLeave` returning on `has shuttle dispatching`, and `setMissionToTargetShuttle: no targetShuttle`.
+  - The committed mission carries `shuttleUuid: undefined`; successful parcel selection and mission lock therefore do not prove that dispatch occurred.
 - Evidence-backed branch: the later successful arrival is delayed recovery, not proof that the first dispatch was valid.
   - Lines `130251-130256` show a later dispatch opportunity still sees stale HT3 dispatch info, logs `setDispatchShuttleInfo error`, then sends K02A11MN to site 1.
-  - Lines `130292-130303` show K02A11MN finally arriving at site 1 and setting the mission at `10:06:12.080`.
-- Confirmed branch: force-throw recovery can also miss the yield reevaluation immediately after the original mission is cleared.
-  - In `minisort-test-pt-0067`, lines `119130-119146` show K02A11MN force throw succeeds, status changes `81 -> 30`, site 1 clears barcode pool/mission, `dispatchingShuttleOnShuttleArrive` still sees opposite site parcel `1778747546760-2`, but K02A11MN logs `there is no mission at site, wait for setting mission`.
-  - Lines `119263-119284` show SRW400 2.0.0 only receives mission `9977066343627132.2` after a later site-1 parcel makes K02A11MN leave site 1.
+  - The first block is at `10:05:46.936`, the command is sent at `10:06:10.366` after `23.430s`, and K02A11MN arrives at `10:06:12.080` after `25.144s`.
+  - The source wording around `10:06:12` is not a permanent no-motion boundary: that timestamp is the logged arrival.
+- Confirmed branch: force-throw recovery can run the yield reevaluation but end in a no-action predicate branch after the original mission is cleared.
+  - In `minisort-test-pt-0067`, lines `119130-119146` show K02A11MN force throw succeeds, status changes `81 -> 30`, site 1 clears barcode pool/mission, and `dispatchingShuttleOnShuttleArrive` sees opposite parcel `1778747546760-2` and SRW400 status `133`.
+  - The same callback records `oppositeParcelDestinationInArea:false`, `currentFloor:HT255`, `sampleWallId:undefined`, and `targetTrackName:undefined`, then logs both the area-wait and no-mission-wait branches. The defect boundary is therefore not an absent callback; no yield/standby action follows its decision.
+  - Lines `119184-119284` show a new site-1 parcel `1778747611660-4` makes K02A11MN leave, after which SRW400 receives mission `9977066343627132.2`. This is a later wake source, not proof that recovery emitted the required action.
 - Confirmed branch: dispatch-info cleanup can be called with an empty shuttle UUID and leave the intended shuttle as a stale track blocker.
   - In `minisort-test-pt-0068`, lines `129851-129863` show K02A11MN force throw completes, but site 1 logs `unsetDispatchShuttleInfoByTrackName, shuttleUuid: undefined` and `unsetDispatchShuttleInfo, shuttleUuid: undefined` while `dispatchShuttleInfo` still contains K02A11MN on HT3/A3.
   - Lines `130250-130256` show site 1 parcel `1778810744289-2` waiting for B3/HT3, but site 1 hits `setDispatchShuttleInfo error, shuttleUuid: K02A11MN, trackName: HT3, hasShuttleDispatching` before sending K02A11MN to site 1.
-- Likely code fault: force-throw/cross-site handoff cleanup does not remove or validate `dispatchShuttleInfo` by current shuttle site, shuttle UUID, trackName, and mission ownership before refusing a new cross-site request.
-- Likely code fault: the post-load-failure recovery path does not re-run the normal cross-site yield decision when the recovered shuttle has no local mission and the opposite site has a waiting parcel.
+  - A later UUID-specific cleanup removes K02A11MN, providing a control against the relevant undefined-UUID call whose serialized map remains unchanged.
+- Confirmed implementation mechanism in the pt-0068 source-attached code comparison: the old `unsetDispatchShuttleInfoByTrackName` uses `Object.values(this.dispatchShuttleInfo)` and then reads `shuttle.uuid`, although the serialized values contain only `trackName` and `sampleWallId`. The proposed code uses `Object.entries(...)` and passes the preserved `shuttleUuid` key to `unsetDispatchShuttleInfo`.
+- State-level conclusion: the cached `{site, track, shuttle}` ownership is inconsistent with the shuttle's current arrived site and active mission ownership when the guard runs.
+- Implementation conclusion: the shown old function loses the shuttle identity during by-track cleanup, exactly matching the observed `undefined` call and unchanged map. The screenshot does not identify repository, commit, deployed build, or rollout state, so fix deployment remains unproved.
+- Recovery hypothesis: the waiting parcel is reconsidered only after a later station-2 parcel/dispatch event. Later success is event-driven recovery, not first-attempt correctness.
 
 ### Evidence
 
 - Raw logs around `LOAD_NO_ITEM_DETECTED`, force-throw recovery, station `clear mission`, `dispatchShuttleInfo`, and `tryToLetOtherSiteShuttleLeave`.
-- Raw logs around `dispatchingShuttleOnShuttleArrive`, `oppositeSiteParcel`, `there is no mission at site`, and `dispatchShuttleToSiteOrStandby` immediately after force-throw completion.
+- Raw logs around `dispatchingShuttleOnShuttleArrive`, `oppositeSiteParcel`, `oppositeParcelDestinationInArea`, area/target inputs, `there is no mission at site`, and the first reason-coded yield/standby action after force-throw completion.
 - Raw logs around `unsetDispatchShuttleInfoByTrackName`, `unsetDispatchShuttleInfo`, empty `shuttleUuid`, and `setDispatchShuttleInfo error`.
 - Site/shuttle cache or DB snapshots for both stations before and after force-throw recovery.
-- Source diff for the dispatch-info cleanup or validation path.
-- Retest showing the first post-recovery cross-site request immediately sends the shuttle without waiting for a later dispatch cycle.
-- Video only if robot identity and station/track can be correlated with logs.
+- Authoritative repository diff, commit, review, and test for the source-attached `Object.values` to `Object.entries` correction.
+- Exact application build/configuration proving whether the shown old or corrected implementation was deployed during the event and during retest.
+- Retest showing the first post-recovery cross-site request immediately sends the shuttle without waiting for a later parcel, timer, or dispatch cycle.
+- Video only if robot identity, station/track, and clock can be correlated with logs; use sampled physical blockage as context, not predicate proof.
 
 ### Exclusions
 
 - Exclude scanner/barcode root cause when `add-barcode`, `lock-mission`, and destination selection succeeded for the same barcode.
 - Exclude physical robot no-motion if later logs show valid `goto load point`, target command, and `arrive_site`; the issue may be delayed dispatch caused by state gating.
+- Do not treat `10:06:12` as the start of no-motion in this case; it is K02A11MN's logged site-1 arrival.
 - Exclude generic locked-sowing count bugs unless the primary symptom is quantity/accounting mismatch.
 - Exclude dirty-grid/standby-offset mismatch unless command offsets or odom prove the robot was sent to the wrong coordinate.
-- Do not rely on videos that cannot identify the robot or station; use them only as context.
+- Do not rely on videos that cannot identify the robot, station, direction, and clock; sampled aisle blockage and operator narration are context, not scheduler-predicate proof.
 
 ### Examples
 
-- `minisort-test-pt-0069`: K02A11MN reports `LOAD_NO_ITEM_DETECTED` and force-throw recovery on station 1. K02A11MN is sent to station 2 for a B3 parcel. Station 1 then scans barcode `111115`, locks mission `6895022926312073.8` to `M123-WALL-B-3` / `B3-3` and shuttle K02A11MN, but `tryToLetOtherSiteShuttleLeave` is blocked by stale HT3 `dispatchShuttleInfo` still containing K02A11MN. `setMissionToTargetShuttle` has no target shuttle. K02A11MN later comes back to station 1 only after another station-2 dispatch cycle.
-- `minisort-test-pt-0067`: site 1 locks B3 parcel `111115` to K02A11MN, then K02A11MN hits `LOAD_NO_ITEM_DETECTED`. Site 2 locks B0 parcel `123455` to SRW400 2.0.0, but SRW400 gets `ROBOT_EXEC_ACTION_FAIL_WRONG_TIME` / `setMissionToTargetShuttle: no targetShuttle`. After operator runs `TRIGGER_CONVEYOR_LIFT_FORCE_THROW`, K02A11MN changes `81 -> 30`, site 1 clears mission/barcode state, and `dispatchingShuttleOnShuttleArrive` still sees opposite parcel `1778747546760-2`, but K02A11MN logs `there is no mission at site, wait for setting mission`. SRW400 receives mission `9977066343627132.2` only after another site-1 parcel makes K02A11MN leave.
-- `minisort-test-pt-0068`: after K02A11MN force-throw recovery, site 1 logs empty-UUID dispatch cleanup while K02A11MN remains in HT3 dispatch info. K02A11MN serves a site-2 B3 parcel, then site 1 has parcel `1778810744289-2` for B3/HT3. `setDispatchShuttleInfo error ... hasShuttleDispatching` fires because K02A11MN is already recorded as dispatching on HT3, and K02A11MN reaches site 1 only at `10:06:12.080`.
+- `minisort-test-pt-0069`: K02A11MN reports `LOAD_NO_ITEM_DETECTED` and force-throw recovery on station 1. K02A11MN is sent to station 2 for a B3 parcel. Station 1 then scans barcode `111115`, locks mission `6895022926312073.8` to `M123-WALL-B-3` / `B3-3` and shuttle K02A11MN, but `tryToLetOtherSiteShuttleLeave` is blocked at `10:05:46.936` by stale HT3 `dispatchShuttleInfo` still containing K02A11MN. The mission carries `shuttleUuid: undefined` and `setMissionToTargetShuttle` has no target shuttle. A later station-2 dispatch cycle causes the site-1 command at `10:06:10.366` and arrival at `10:06:12.080`, delays of `23.430s` and `25.144s`.
+- `minisort-test-pt-0067`: site 1 locks B3 parcel `111115` to K02A11MN, then K02 hits `LOAD_NO_ITEM_DETECTED`. Site 2 locks B0 parcel `123455` to SRW400 2.0.0, but SRW400 gets `ROBOT_EXEC_ACTION_FAIL_WRONG_TIME` / `setMissionToTargetShuttle: no targetShuttle`. After forced-unload recovery, the callback executes with opposite parcel `1778747546760-2`, but `oppositeParcelDestinationInArea:false` and incomplete target context lead to area/no-mission wait branches and no yield action. Only new site-1 parcel `1778747611660-4` makes K02 leave, after which SRW400 receives mission `9977066343627132.2`.
+- `minisort-test-pt-0068`: K02A11MN's real `LOAD_NO_ITEM_DETECTED` is at `10:04:34.981`; a force-throw starts at `10:05:18.449` and completes at `10:05:28.653`. Site 1 then calls by-track cleanup with an undefined UUID and leaves K02A11MN in HT3 dispatch info. Site 1 parcel `1778810744289-2` is blocked at `10:05:46.936`; only after a later site-2 parcel/mission cycle does K02A11MN receive the site-1 command at `10:06:10.366` and arrive at `10:06:12.081`. The attached code comparison explains the empty UUID: the old path drops the map key with `Object.values`, while the proposed path preserves it with `Object.entries`.
 
-- `minisort-test-pt-0069`: no source diff, cache snapshot, or post-fix retest is local. The video does not identify K02A11MN or HT3 state.
-- `minisort-test-pt-0067`: no source diff, cache snapshot, or post-fix retest is local. The video metadata and thumbnail only prove station/conveyor context; they do not identify robot names or HT3 state.
-- `minisort-test-pt-0068`: no source diff, cache snapshot, or post-fix retest is local. The video thumbnail confirms K02A11MN load-no-item UI context but not station dispatch-cache state.
+- `minisort-test-pt-0069`: no source diff, cache snapshot, application build, or post-fix retest is local. The source title's cleanup diagnosis remains a claim at function level, and the later video does not identify K02A11MN or HT3 state.
+- `minisort-test-pt-0067`: no source diff, effective build, cache/predicate snapshot, raw dispatchSocket export, or post-fix retest is local. Full-span/dense video sampling and ASR corroborate the operator sequence and physical blockage context, but do not identify aisle robot IDs or prove HT3 predicate state.
+- `minisort-test-pt-0068`: the source-attached code comparison has no repository, commit, deployed-build, or test metadata; no authoritative cache snapshot or post-fix replay is local. Full-span five-second sampling, full-clip one-second dense sampling, selected original frames, and bounded ASR corroborate the staged physical sequence and UI exception, but not the in-memory dispatch map or synchronized robot identity.
 
 ## Dirty Grid/Shuttle Standby Offset Causing Position Mismatch
 
@@ -293,53 +370,63 @@ Knowledge file: `docs/minisort-test/knowledge/emergency-recover-receive-unload-a
 
 - `minisort-test-pt-0064` lacks exact deployed source alignment, runtime target-state values, merge/patch diff, deployment proof, and post-fix business-flow retest.
 
-## Full-box Exception Unload Delayed Move Slow Run
+## Full-Box Recovery Slow Move And Effective-Parameter Ordering
 
 Knowledge file: `docs/minisort-test/knowledge/full-box-exception-unload-delayed-move-slow-run.md`
 
 ### First Checks
 
-1. Confirm the business precondition.
-   - Locked sowing mode is enabled on both stations.
-   - The robot is handling a full-box recovery path and moving to the exception mouth after check-complete/recover.
-2. Compare central-control command parameters with robot movement events.
-   - In `minisort-test-pt-0052`, the command screenshot at `2026-03-31T14:28:42.675+0800` shows `position: 2.42`, `speed: 4`, `acc: 3.2`, `dec: 3.2`.
-   - If the command speed is normal but the robot still moves slowly, route to robot-side move timing/state-machine evidence before blaming central-control command generation.
-3. Inspect move lifecycle timing.
-   - The robot log screenshot shows pre-arrival/motion event, `MovementProgress::Move -> terminate`, and `Move::Exit -> terminate` around `14:28:42`.
-   - The same screenshot shows a new move starts immediately after `MainController::Idle -> Move`, `cmd_pos 2420000mm`, `seq 984`, and `target: 2420mm`.
-   - The slow-run block continues until about `14:29:28` before motion event termination.
-4. Inspect PDO/SDO profile velocity timing.
-   - Local screenshot shows `pdo profile velocity: 4753` at `2026-03-31 06:28:42.678017850`.
-   - It then shows `sdo profile velocity: 4753` at `2026-03-31 06:28:42.719484899`.
-   - The source analysis says the SDO speed write occurs after PDO speed setting and uses the same value, so the issue is not a wrong speed number but when move parameters take effect.
-5. Check delayed `move` parameter application.
-   - Source resolution says all delayed-call move parameters should take effect after the movement-start event.
-   - If a delayed move call updates parameters before the movement start event is fully handled, the robot may enter a move state with stale or transitional speed behavior.
+1. Reconcile workflow, identity and clocks.
+   - Record station/library, full-box mission, operator recovery action, robot ID, move sequence and target.
+   - Align central `+0800`, profile timestamp, robot inner clock, uptime and video; do not assume an eight-hour offset without proof.
+2. Quantify effective movement.
+   - Use position delta and duration, then compare with `MOVE_EVENT` speed and target completion.
+   - Do not compare command `speed 4` and event `0.056` numerically until units/scaling are documented.
+3. Trace the command end to end.
+   - `business recovery -> central command/seq -> ACK -> robot parse/queue -> state entry -> parameter update -> drive write/readback -> movement-start consumption -> effective velocity -> progress -> completion`.
+   - One plausible payload and ACK do not prove robot effective state.
+4. Reconstruct prior-terminate/new-move ordering.
+   - Preserve preceding event 19, terminate, ACK, idle, new move call, position update, speed write, movement-start enqueue/consume and first progress sample.
+   - Instrument enqueue and execution times, not only log-print order.
+5. Prove or reject stopping-speed overwrite.
+   - Capture effective speed before/after pre-arrival, new parameter application and movement-start.
+   - Compare event-order permutations or add an A/B guard that applies parameters after movement-start without changing values.
+6. Validate PDO/SDO semantics.
+   - Record object/index/sub-index, source writer, units/conversion, write result, readback and subsequent writers.
+   - Equal numeric values exclude only a visible value mismatch in the captured pair.
+7. Check competing speed-limit branches.
+   - Safety/obstacle/limit state, localization quality, current/torque limit, brake behavior, drag and mechanical constraint.
+8. Close with deployed evidence.
+   - Tie exact code/commit/build/firmware and deployment to repeated before/after full-box recovery.
+   - Regress normal moves, pre-arrival transitions, other exception-mouth routes and unaffected robots/sites.
 
 ### Evidence
 
-- Raw robot log text around `2026-03-31 14:28:42~14:29:28` for `M004L`.
-- Central-control dispatch log proving the exception-mouth move command, target, speed, acc, dec, and seq.
-- Full robot state-machine log around pre-arrival, terminate, ACK, new move start, movement progress, and final terminate.
-- Motor PDO/SDO write log with exact object/index if available, not only screenshot text.
-- The whiteboard attached to the source document; it is referenced but not present locally.
-- Code diff or firmware version showing the delayed move parameter application fix.
-- Post-fix retest video/log proving exception-mouth movement speed is normal after full-box recovery.
+- Raw central/Zigbee, robot, motion-module, PDO/SDO and analyzer logs for the complete window with authoritative clock mapping.
+- Command and event units/scaling/sign semantics; move target and effective velocity readback.
+- Prior terminate, new move, callback enqueue/execution, parameter update, drive write/readback and movement-start consumption timeline.
+- PDO/SDO object/index/sub-index, writer, return status, readback and subsequent overwrites.
+- Safety, obstacle/limit, localization, current, torque, brake and mechanical-state telemetry.
+- Exact module path, code diff/commit, firmware/build, deployment target and rollback.
+- Repeated before/after full-box recovery plus normal-route regressions with calibrated speed/target acceptance.
 
 ### Exclusions
 
-- Do not blame central-control command generation if `move_cmd payload` already contains normal `speed`, `acc`, and `dec`.
-- Do not treat the SDO write as a wrong-value branch when PDO and SDO profile velocity values are identical.
-- Do not route to generic full-box sensor mapping unless the symptom is trigger-count UI/MQTT/CAN gateway mapping failure.
-- Do not route to locked-sowing count logic when the main symptom is robot physical movement speed toward the exception mouth.
-- Do not close the case without post-fix movement logs or video showing normal exception-mouth speed.
+- Do not use generated alt-text year or caption `机器人速度为5`; direct pixels show approximately -0.055/-0.056.
+- Do not declare central control fully correct from one truncated command screenshot.
+- Do not compare command 4 and event 0.056 as the same unit without documented conversion.
+- Do not treat equal PDO/SDO 4753 values as effective-state or timing proof.
+- Do not treat the whiteboard as raw chronology or confirmed root cause.
+- Do not quantify M004L speed from the panning video alone.
+- Do not exclude safety/localization/current/torque/mechanical limiting without telemetry.
+- Do not merge with full-box trigger-count CAN mapping or locked-sowing quantity branches when the symptom is physical movement speed.
+- Do not call delayed parameter application a verified fix without exact deployment and post-fix acceptance.
 
 ### Examples
 
-- `minisort-test-pt-0052`: in production locked-sowing mode, after a full grid is recovered, robot `M004L` moves toward the exception mouth with abnormal speed around `14:28:42~14:29:28`. The command screenshot shows normal `position: 2.42`, `speed: 4`, `acc: 3.2`, `dec: 3.2`; robot logs show slow movement after movement start/terminate transitions; PDO and SDO profile velocity are both `4753`. Source resolution says delayed-call move parameters should take effect after the movement-start event.
+- `minisort-test-pt-0052` confirms a `seq 984` path with effective motion around 0.056 units/s for approximately 45.715 seconds after a prior terminate/new-move transition. It confirms the diagnostic pattern, not the source-proposed ordering root cause.
 
-- `minisort-test-pt-0052`: raw logs, source whiteboard, code diff, firmware version, and post-fix retest proof are not local.
+- `minisort-test-pt-0052` lacks raw complete chronology, units, effective readback, drive-object identity, code/build/deployment proof, competing-limit telemetry and post-fix regression.
 
 ## Full Box Trigger Number CAN Gateway Mapping
 
@@ -347,47 +434,101 @@ Knowledge file: `docs/minisort-test/knowledge/full-box-trigger-num-can-gateway-m
 
 ### First Checks
 
-- Confirmed branch: full-box trigger count needs a separate gateway mapping from full-box sensor state.
-  - In `minisort-test-pt-0053`, source analysis says the configuration table's `Physical Location ID` needs a `-trigger-num` suffix for the grid/bin number.
-  - The downloaded corrected tables contain rows such as `WALL-A-0-1-trigger-num` and `WALL-A-3-1-trigger-num`.
-  - These rows use function code `FullBoxTriggersNumber` and MQTT topics such as `/FullBoxTriggersNumber/WALL-A-0-1`.
-- Confirmed branch: CAN gateway must generate matching ODTM/mapping records.
-  - Source analysis says CAN gateway lacked the corresponding configuration, causing mapping generation failure.
-  - `odtm.log` shows later generated rows such as `add_odtm:1-node11-8464-0,/FullBoxTriggersNumber/WALL-A-0-1`.
-  - `all.log` shows mapping records such as topic `/FullBoxTriggersNumber/WALL-A-0-1`, `node_id: 11`, `od_index: 0x2110`, `od_sub_index: 0x00`.
-- Confirmed branch: the initial UI symptom matches repeated query/publish retry behavior.
-  - Source text says opening the trigger window at `19:00:20` took about `8-15` minutes and did not show wall trigger counts.
-  - Source text says changing `A0` trigger count at `19:06:01` spun until about `19:15:47`, failed, and had no popup.
-  - OCR from screenshot `003-image-8f0b3b2268ac.png` shows repeated `hardwares-mgr: queryFullWatcherTriggersNumber result` from `2026-03-25 19:06` through `19:15`.
-- Confirmed branch: after partial update, mapping consistency matters across central control and CAN gateway.
-  - Source follow-up says CAN gateway was updated to `V3.0.12`, configuration table was reuploaded, and mapping/relationship table counts matched.
-  - Then central control reimported the allcan table, but full-box triggering had no MQTT report and C/D door locking failed.
-  - OCR from screenshots shows `responseTopicHookQueueMap not found` for `/CartInPositionStatus/WALL-A-0`, `/CartLockStatus/WALL-A-0`, `/CartInPositionStatus/WALL-B-0`, `/CartLockStatus/WALL-B-0`, `/CartInPositionStatus/WALL-B-3`, and `/CartLockStatus/WALL-B-3`.
-  - OCR also shows `DOOR_IS_OPENED` / `ELECTROLOCK_LOCK_FAIL` for `M123-DOOR-A` and `M123-DOOR-B`.
-- Resolution branch: after modifying CAN gateway configuration, door locking recovered; after refreshing mapping configuration, full-box triggering recovered.
+### 1. Central UI And Request Orchestration
+
+- Measure request count, timeout, retry interval, and whether requests are
+  serialized. Per-sensor retries can accumulate into minute-scale page load.
+- Preserve the first request, last retry, final result, and user-visible error.
+- A transparent card is a state-loading symptom, not by itself a styling bug.
+
+### 2. Source Configuration Schema
+
+- Compare watcher-state rows and trigger-count rows separately.
+- For every wall/bin, verify the trigger-count row has the expected function,
+  `-trigger-num` Physical Location ID, and unsuffixed MQTT topic.
+- Compare against the product/project schema version; do not infer the
+  pre-fix row from a corrected workbook.
+
+### 3. CAN Gateway Mapping Generation
+
+- Regenerate mapping from the reviewed source configuration.
+- Verify representative topic, node, OD index, and sub-index identities, not
+  only aggregate row counts.
+- Capture generation errors and the generated output from the event-aligned
+  gateway version/configuration.
+- Historical topic/OD rows prove only that a mapping shape once existed; they
+  do not prove the current project state.
+
+### 4. Central Import And Runtime Registration
+
+- Reimport the matching allCan configuration only after gateway generation is
+  known good.
+- Verify exact request topic, response topic, correlation/hook registration,
+  payload, timeout, and final response.
+- `responseTopicHookQueueMap not found` is an application registration or
+  mapping-state signal. It is not evidence of IP, broker, or physical network
+  failure without connectivity symptoms.
+
+### 5. Physical And Interlock Collateral
+
+- Align wall/door identity before combining a door failure with the full-box
+  branch.
+- When a lock request returns `DOOR_IS_OPENED`, verify the door-state sensor,
+  cart-in-position state, and actual door before replacing lock hardware.
+- Urgent-stop failures observed in the same screenshot remain separate until
+  a shared timestamped cause is shown.
 
 ### Evidence
 
-- Before-fix configuration table showing missing `-trigger-num` rows or missing `FullBoxTriggersNumber` function-code rows.
-- CAN gateway version and config diff around update to `V3.0.12`.
-- Raw central-control log lines for `PUBLISH_FAIL_MAX_RETRY_TIMES_EXCEEDED` and the full request/response payload for editing the trigger count.
-- Raw CAN gateway mapping generation logs before and after the fix.
-- Mapping table and relationship table row counts before/after refresh.
-- Final MQTT evidence showing `/FullBoxTriggersNumber/...` is published when full-box trigger count changes or full-box sensors trigger.
+- Before/after configuration rows or an exact schema diff.
+- Gateway version/config identity and event-aligned mapping-generation output.
+- Representative mapping identities and aggregate consistency checks.
+- Raw central-control request, response, retry, and hook-registration logs.
+- Final MQTT proof for both query/edit and actual full-box triggering.
+- Same-condition post-fix regression after restart/reimport.
+
+Count equality, workbook correction, successful import, or a route hit is not
+runtime closure by itself.
 
 ### Exclusions
 
-- Do not diagnose this as only UI frontend slowness if logs show repeated `queryFullWatcherTriggersNumber` or `PUBLISH_FAIL_MAX_RETRY_TIMES_EXCEEDED`.
-- Do not treat full-box sensor status topics `/FullWatcherForBox/...` as sufficient; trigger-count setting needs `/FullBoxTriggersNumber/...`.
-- Do not edit only central-control data if CAN gateway `ODTM` / mapping rows are missing.
-- Do not treat door-lock failure as mechanical lock failure until `/CartInPositionStatus`, `/CartLockStatus`, `/DoorLock`, and `/DoorStateSensor` response mappings are verified.
-- Do not trust CAN gateway log timestamps blindly when logs include default or stale dates; correlate by topic, node, OD, and source document timeline.
+- Do not route this to workstation WLED/HLED from a stale module label.
+- Do not call it frontend styling while import/query state is incomplete.
+- Do not use watcher-state success as trigger-count success.
+- Do not treat mixed-year or non-event-aligned gateway logs as fix proof.
+- Do not classify missing response-hook registration as network outage without
+  broker reachability, disconnect, latency, or packet evidence.
+- Do not call `ELECTROLOCK_LOCK_FAIL` a mechanical lock fault when the same
+  response says `DOOR_IS_OPENED`.
+- Do not close after editing XLSX or matching table counts; require runtime
+  request/response and trigger evidence.
 
 ### Examples
 
-- `minisort-test-pt-0053`: Mini Plus full-box sensor trigger configuration opened slowly, did not display seed-wall trigger counts, and changing `A0` trigger count to `2` failed after a long spinner. Source analysis says `Physical Location ID` needed `-trigger-num`; CAN gateway lacked configuration, causing mapping generation failure. Corrected tables include `WALL-A-0-1-trigger-num` / `WALL-A-3-1-trigger-num` with function `FullBoxTriggersNumber`; log bundle later shows `/FullBoxTriggersNumber/WALL-A-0-1` mapped to `node_id 11`, `od_index 0x2110`. After CAN gateway config changes and mapping refresh, door locking and full-box trigger recovered.
+`minisort-test-pt-0053` showed minute-scale page loading, missing imported wall
+counts, and a silent A0 edit failure. Corrected A/B-0 and A/B-3 workbooks each
+contain 40 watcher rows and 40 trigger-count rows with systematic
+`-trigger-num` Physical Location IDs. The source attributes the failure to the
+missing suffix and missing gateway support, then reports recovery after gateway
+configuration change and mapping refresh.
 
-- `minisort-test-pt-0053`: before-fix table, raw `PUBLISH_FAIL_MAX_RETRY_TIMES_EXCEEDED` line, complete central-control request payload, and post-fix MQTT trigger proof are not local.
+The observations independently confirm abnormal UI/import state, repeated
+trigger-number queries, corrected target schema, missing cart response hooks,
+and A/B open-door interlock responses.
+
+For `minisort-test-pt-0053`, the remaining evidence boundaries are:
+
+- the before-fix workbook is missing;
+- the exact publish-failure line is source-reported, not available as raw log;
+- the supplied gateway archive's 2026 segment is heartbeat-only, while its
+  full-box mapping rows are historical 2023 data;
+- gateway `V3.0.12`, mapping-count reports, and final MQTT recovery proof are
+  unavailable;
+- the body names C/D door failure while images identify A/B.
+
+Therefore the configuration/mapping diagnosis is a source-supported working
+conclusion, not an independently reconstructed root cause or verified durable
+fix.
 
 ## MiniSort IO Address Table CAN Termination Ambiguity
 
@@ -395,36 +536,49 @@ Knowledge file: `docs/minisort-test/knowledge/io-address-table-can-termination-a
 
 ### First Checks
 
-1. Treat as documentation/topology ambiguity first.
-   - `minisort-test-pt-0004`: M131 debugging could not determine ALLCAN-4 terminal-resistor switch state from the manual or IO address table.
-   - Source says `1-1` and `1-2` are the same CAN bus but were separated, causing misunderstanding.
-2. CAN hardware risk is downstream.
-   - Wrong termination instructions can create later CAN instability or node-discovery confusion.
-   - This case has no runtime CAN logs, heartbeat loss, or SDO error evidence.
-3. Resolution pattern.
-   - Add clear ALLCAN-4 terminal-resistor on/off instructions to the IO definition table.
-   - Put same-CAN-line node configuration descriptions in the same sheet.
+1. Documentation/topology ambiguity first.
+   - Termination state is omitted.
+   - Same-line nodes are split across sheet names.
+2. Physical topology is open.
+   - Endpoint and intermediate-node roles are absent.
+   - A table or photograph cannot establish actual wiring order.
+3. CAN failure is a downstream possibility, not a finding.
+   - Incorrect termination can cause instability, discovery, heartbeat, or SDO
+     symptoms.
+   - None is demonstrated here.
+4. Documentation closure is open.
+   - The source proposes a change but supplies no revised file or validation.
 
 ### Evidence
 
-- Editable `M131_IO地址变量表_V01.xlsx` and updated version diff.
-- Physical CAN topology diagram for `9352-1` / `9352-2`.
-- ALLCAN-4 DIP switch mapping: switch position, termination on/off, and node role.
-- Review checklist proving same-bus nodes are grouped or explicitly cross-referenced.
-- Field-debug confirmation that the revised table removes the ambiguity.
+- Revised spreadsheet or before/after diff showing the applied change.
+- Authoritative `1*9352 BUS-1` wiring/topology with endpoint roles.
+- ALLCAN-4 switch-position legend for termination enabled/disabled.
+- De-energized resistance measurement and, when symptoms exist, node-scan and
+  CAN evidence.
+- Field-debug confirmation that the revised instructions remove ambiguity.
 
 ### Exclusions
 
-- Do not route to runtime CAN failure without CAN captures, heartbeat loss, SDO aborts, or node scan errors.
-- Do not route to generic Mini/M123 scheduler issues from the word `迷你播`.
-- Do not treat a screenshot as sufficient documentation proof; use the actual spreadsheet for final validation.
-- Do not let sheet naming imply separate buses when the nodes are on one physical CAN line.
+- Do not claim CAN failure without heartbeat, SDO/NMT, capture, node-scan, or
+  electrical evidence.
+- Do not claim which switch position is on/off from the equipment photo.
+- Do not declare separate buses from `9352-1`/`9352-2` or sheet suffixes alone.
+- Do not treat equipment-layout images as wiring topology.
+- Do not treat the source's proposed fix as a verified published revision.
+- Do not confuse the unrelated lift-resistor over-temperature IO item with CAN
+  termination.
 
 ### Examples
 
-- `minisort-test-pt-0004`: M131 debugging found that both the debugging manual and IO address table failed to clarify ALLCAN-4 terminal-resistor DIP state. The IO table also split `1#9352 BUS-1-1` and `1#9352 BUS-1-2` into separate tabs despite being the same CAN line. Resolution was to add ALLCAN-4 terminal-resistor on/off instructions and place same-CAN-line node configuration in the same sheet.
+- `minisort-test-pt-0004`: revision 253 and the recovered V01 workbook confirm
+  that `BUS-1-1` and `BUS-1-2` are separately presented while their cells assign
+  both to `1*9352 BUS-1`. V01 has no termination-state instruction. The source
+  therefore supports documentation ambiguity, not a measured CAN fault.
 
-- `minisort-test-pt-0004`: missing actual `.xlsx`, before/after diff, topology diagram, and field validation after documentation update.
+- `minisort-test-pt-0004`: revised-document publication, switch-position
+  semantics, physical endpoint order, electrical measurement, and field
+  validation remain unavailable.
 
 ## Locked Robot Blocks System Shutdown
 
@@ -433,90 +587,119 @@ Knowledge file: `docs/minisort-test/knowledge/locked-robot-blocks-system-shutdow
 ### First Checks
 
 1. Confirm this is a shutdown workflow/state issue.
-   - If UI is responsive and drive/controller indicators are still visible, do not start with hardware power failure.
-   - Find the backend shutdown request and first blocking step.
+   - Correlate the operator click, UI request/response, backend request ID, and shutdown-state transition.
+   - A responsive UI proves only that the frontend/session remains available; it does not prove the backend accepted shutdown.
 2. Check robot lock state.
-   - Identify locked robot IDs and whether they are expected to move to shutdown/parking position.
-   - Determine whether locked robots are excluded from dispatch but still counted in shutdown barriers.
+   - Identify locked robot IDs, lock owner/reason, persistence or lease/TTL, and whether the lock is manual, test-mode, reservation, or safety state.
+   - Determine whether locked robots are excluded from dispatch but still counted in all-robots-stopped/parked/offline barriers.
 3. Check robot state consistency.
-   - A robot that is locked and initializing/idle may be unable to accept park/shutdown commands.
-   - Compare locked robot state with other running robots at the same timestamp.
+   - Compare lock state, registration state, availability, current mission, target, and park/stop acknowledgement for each robot.
+   - Treat `初始化`, offline, emergency, mission-held, and locked as separate states until logs show their relationship.
 4. Check product behavior policy.
-   - MiniSort Pro should either reject shutdown with a clear prompt, safely unlock/park, or force-stop after safe-state checks.
-   - Silent hanging means the lock state is not handled as a first-class shutdown precondition.
+   - Verify the specified behavior: reject with a named blocker, safely release eligible locks and park, or enter a documented safe forced-shutdown path.
+   - A silent wait is a product/observability defect even when the lock is a valid safety precondition.
 5. Validate the fix by reproduction.
-   - Lock the same class of robot, request shutdown, and verify terminal state or explicit prompt.
+   - Cover no lock, one locked robot, multiple locks, stale lock, initializing robot, offline robot, and repeated/idempotent shutdown requests.
+   - Verify terminal state or a bounded, actionable rejection; confirm locks/reservations are neither leaked nor released unsafely.
 
 ### Evidence
 
 - Backend shutdown logs from the exact click time.
-- Robot lock/unlock event logs, locked robot IDs, and caller.
-- Robot state timeline for locked and unlocked robots.
-- Shutdown state-machine or scheduler barrier logs.
+- UI/API request ID, response, retry, timeout, and operator-visible message.
+- Robot lock/unlock event logs, lock owner/reason/lease, locked robot IDs, and caller.
+- Robot registration, availability, mission, stop/park acknowledgement, and lock timeline.
+- Shutdown state-machine or scheduler barrier logs naming every unmet precondition.
 - Product requirement for shutdown behavior when robots are locked.
 - Post-fix retest showing either completed shutdown or a clear actionable prompt.
 
 ### Exclusions
 
-- Exclude power-hardware failure when the UI is responsive and normal system indicators are visible.
+- Do not exclude power-control failure solely because the UI is responsive; lower its priority until logs prove shutdown reached the power-off command.
 - Exclude generic robot offline branch unless the locked robot is also disconnected or heartbeat-lost.
 - Exclude CAN/embedded root cause until logs show command delivery, state-machine, heartbeat, or actuator errors.
 - Exclude normal shutdown delay only after checking whether the same robot remains locked/initializing across the waiting period.
 - Do not remove the lock-state precondition from the diagnosis; this case is about shutdown under locked-robot state.
+- Do not infer lock state from a grey `初始化` badge. The case screenshot has no lock indicator and is byte-identical to a separate registration-failure case.
+- Do not promote the source title's `代码逻辑问题` or the source analysis to a confirmed code path without shutdown logs, code/diff, and a post-fix retest.
 
 ### Examples
 
-- `minisort-test-pt-0065`: MiniSort Pro self-test mode locked other robots, ran for 2 minutes, then shutdown at `2026-05-06 15:29` failed. Source analysis says `M002L` was locked and Mini Pro did not yet support this robot-lock scenario well. Screenshot at `2026-05-06 16:07:55` shows `M002L` grey/initializing while the rest of the visible robots are running.
+- `minisort-test-pt-0065`: source says MiniSort Pro self-test mode locked other robots, ran for 2 minutes, then shutdown at `2026-05-06 15:29` failed. Source analysis names `M002L` and unsupported lock handling. The `16:07:55` screenshot separately shows a responsive UI and `M002L` as grey/initializing; it does not show lock state or shutdown acceptance.
 
-- `minisort-test-pt-0065`: shutdown backend logs, lock event logs, exact blocking state-machine step, and post-fix retest are not local.
+- `minisort-test-pt-0065`: shutdown request/response, lock owner/event, barrier trace, exact code path, intended policy, fix, and post-fix retest are unavailable; the exact screenshot is also used by `m002-pt-0066`, whose separate registration evidence warns against equating `初始化` with lock.
 
-## Locked-Sowing Allocation Does Not Exclude In-Transit Quantity
+## Locked-Sowing Allocation Does Not Exclude Fresh In-Transit State
 
 Knowledge file: `docs/minisort-test/knowledge/locked-sowing-allocation-in-transit-count-not-excluded.md`
 
 ### First Checks
 
-- Confirmed branch: locked-sowing allocation/accounting problem.
-  - Case `minisort-test-pt-0046` source says both stations are in locked-sowing mode and station 1 performs 50%/50% allocation while station 2 has a parcel on a robot.
-  - Video frames show the allocation dialog and final quantities.
-  - Case `minisort-test-pt-0047` source says station 2 fed three parcels, with one completed, one on the feeder/lift path, and one on a robot; station 1 then closes.
-  - Video frames show locked-sowing SKU `111113`, station 1 supply status `0/48`, and station 2 locked quantity around `0/41`.
-- Confirmed branch: in-transit precondition.
-  - Source operation says a parcel is on a robot and has not reached the target grid.
-  - For `minisort-test-pt-0047`, source explicitly names both robot-side and lift-module-side in-transit quantities.
-  - Video frame shows toast: `另一侧站点上有包裹正在投递，请在投递完后再执行这个操作`.
-- Confirmed branch: quantity includes an item that should be excluded.
-  - Expected station 2 quantity is `0/37`; actual is `0/38`.
-  - For station-close recalculation, expected station 2 display is `2/41`; actual remains `0/41` even after the two remaining parcels drop.
-  - Source resolution says locked-sowing calculation should remove in-transit quantity.
-- Likely branch: allocation used total/remaining quantity without subtracting robot-on-way or lift-module quantity before splitting.
-- Blocked branch: exact formula and data source.
-  - No logs, DB/cache snapshots, source diff, or post-fix retest are local.
+1. **Snapshot freshness / TOCTOU**
+   - Allocation inputs were captured when the UI showed `1/76` and reused after it changed to `2/76`.
+   - Confirm-time recomputation or optimistic version validation is missing or ineffective.
+2. **In-transit state membership**
+   - Feeder, lift, robot, reserved, abnormal, or force-discharge states are omitted or double-counted.
+   - A parcel changes owner/stage without atomic removal from the previous bucket.
+3. **Count formula**
+   - Total, completed, locked, reserved, abnormal, and in-transit terms use inconsistent signs or data sources.
+   - Allocation and one-side-close redistribution use different formulas.
+4. **Pool versus active-work semantics**
+   - An in-transit parcel is correctly excluded from new allocation but incorrectly deleted from active ownership or the displayed unfinished count.
+   - The denominator and numerator consume different parcel-lifecycle snapshots.
+5. **Close/reopen reconciliation**
+   - One-side close publishes a stale aggregate and later bin-drop callbacks do not refresh it.
+   - Reopen or a second close forces a fresh calculation from a newer state/version.
+6. **Split remainder**
+   - The allocatable pool is correct, but odd-unit ownership for a 50%/50% split is wrong or undocumented.
+7. **Validation and mutation atomicity**
+   - The in-delivery warning may occur after mutation or on a separate path.
+   - A rejected operation may still change persisted allocation or cache state.
+8. **Cache/version propagation or UI rendering**
+   - Persisted allocation may be correct while one station renders stale data.
+9. **Recovery transition**
+   - Force discharge or pickup-failure recovery does not reconcile parcel membership exactly once.
+
+Investigate in that order. Do not begin with scanner or robot hardware when the evidence is a post-allocation count mismatch.
 
 ### Evidence
 
-- Allocation request/response logs and frontend state before/after confirmation.
-- DB/cache snapshots for total quantity, locked quantity, in-transit/on-robot quantity, lift-module quantity, and station allocation values.
-- Source code diff for locked-sowing allocation formula.
-- Post-fix retest covering robot in-transit quantity and lift in-transit quantity.
+- Frontend request/response and backend service logs for one allocation operation.
+- Modal-open and confirm snapshot/version, plus pre/post persisted readback and cache versions.
+- Parcel-level feeder/lift/robot/station/destination/abnormal/force-discharge state ledger.
+- Exact definitions for the locked-count numerator and denominator.
+- Formula or code/config diff, deployment evidence, and synchronized post-fix regression results.
+- Explicit odd-remainder policy and no-mutation-on-warning transaction proof.
 
 ### Exclusions
 
-- Do not diagnose scanner failure when the issue is a post-allocation count mismatch.
-- Do not route to WRS return-box timeout rollback unless the evidence is WRS return-box detail counters.
-- Do not route to abnormal-mouth cache ownership unless the symptom is abnormal parcel display or redelivery data moving to the wrong side.
-- Do not route to close-site clear-pool feedback ordering unless the peer station closes/unlocks; in this branch the issue is quantity display after in-transit exclusion, not feedback order.
-- Do not accept `37 + 38` as a harmless rounding result until in-transit quantity is explicitly subtracted and the allocation formula is reviewed.
-- Do not accept `0/41` as correct after station close when source says two unfinished parcels should still display as `2/41`.
-- Exclude this branch only after proving no robot/lift/on-the-way quantity existed at allocation time.
+- Do not diagnose robot hardware failure merely because a parcel is on a robot.
+- Do not diagnose scanner failure when both desks show the same SKU and the mismatch appears after allocation.
+- Do not equate `1/76` or `2/76` with exact in-transit quantity until field semantics are documented.
+- Do not infer transaction abort from the warning text.
+- Do not accept odd rounding until the allocatable pool and remainder policy are both proved.
+- Do not call the source-proposed subtraction a confirmed fix without code/config diff, deployment evidence, and a synchronized post-fix retest.
+- Do not equate "exclude in-transit from allocatable" with deleting in-transit
+  parcels from ownership or active-work display.
+- Do not infer that persistent `0/41` is backend-only or UI-only before
+  comparing ledger, DB/cache, API, and projection versions.
+- Do not use the later `0/19 + 0/20 -> 0/39` result as proof that the first
+  close path was correct.
+- Keep WRS timeout rollback, abnormal-mouth ownership, close-site feedback ordering, dual-exception preallocation shift, and full-box slow movement on their separate routes.
 
 ### Examples
 
-- `minisort-test-pt-0046`: station 2 starts feeding and has a parcel on a robot. Station 1 confirms 50%/50% allocation. Expected `0/37` and `0/37`, actual station 2 shows `0/38`. Source analysis says locked-sowing did not calculate in-transit quantity; fix is to remove in-transit quantity from the calculation.
-- `minisort-test-pt-0047`: station 2 feeds three parcels, one completed, one on feeder/lift path, and one on a robot; station 1 closes. Expected station 2 display is `2/41`, actual remains `0/41` after the remaining parcels drop. Source analysis says robot and lift-module in-transit quantities were not removed, same as `minisort-test-pt-0046`.
+- `minisort-test-pt-0046`: the UI chronology directly shows modal-open `1/76 -> 2/76`, the in-delivery warning, post-confirm `0/37 + 0/38`, then peer `0/74` after station 1 unlocks. This confirms the visible count mismatch and one-item reconciliation pattern, not its backend cause.
+- `minisort-test-pt-0047`: the reviewed recording directly shows
+  `0/21 + 1/21 -> 0/21 + 2/21 -> 0/21 + 3/21`, first close to peer `0/41`,
+  persistence through `30.25s`, reopen to `0/19 + 0/20`, and second close to
+  peer `0/39`. It confirms the UI chronology and arithmetic contrast, not the
+  source-reported physical parcel state or backend cause.
 
-- `minisort-test-pt-0046`: no raw logs, DB/cache snapshots, source diff, or post-fix retest is local.
-- `minisort-test-pt-0047`: no raw logs, DB/cache snapshots, source diff, or post-fix retest is local; video frames confirm UI state but not the calculation data source.
+- `minisort-test-pt-0046`: snapshot freshness, field semantics, exactly-once parcel membership, formula, warning atomicity, persisted result, and source-proposed fix remain unverified.
+- `minisort-test-pt-0047`: field definitions, physical parcel state, stable
+  identities, first-close/reopen versions, callback outcomes, redistribution
+  data source, implementation change, deployment identity, and post-fix retest
+  remain unresolved.
 
 ## Locked-sowing Close-site Clear-pool Feedback Order
 
@@ -524,306 +707,371 @@ Knowledge file: `docs/minisort-test/knowledge/locked-sowing-close-site-clear-poo
 
 ### First Checks
 
-1. Confirm the two-station locked-sowing precondition.
-   - Both stations should be in same-SKU locked-sowing mode before closing one side.
-   - Preserve both stations' locked/unlocked toggles and current supply counts.
-2. Check the close-task transition.
-   - Source scenario: station 1 delivered `1/2`, station 2 delivered `2/18`, then the task was closed after an exception.
-   - Expected behavior is remaining quantity inheritance, not closing the peer station.
-3. Inspect product barcode pool cleanup and feedback order.
-   - Source resolution says to first loop through both stations and execute `clearProductBarcodePool`, then execute `feedLockModelBack`.
-   - Code screenshot shows old logic clearing a station barcode pool and immediately calling `feedLockModelBack(barcodePool)` inside the same site loop.
-   - Code screenshot shows the corrected shape: collect `{ conveyor, barcodePool }` in `feedBackList`, finish clearing all station `productBarcodePool` values, then loop `feedBackList` and call `conveyor.feedLockModelBack(barcodePool)`.
-4. Fault branch.
-   - Interleaving clear and feedback creates order-dependent data dependency between station barcode pools.
-   - The first station feedback can run while another station's pool or locked state is not yet normalized, so the peer side is closed/unlocked instead of inheriting the remaining quantity.
-5. Fix branch.
-   - Make cleanup two-phase: clear all station barcode pools first, then perform locked-mode feedback/merge.
-   - Regression-test one-side close with the peer station still locked, verifying the peer receives inherited quantity and remains locked as intended.
+1. Separate the three state layers.
+   - Record mode-enabled, locked barcode/count assignment, and deliverable/remaining accounting independently for every site.
+   - Case `0045` directly shows peer mode enabled while peer assignment disappears.
+2. Reconstruct the cross-site transition.
+   - Correlate close receipt, source remaining quantity, every pool clear, eligible-peer selection, feedback/merge, lock assignment, persistence, and UI publication by operation ID and generation.
+3. Check global mutation order.
+   - The old screenshot shape calls `clearProductBarcodePool()` and can immediately await `feedLockModelBack(barcodePool)` inside one site iteration.
+   - The proposed shape clears participating pools and builds `feedBackList`, then performs feedback in a second loop.
+   - Require all clears to finish before the first feedback reads shared state.
+4. Check snapshot semantics.
+   - Saving `const barcodePool = productBarcodePool` does not prove a value snapshot. If clear mutates the object in place, feedback may receive an emptied or stale reference.
+   - Verify clone/immutability and log a pre-clear snapshot identity/hash.
+5. Check target cardinality.
+   - The shown feedback loop contains `break`; it processes only the first eligible entry.
+   - Prove exactly one peer is a product invariant, or handle zero/one/many targets explicitly.
+6. Check transaction and retry behavior.
+   - Partial clear, duplicate close, concurrent close, stale generation, or retry can expose mixed station state or double-merge quantity.
 
 ### Evidence
 
-- Raw frontend/backend logs for the station close, exception handling, barcode-pool clear, and feedback calls.
-- Cache/DB snapshots for both stations' `productBarcodePool`, locked barcode, locked quantity, remaining quantity, and station locked-mode flags before and after close.
-- Source diff proving `clearProductBarcodePool` is completed for all stations before `feedLockModelBack`.
-- Post-fix retest showing one station can close while the other station stays locked and receives inherited remaining quantity.
-- Exact source code file path/function name is not local; the local code screenshot and source markdown visible alt text are the available evidence.
+- Frontend/backend logs for close, prompt, `clearProductBarcodePool`, `feedLockModelBack`, target selection, versions, writes, and commits.
+- Before/after cache or DB snapshots for each site's pool, locked barcode/count, remaining quantity, and mode flag.
+- Complete source file/function/caller and proof of value-copy or reference semantics for `barcodePool`.
+- Contract for `feedLockModelBack`, `sortModelIsFromLock`, `break`, and more-than-two-site topology.
+- Deployment identity tying the change to `mini-v2.2.2-6-ge18663d6` or a later build.
+- Same-state post-fix replay proving inherited quantity, persistence, retry safety, and no peer assignment clear.
 
 ### Exclusions
 
-- Do not route to trash-bin mission barcode filtering unless the symptom is a scan blocked by abnormal-mouth tasks for another barcode.
-- Do not route to locked-sowing allocation/in-transit count mismatch unless the symptom is a quantity split mismatch during allocation.
-- Do not route to dual-exception preallocation count shift unless both stations enter exception handling and final counts shift while both remain active.
-- Do not accept a one-station close as successful until the peer station's locked mode and inherited remaining quantity are checked after feedback.
+- Do not say both mode toggles turn off; the reviewed peer remains mode-enabled while its assignment clears.
+- Do not diagnose scanner/RFID when barcode assignment succeeds before the close transition.
+- Do not diagnose robot dispatch without robot/task evidence.
+- Keep allocation-time in-transit mismatch (`0046`), abnormal-mouth exclusion (`0048`), and dual-exception ownership shift (`0049`) on their distinct routes.
+- Do not say `feedBackList` feeds all peers when the visible code contains `break`.
+- Do not call the proposed change deployed or fixed without runtime and post-fix proof.
 
 ### Examples
 
-- `minisort-test-pt-0045`: source says station 1 delivered `1/2`, station 2 delivered `2/18`, then one side closed after an exception. Expected remaining quantity inheritance on the other station, but the other side also closed/unlocked. Source analysis says the code should clear all station barcode pools before running `feedLockModelBack`.
+- `minisort-test-pt-0045`: video directly shows desk 2 close followed by peer desk 1 losing `111114 / 0/5` while desk 1's locked-sowing mode remains enabled. The original code screenshot directly shows interleaved clear/feedback versus a two-phase list and a first-target `break`.
 
-- `minisort-test-pt-0045`: no raw logs, cache snapshots, exact source file path/function name, automated regression, source diff, or post-fix retest video is local.
+- `minisort-test-pt-0045`: source `1/2 + 2/18` scenario, backend mutation order, pool snapshot semantics, more-than-two-site behavior, exact deployed code, inherited quantity, persistence, and post-fix result remain unverified.
 
-## Locked-Sowing Dual Exception Recovery Shifts Preallocated Count
+## Locked-Sowing Dual Exception Recovery Shifts Station Ownership
 
 Knowledge file: `docs/minisort-test/knowledge/locked-sowing-dual-exception-recovery-preallocation-count-shift.md`
 
 ### First Checks
 
-1. Confirm the locked-sowing dual-station recovery precondition.
-   - Case `minisort-test-pt-0049` source says both stations are in locked-sowing mode.
-   - Video `frame-080.0s.jpg` shows both stations with exception popups.
-2. Confirm this is post-exception recovery, not initial allocation.
-   - Source says single-side exception recovery updates normally.
-   - Source says the problem appears when both feeders trigger exceptions and are processed sequentially.
-3. Compare station ownership before and after recovery.
-   - Video `frame-095.0s.jpg` shows station 1 `0/2`, station 2 `0/8`.
-   - Video `frame-145.0s.jpg` shows station 1 `0/3`, station 2 `0/7`.
-4. Preserve semantic counters, not just total arithmetic.
-   - Source says both sides' summed delivery quantity is accurate.
-   - The defect is that the first processed side becomes total delivery quantity minus the later side's quantity while the later side still has an in-transit unit.
-5. Check pre-allocation handling.
-   - Source resolution says both sides should get a pre-allocated quantity when the allocation API is called.
-   - A parcel reaching the grid should deduct pre-allocated quantity automatically.
-   - Exception recovery should roll deliverable quantity directly back to pre-allocated quantity.
+1. Confirm the exact dual-recovery sequence.
+   - Record both station IDs, SKU, numerator/denominator values, exception types, and popup times.
+   - In `minisort-test-pt-0049`, original video shows `0/2 + 0/8`, then `1/2 + 1/8`, both popups, `0/3 + 1/8` after station 1 recovery, and `0/3 + 0/7` after station 2 recovery.
+2. Test the station-ownership invariant before aggregate arithmetic.
+   - Compare the ordered pair `(station1Qty, station2Qty)` and parcel-owner set after every recovery step.
+   - `2 + 8 == 3 + 7` does not make the recovery correct.
+3. Test for a non-commutative aggregate/peer-state read.
+   - Replay both recovery orders from the same snapshot.
+   - The source claims the first side is derived from total deliverable quantity minus the later side's mutable quantity while an in-transit unit remains there; treat this as a hypothesis until logs or code identify the read and writer.
+4. Inspect per-side allocation snapshots and state ownership.
+   - Trace pre-allocated, in-transit, grid-arrived/completed, abnormal, recoverable, and deliverable states by parcel ID and station ID.
+   - Check whether recovery uses the station's own immutable/versioned snapshot or rebalances from peer live state.
+5. Inspect concurrency, retries, and versions.
+   - Correlate popup generation, operator action, API receipt, state version read, write/commit, cache publication, and UI refresh.
+   - Check duplicate callback idempotency, stale-version rejection, partial commits, and retry reconciliation.
+6. Separate UI, cache, and persistence.
+   - The video proves the displayed transition, not the backend formula, persisted owner, or deployment of a fix.
 
 ### Evidence
 
-- Frontend/backend logs for both exception popups, recovery clicks, allocation API calls, and station cache refresh.
-- Cache/DB snapshots for total quantity, pre-allocated quantity, in-transit quantity, abnormal quantity, completed quantity, `siteUuid`, and locked-sowing flags.
-- Source diff showing pre-allocation storage and rollback behavior.
-- Post-fix retest proving dual exception recovery preserves `0/2` and `0/8` while still deducting pre-allocation after grid delivery.
+- Frontend and backend logs with station, SKU, parcel, exception, allocation, and recovery operation IDs.
+- State reads/writes with versions and commit results for both recovery orders.
+- DB/cache snapshots of per-station pre-allocation, in-transit, completed, abnormal, recoverable, deliverable, and parcel owner.
+- Definitions for the displayed numerator and denominator at each transition.
+- Source diff and deployed build showing the actual rollback source and idempotency/version behavior.
+- Post-fix video/log regression for both orders and single-side recovery.
 
 ### Exclusions
 
-- Do not route this to scanner failure just because station 2 has `扫码失败:111112`; the primary symptom is locked-count ownership shift.
-- Do not route to `locked_sowing_allocation_in_transit_count_not_excluded` unless the symptom is allocation-time `0/37` vs `0/38` while another side has an in-transit parcel.
-- Do not route to WRS return-box timeout or batch exception branches unless evidence includes WRS return-box detail counters.
-- Do not call the case fixed by total arithmetic equality; station-specific ownership is the invariant.
-- Exclude this branch only after proving no dual exception recovery happened or after logs show each side restored from its own pre-allocation.
+- Do not diagnose scanner hardware from `扫码失败:111112`; it does not explain a conserved-total cross-station ownership transfer.
+- Do not infer backend event or commit order from popup order alone.
+- Do not call `aggregate - peerCurrentQty` the confirmed implementation without logs or code.
+- Do not call the source's pre-allocation proposal a verified fix without a source diff, deployed build, and post-fix regression.
+- Keep `minisort-test-pt-0046` separate: it is allocation-time in-transit exclusion (`0/37` vs `0/38`), not ordered dual recovery (`0/2 + 0/8 -> 0/3 + 0/7`).
+- Do not close the incident because the aggregate denominator remains 10.
 
 ### Examples
 
-- `minisort-test-pt-0049`: two Mini Plus locked-sowing stations both enter exception handling. The source expects `0/2` and `0/8`; after processing station 1 first and station 2 second, final video evidence shows `0/3` and `0/7`, with `锁定条码可投递数量发生变化`. Source analysis says the first side is calculated from total delivery quantity minus the later side's quantity because an in-transit unit remains on the later side. Resolution is to maintain per-side pre-allocation and roll recovery back to that value.
+- `minisort-test-pt-0049`: revision 239 and the current source-visible MP4 were reviewed. Video directly shows the two station popups, the expected baseline `0/2 + 0/8`, the second-cycle `1/2 + 1/8`, station 1 recovery producing `0/3 + 1/8`, and station 2 recovery producing `0/3 + 0/7`. The source claims a later-side in-transit unit and proposes per-side pre-allocation rollback; neither the exact formula nor the fix is independently verified.
 
-- `minisort-test-pt-0049`: no raw logs, DB/cache snapshots, source diff, automated regression test, or post-fix retest is local.
+- `minisort-test-pt-0049`: no service logs, operation/version trace, DB/cache/parcel ledger, field definitions, source diff, deployed build identity, reverse-order regression, or post-fix retest is available.
 
-## Locked-Sowing Full-Box Abnormal-Mouth Forced Refresh Increases Count
+## Locked-Sowing Full-Box Abnormal-Mouth Post-Recovery Count Excess
 
 Knowledge file: `docs/minisort-test/knowledge/locked-sowing-full-box-abnormal-mouth-forced-refresh-count-increase.md`
 
 ### First Checks
 
-1. Confirm the locked-sowing full-grid precondition.
-   - Case `minisort-test-pt-0051` source says both stations are in locked-sowing mode.
-   - Source says station 2's target grid is full.
-2. Confirm the count symptom, not robot speed.
-   - Expected station counts are `0/59` and `0/60`.
-   - Video frames show station 1 `0/59` and station 2 `1/60`.
-   - There is no local evidence that the robot moved slowly; this is not the `0052` motion-speed branch.
-3. Inspect abnormal-mouth delivery and refresh timing.
-   - Source says the parcel is delivered to the abnormal mouth after full-grid handling.
-   - Source analysis says if a parcel has just passed the first feeder belt but has not reached the lift module, forced locked-sowing refresh causes data abnormality and increases total delivery count.
-4. Preserve intermediate physical/software state.
-   - Track feeder first-belt, lift-module, robot, abnormal-mouth, and station locked-count state separately.
-   - Do not collapse them into a single deliverable count during recovery.
-5. Apply the resolution rule.
-   - Do not force-refresh locked-sowing quantity in this state.
-   - After abnormal-mouth delivery completes, prompt the operator and recover by retrieving abnormal-mouth quantity and rescanning.
+1. Confirm the post-event UI symptom.
+   - Preserve station, SKU, locked-sowing state, popup reason, robot, wall/grid, count vector, and source timestamp.
+   - A `1/60` screenshot proves the displayed post-state, not how it was produced.
+2. Reconstruct the full recovery transaction.
+   - Correlate full-grid detection, popup creation, operator recovery, parcel-state changes, abnormal-mouth acknowledgement, quantity reconciliation, projection refresh, commit, cache publication, and UI refresh.
+   - Use station, parcel, exception, and operation IDs plus state versions.
+3. Check parcel membership exactly once.
+   - Separate first belt, lift, robot, abnormal mouth, completed, recoverable, locked, and total-delivery memberships.
+   - Derive counters from parcel identities rather than independently incrementing projections.
+4. Test premature projection and reconciliation order.
+   - The source attributes the excess to forced locked-sowing refresh while another parcel is between first belt and lift.
+   - Retain that as a high-value hypothesis until logs, state snapshots, or code prove the refresh and membership used.
+5. Test duplicate, retry, and stale-version branches.
+   - Recovery and refresh must be operation-ID idempotent.
+   - Reject or reconcile stale versions and retries after partial commit.
+6. Check publication-layer divergence.
+   - Compare persisted ledger, service cache, API response, and browser state before calling the counter fixed.
 
 ### Evidence
 
-- Frontend/backend logs for full-grid popup, error handling click, abnormal-mouth delivery, locked-sowing refresh, and Toast.
-- Cache/DB snapshots for station locked quantity, total delivery quantity, feeder first-belt state, lift-module state, robot state, abnormal-mouth quantity, and `siteUuid`.
-- Source diff showing forced-refresh suppression and Toast behavior.
-- Post-fix retest showing station 2 remains `0/60` until abnormal-mouth quantity is intentionally retrieved/rescanned.
+- Frontend/backend logs for the popup, recovery action, parcel transition, abnormal-mouth acknowledgement, reconciliation, refresh, commit, cache publication, and UI update.
+- Operation, exception, station, parcel, robot, wall/grid, and version identifiers across those events.
+- DB/cache snapshots and a parcel ledger for first-belt, lift, robot, abnormal-mouth, completed, recoverable, locked, and total-delivery memberships.
+- Authoritative numerator/denominator and total-delivery-count field definitions.
+- Source diff, deployed build identity, and proof of any Toast behavior.
+- An end-to-end post-fix retest proving station 2 remains `0/60`, aggregate totals are correct, and every parcel is counted exactly once.
 
 ### Exclusions
 
-- Do not route to `full_box_exception_unload_delayed_move_slow_run` unless the symptom is robot speed toward the abnormal mouth.
-- Do not route to full-box trigger-number CAN gateway mapping unless the failure is missing/failed trigger-count configuration.
-- Do not diagnose scanner hardware when the visible issue is locked-count semantics after abnormal-mouth handling.
-- Do not accept UI Toast as the root cause; it is an operator guard after the counter-refresh rule is fixed.
-- Exclude this branch only after proving no forced refresh occurred or no parcel was in the first-belt-to-lift intermediate state.
+- Do not route to `full_box_exception_unload_delayed_move_slow_run` unless physical robot speed toward the abnormal mouth is the symptom.
+- Do not route to full-box trigger-count configuration unless the failure is missing or failed trigger-number configuration.
+- Do not diagnose scanner hardware from same-SKU/barcode text without scanner I/O evidence.
+- Do not claim the video shows a first-belt/lift parcel, forced refresh, abnormal-mouth delivery, total-count increase, or the `0/60 -> 1/60` transition.
+- Do not treat popup disappearance or a Toast as backend commit/reconciliation proof.
+- Do not call refresh suppression, abnormal-mouth retrieval, and rescan a verified fix without code, deployed-build, and post-fix evidence.
 
 ### Examples
 
-- `minisort-test-pt-0051`: station 2 full-grid handling sends a parcel to the abnormal mouth. Expected locked count stays `0/60`, but video evidence shows station 2 at `1/60`. Source analysis says forced refresh while a feeder parcel has passed the first belt but has not reached the lift module makes data abnormal and increases total delivery count. Resolution is to avoid forced refresh and prompt the operator after abnormal-mouth delivery.
+- `minisort-test-pt-0051`: the current source-visible video directly shows the full-grid-unavailable popup and the post-event count vector `0/59 + 1/60`; `1/60` remains stable after the popup disappears.
 
-- `minisort-test-pt-0051`: local video does not show the full transition from pre-error `0/60` through full-grid handling; raw logs, DB/cache snapshots, source diff, and post-fix retest are not local.
+- The source expects `0/60` after abnormal-mouth recovery and attributes `1/60` to forced refresh while another parcel is between first belt and lift.
+- The source proposes suppressing refresh, retrieving abnormal-mouth quantity, rescanning, and adding a Toast.
+- The actual writer, formula, event order, parcel membership, total-count change, code change, deployment identity, and post-fix outcome are unknown.
 
-## Locked-sowing Start Quantity Abnormal-mouth Exclusion Missing
+## Locked-sowing Count Reconciliation Across Site Close And Abnormal State
 
 Knowledge file: `docs/minisort-test/knowledge/locked-sowing-start-quantity-abnormal-mouth-exclusion-missing.md`
 
 ### First Checks
 
-1. Confirm locked-sowing allocation context.
-   - Both stations are in locked-sowing mode.
-   - The station allocation is 50%/50%.
-   - One station is closed while a parcel is already on the feeder.
-2. Compare expected versus actual station quantity.
-   - Expected inherited quantity after close is `0/5`.
-   - Actual station 2 quantity is `0/6`.
-   - A one-unit excess can be a symptom of abnormal-mouth quantity not being excluded from the allocatable pool.
-3. Inspect abnormal-mouth / split-line unhandled parcels.
-   - Source analysis says 4 delivery quantities in split-line delivery were unhandled abnormal-mouth goods.
-   - Local DB/filter screenshot shows `status = already`, `siteUuid = M123-SITE-2`, `orderGroupUuid = 260326170336`, `productBarcode = 111114`, and `specification = 4`.
-4. Fault branch.
-   - Locked-sowing start/allocation uses total delivery quantity without subtracting abnormal-mouth unhandled quantity.
-   - Later scan/delivery fails because the UI/locked quantity includes parcels that are not eligible for normal delivery.
-5. Fix branch.
-   - Before enabling locked sowing or calculating allocatable quantity, query delivery quantity after removing abnormal-mouth unhandled quantity.
-   - Regression-test allocation/close with abnormal-mouth unhandled parcels present and verify station 2 shows `0/5`, not `0/6`.
+1. Confirm the count semantics and transaction.
+   - Define the producer and meaning of `锁定数 x/y`, including numerator `x` and denominator `y`; do not infer one from the other.
+   - Bind allocation, site close, feeder drop, scan, task/device command, persistence, cache, and UI events by operation ID, parcel ID, site, barcode, order group, and generation.
+2. Reconcile parcel memberships.
+   - Build identity sets for candidate, per-site locked/assigned, completed, in-flight, abnormal-mouth unresolved/resolved, closed-site remainder, and eligible deliverable.
+   - Require each parcel to occupy exactly one active counted membership.
+3. Test the source-proposed branch.
+   - Determine whether abnormal-mouth unresolved parcels were included in the eligible denominator.
+   - Require authoritative parcel rows, state semantics, and the exact count query; do not use `specification = 4` as a parcel count by assumption.
+4. Test competing branches.
+   - Site 1's feeder parcel may have remained or transferred twice during close.
+   - Allocation/close/abnormal events may have used stale versions or wrong recompute order.
+   - Barcode/order-group/site/package/second-match scope may have admitted wrong rows.
+   - Persistence, service cache, and browser projection may disagree.
+   - The scan can be rejected by an independent business guard.
+5. Separate global and local stop states.
+   - Correlate service state, task state, command/acknowledgement, device telemetry, and physical movement.
 
 ### Evidence
 
-- Raw frontend/backend logs for allocation, station close, feeder parcel drop, station 2 second delivery, scan failure, and system stop.
-- DB/cache snapshots for locked quantity, abnormal-mouth unhandled quantity, split-line abnormal parcels, station allocation, and feeder in-transit parcel.
-- Source diff proving locked-sowing start/allocation now subtracts abnormal-mouth unhandled quantity.
-- Post-fix retest showing station 2 displays `0/5` and continues delivery without scan failure.
-- Local video does not clearly show the failure toast/system-stop moment; the failure sequence is from source text.
+- Correlated frontend/backend logs with operation, parcel, site, barcode, order group, generation, error code, command, and acknowledgement IDs.
+- Before/after parcel ledgers and DB/cache/UI snapshots for every counted membership.
+- Authoritative definitions for `锁定数`, current-wave counters, screenshot fields, `already`, and `specification`.
+- Screenshot query and complete row set tied to the failing transaction.
+- Code/query diff and deployed-build identity for any abnormal-mouth exclusion or close reconciliation change.
+- End-to-end post-fix replay with identity-set and UI convergence.
 
 ### Exclusions
 
-- Do not route to trash-bin mission barcode filtering unless scan is blocked by another barcode's abnormal-mouth task warning.
-- Do not route to clear-pool feedback order unless one-side close makes the peer station close/unlock instead of staying active.
-- Do not route to allocation in-transit count mismatch unless the excess is caused by in-transit parcels rather than abnormal-mouth unhandled quantity.
-- Do not call the station count correct until abnormal-mouth unhandled quantity is explicitly subtracted.
+- Do not call `specification = 4` four abnormal parcels without schema and row-set proof.
+- Do not claim the MOV shows the earlier `0/6` transition, task close, feeder drop, exact reject predicate, or measured physical stop.
+- Do not diagnose scanner hardware solely from `扫码失败`; barcode recognition and a business failure record are visible.
+- Do not treat global `正在运行` as proof of healthy task/device flow, or narration as proof of global service failure.
+- Keep `0029` unrelated-barcode trash-bin query scope, `0045` peer assignment clearing, `0046` allocation-time robot in-transit count, `0049` dual-recovery ownership shift, and `0051` full-box recovery separate.
+- Do not call abnormal-mouth exclusion the confirmed root cause or a verified fix without state, code, deployment, and retest evidence.
 
 ### Examples
 
-- `minisort-test-pt-0048`: after 50%/50% locked-sowing allocation and closing station 1 with one parcel on the feeder, expected station 2 `0/5` became `0/6`; source says 4 split-line parcels were abnormal-mouth unhandled and resolution is to subtract abnormal-mouth quantity before enabling locked sowing.
+- `minisort-test-pt-0048`: source expects site 2 `0/5` after site 1 closes with one parcel on its feeder, reports persistent `0/6`, then scan failure; video later shows `5/6` and `扫码失败:111114` while the global UI still says running.
 
-- `minisort-test-pt-0048`: no raw logs, DB/cache snapshots, source diff, automated regression, or post-fix retest video is local; local MOV only clearly supports the UI count/scan-record context, not the full stop sequence.
+- The source-proposed abnormal-mouth exclusion is the leading hypothesis, but in-flight duplicate ownership, stale/versioned reconciliation, identity scope, layer divergence, and an independent scan guard remain open.
 
-## Locked-sowing Trash-bin Mission Barcode Filter Missing
+## Locked-sowing Trash-bin Query Policy And Identity Scope
 
 Knowledge file: `docs/minisort-test/knowledge/locked-sowing-trash-bin-mission-barcode-filter-missing.md`
 
 ### First Checks
 
-1. Confirm the blocked scan barcode.
-   - The scan under diagnosis is `111116`.
-   - The failure message is about unhandled multi-piece abnormal-mouth tasks.
-2. Check whether the abnormal-mouth task belongs to another barcode.
-   - Local screenshot shows barcode `111112` with 4 unhandled abnormal-mouth goods.
-   - Video frame at `2026-04-02 15:16:39` shows barcode `111116` with abnormal-mouth unhandled goods `0`.
-3. Inspect `countTrashBinMission` query scope.
-   - Source visible analysis says the code was written wrong and queried all barcodes.
-   - Source image alt identifies `countTrashBinMission` using `missionModel.count` and `missionModel.createMissionQuery(..., productBarcode, orderGroupUuid, isTrashBin: true, status in BUSY/READY)`.
-4. Fault branch.
-   - The abnormal-mouth mission count is not scoped tightly enough to the currently scanned `productBarcode`.
-   - A pending abnormal-mouth task for `111112` incorrectly blocks locked-sowing scan of `111116`.
-5. Fix branch.
-   - Count trash-bin missions only for the current scanned barcode/order group/site context.
-   - Do not use a global "any barcode has abnormal-mouth task" check to reject a different barcode.
+1. Bind the rejection to one scan transaction.
+   - Capture barcode/product/package identity, operation desk, site/side, order group, tenant, mode, request ID, and state generation.
+2. Establish ownership using a negative control.
+   - Current identity: zero relevant abnormal-mouth tasks.
+   - Unrelated identity: one or more active tasks.
+   - Obtain authoritative mission rows, not only UI totals.
+3. Resolve the effective query policy.
+   - Record the configured `missionCardScanQueryType` value and type.
+   - Confirm the value, not its key-name literal, reaches `createMissionQuery`.
+4. Inspect query construction.
+   - Record helper inputs, selected branch, generated predicate, and matched row IDs.
+   - Verify identity fields match the selected policy: barcode, product UUID, package/second-match key, or another documented identifier.
+5. Inspect operational scope.
+   - Keep identity, `orderGroupUuid`, site/side, tenant, `isTrashBin: true`, and policy-relevant active statuses such as `BUSY`/`READY` in one state generation.
+6. Separate query correction from state reset.
+   - Replay without mode toggle, after mode toggle, and after process restart.
+7. Close with deployed evidence.
+   - Require source/build/deployment identity, generated predicates and matched rows, and a cross-mode/context/concurrency regression matrix.
 
 ### Evidence
 
-- Raw frontend/backend logs for the `111116` scan and the rejection message.
-- DB rows for trash-bin missions, including `productBarcode`, `orderGroupUuid`, `siteUuid`, `isTrashBin`, and status.
-- Source diff proving `countTrashBinMission` now filters by current scanned barcode and order context.
-- Post-fix retest proving `111116` can scan while `111112` still has unhandled abnormal-mouth goods.
-- Original code screenshot for the `countTrashBinMission` diff is not local; only visible source alt text is local in the case markdown.
+- Frontend/backend transaction logs linking the warning to one barcode/product/package identity and operation context.
+- Event-time `missionCardScanQueryType` value/type and the selected `createMissionQuery` branch.
+- Generated query predicate plus all matched mission rows and their identity/context/status fields.
+- Complete source diff, commit, build, deployment, and effective configuration.
+- Same-state post-change replay proving the current empty identity is allowed while the unrelated active identity remains blocked.
+- Query-mode, context-boundary, lifecycle, concurrency, mode-toggle, and restart regressions.
 
 ### Exclusions
 
-- Do not route to duplicate `add-barcode` unless logs show near-duplicate scan requests.
-- Do not route to locked-sowing allocation/in-transit count mismatch unless quantities are off after allocation.
-- Do not route to child abnormal-site cache unless abnormal-mouth ownership moves to the wrong side after redelivery/rescan.
-- Do not treat a global abnormal-mouth task warning as valid until current `productBarcode` is matched against the trash-bin mission records.
+- Do not blame scanner recognition when the entered identity is parsed and its detail view opens.
+- Do not claim direct `productBarcode` omission solely from this pattern; first verify the configured identity mode and generated predicate.
+- Do not treat visible `orderGroupUuid`, `isTrashBin`, or `BUSY`/`READY` text as proof that their runtime values and generation are correct.
+- Do not accept a later success after mode toggling as a fix verification.
+- Do not accept `查询了所有条码` as runtime proof without query and row evidence.
 
 ### Examples
 
-- `minisort-test-pt-0029`: scan barcode `111116` was blocked by a message saying multi-piece abnormal-mouth tasks were unhandled, although source/video evidence shows `111116` has no abnormal-mouth goods and `111112` has unhandled abnormal-mouth goods. Source analysis says the code queried all barcodes.
+- One Mini Plus case directly contrasts another barcode with four unhandled abnormal-mouth goods against the current barcode with zero. Its code image directly contrasts a query-policy key literal with a resolved configuration value. The warning-to-current-barcode correlation, effective predicate, matched rows, deployed fix, and same-state retest remain unproven.
 
-- `minisort-test-pt-0029`: no raw logs, DB mission rows, original code screenshot file, source diff, automated regression test, or post-fix retest log is local.
+- The Mini Plus example has no correlated request log, event-time configuration, generated predicate, matched mission rows, complete source/build/deployment evidence, or same-state post-change matrix. Keep the mechanism bounded until those links are supplied.
 
-## MiniSort NXP MAC Source Mismatch During Robot Initialization
+## MiniSort NXP Interface And RCS Robot Identity Mismatch
 
 Knowledge file: `docs/minisort-test/knowledge/nxp-mac-source-mismatch.md`
 
 ### First Checks
 
-1. Separate representation mismatch from true identity mismatch.
-   - DHCP/ARP values may appear as colon-separated MACs such as `02:04:a0:a1:31:c8`.
-   - NXP/RCS values may appear as `02:04:9F:31:A1:C8` or compact forms such as `02049F31A1C8`.
-   - Determine whether the difference is formatting, byte conversion, locally administered address derivation, or a real robot mismatch.
-2. Validate physical robot identity.
-   - For each robot, record physical label, expected IP, live DHCP lease, live `arp -a`, direct NXP `net iface`, and RCS-discovered address.
-   - If two robots appear crossed, verify from direct terminal on each physical robot before changing bindings.
-3. Check stale cache/lease branch.
-   - DHCP leases and ARP cache can lag behind robot swaps or IP reuse.
-   - Clear DHCP/ARP cache or renew leases before treating mismatch as permanent identity fault.
-4. Check initialization-script source-of-truth.
-   - Use the MAC/address format consumed by the initialization script and downstream RCS/robot discovery path.
-   - Document the accepted source and conversion rule so field teams do not mix DHCP, ARP, NXP, and RCS values.
+1. **Different interfaces/L2 scopes are being compared**
+   - DHCP/ARP observe the outer site-LAN endpoint; direct NXP output identifies internal `eth0`.
+2. **RCS stored/discovered identity differs from direct NXP**
+   - D002 and D001 remain unequal after separator/case-only normalization.
+3. **RCS provisioning, storage, or undocumented transformation**
+   - Inspect the source record and byte-level write/read path.
+4. **Physical robot, NXP board, Wormhole, or label swap**
+   - Reconcile serials and live interfaces on the same physical unit.
+5. **Initialization-script source/format mismatch**
+   - Identify the exact interface/address required by the consumer before changing data.
+6. **Stale DHCP/ARP state**
+   - Relevant to the outer endpoint only; it cannot alone explain direct-NXP versus RCS mismatch.
 
 ### Evidence
 
-- Original screenshots or raw exports for DHCP lease table, `arp -a`, NXP `net iface`, and RCS scan discovery.
-- Exact initialization script name, expected MAC format, and command input.
-- Physical robot label/serial verification for `K02A17MN`, `K02A20MN`, and `K02A11MN`.
-- Timestamp-aligned DHCP and ARP cache state after lease renewal or cache flush.
-- Final correction or retest showing the initialization command targets the intended robot.
+- Network/interface ownership diagram for Wormhole site-side and NXP internal `eth0`.
+- Raw DHCP/ARP or packet evidence if cache/on-wire identity matters.
+- RCS DB/config/API records and value-generation/write path for D004, D002, and D001.
+- Initialization script name, parser, exact input and downstream identity contract.
+- Physical robot/board serial mapping, swap/provisioning history, correction, and repeated end-to-end retest.
 
 ### Exclusions
 
-- Do not diagnose CAN failure without CAN communication evidence; this is address/identity mapping.
-- Do not route to Ant/C134 power or network from incidental `重启` text in screenshot descriptions.
-- Do not rely on one source alone when DHCP/ARP, NXP, and RCS disagree.
-- Do not update bindings until physical robot identity and live `net iface` / RCS scan agree.
-- Do not treat embedded image alt text as final proof; request/download the original screenshots or exports for final closure.
+- Do not call `02:04:A0...` versus `02:04:9F...` formatting-only; formatting cannot change bytes.
+- Do not substitute DHCP/ARP MAC for NXP `eth0` without interface/topology proof.
+- Do not accept the statement that all NXP and RCS values agree: original evidence supports D004 only, not D002/D001.
+- Do not confirm K02A20/K02A11 cross-use from suffix resemblance alone.
+- Do not diagnose CAN from an intake label or claim repair without an end-to-end retest.
 
 ### Examples
 
-- `minisort-test-pt-0097`: during CS007 `K02A17MN` baffle robot debugging, an initialization script needed NXP MAC. The source compares DHCP Server, NXP `net iface`, RCS scan discovery, and industrial PC `arp -a`. Visible text shows address differences such as `02:04:a0:a1:31:c8` versus `02:04:9F:31:A1:C8` / `02049F31A1C8`, and notes possible cross-use between `K02A20MN` and `K02A11MN`.
+- CS007 evidence matrix:
+  - K02A17 / `.110`: DHCP=ARP `0204A0A131C8`; NXP `02049F31A1C8`; RCS D004 `02049F31A1C8`.
+  - K02A20 / `.101`: DHCP=ARP `0204A0A11BB9`; NXP `02049F169969`; RCS D002 `020416169969`.
+  - K02A11 / `.102`: DHCP=ARP `0204A0169969`; NXP `02049F1BA1B9`; RCS D001 `02041B1BA1B9`.
+- Twelve original screenshots confirm these displayed values. DHCP/ARP and NXP are different interface scopes; D002/D001 are exact NXP/RCS mismatches.
 
-- `minisort-test-pt-0097`: original screenshots, raw exports, script details, conversion rule, final root cause, and retest are missing.
+- The interface derivation, physical board mapping, D001/D002 RCS write path, initialization-script contract, correction, and successful retest are unknown.
 
-## Return Box Batch Exception Aggregate Negative Remaining
+## Return-Box Batch Exception Aggregate Invariant Failure
 
 Knowledge file: `docs/minisort-test/knowledge/return-box-batch-exception-aggregate-negative-remaining.md`
 
 ### First Checks
 
-- Confirmed branch: the failure happens in WRS return-box batch exception handling.
-  - `wrs.log` shows `2026-04-14 17:38:16.018` `POST /api/return-boxes/batch-exception-handling`.
-  - Request body is `{"ids":[5],"abnormalReasonId":5}`.
-  - `ReturnBoxService` logs `批量异常处理开始，异常原因: 5, 退货箱ID列表: [5]`.
-  - Response is `200 (OK)` at `17:38:16.186`.
-- Confirmed branch: the UI symptom is aggregate counter corruption, not a robot/device fault.
-  - The screenshot shows return box `0414142813`, status `等待投递`, period `week16`, plan `200`, remaining `-1`, on-the-way `1`, recorded `136`, abnormal `64`.
-  - The source analysis says after setting all remaining quantities to abnormal, final return-box remaining quantity should be `0`.
-- Confirmed branch from source analysis: batch exception subtracts detail remaining sum from the current box remaining value.
-  - Source formula: new return-box remaining = current return-box remaining - sum of remaining quantities in all details.
-  - When detail remaining sum is greater than current box remaining, the aggregate becomes negative.
-  - This operation is only for exception setting, so the aggregate remaining should be forced/recomputed to `0`.
-- Evidence-backed branch: SQL updates occur in the same transaction window, but bound values are not visible.
-  - `wrs-sql.log` around `17:38:16` shows many inserts into `return_box_sorting_details`.
-  - It then updates `return_boxes` with `abnormal_quantity`, `on_the_way_quantity`, `recorded_quantity`, and `remaining_delivery_quantity`.
-  - It also updates `return_box_details` with `abnormal_quantity`, `on_the_way_quantity`, `recorded_quantity`, and `remaining_delivery_quantity`.
-  - The SQL log uses `?` placeholders, so it proves update paths, not exact written values.
+### 1. Timeline And Identity
+
+1. Preserve return-box number, internal ID, request body, abnormal reason,
+   service thread, SQL thread, operator action, and UI refresh.
+2. Align timeout recovery, mission finish, start/end delivery, batch exception,
+   database updates, websocket/cache refresh, and later callbacks.
+3. Preserve timestamps verbatim and state the timezone assumption.
+
+### 2. Independent Invariants
+
+Check these separately:
+
+- each box/detail counter is non-negative;
+- box and detail sums conserve plan quantity;
+- each on-the-way unit maps to a live ticket and generation;
+- each abnormal unit maps to the intended detail transition;
+- terminal-state/status semantics match the operation.
+
+Total equality alone is never closure.
+
+### 3. Aggregate Computation And Transaction
+
+1. Capture pre-mutation box aggregate and all detail rows.
+2. Determine whether code subtracts old detail sums from a stale or partially
+   updated aggregate, or recomputes from committed post-transition details.
+3. Inspect transaction boundaries, lock order, optimistic versions, retries,
+   callback interleaving, and atomicity between box and detail updates.
+4. Require source code or bound-value evidence before confirming the exact
+   formula and operands.
+
+### 4. In-Flight Ticket Ownership
+
+1. Resolve every positive on-the-way unit to ticket, parcel, lifecycle, and
+   callback generation.
+2. Define whether batch exception cancels, waits for, or compensates live
+   tickets before terminal counters change.
+3. Prevent timeout and mission-finish callbacks from double restoring,
+   decrementing, or reintroducing quantity after the batch transition.
+
+### 5. Persistence/API/UI Isolation
+
+Compare one revision of:
+
+- database box and detail rows;
+- API response body;
+- websocket/cache state;
+- UI row.
+
+SQL templates and `200 OK` prove execution only. A frontend-only branch is
+valid only when backend values remain correct.
 
 ### Evidence
 
-- Bound SQL values or database snapshots before and after `POST /api/return-boxes/batch-exception-handling`.
-- Source code diff for the aggregate formula and final fix.
-- Unit/integration test covering detail residual sum greater than current box remaining.
-- Post-fix UI screenshot or API response proving remaining and on-the-way counters are non-negative and semantically terminal.
+unknown
 
 ### Exclusions
 
-- Do not diagnose robot delivery failure when the primary evidence is WRS aggregate counter state after a successful batch exception API call.
-- Do not route to full-box trigger/CAN gateway mapping unless the symptom is trigger-count UI, MQTT mapping, or full-box sensor configuration.
-- Do not route to exception-mouth slow-run or locked-sowing movement timing; this case is WRS data accounting.
-- Do not accept total count equality as sufficient; check non-negative counters and operation semantics.
-- Do not claim the exact DB values were proven by `wrs-sql.log` unless bound parameters or DB snapshots are available.
+- Do not infer that batch handling created on-the-way `1` when logs show it
+  before the request.
+- Do not call on-the-way `1` stale without disproving live ticket ownership.
+- Do not promote the source subtraction formula to independently confirmed
+  root cause without code or bound operands.
+- Do not accept total equality or `200 OK` as semantic closure.
+- Do not infer reason ID `5` means 少货 from narrative context alone.
+- Do not diagnose robot, CAN, feeder, or mechanical failure unless a current
+  WCS/device callback is actively changing the counters.
+- Do not call the attempted code modification a verified repair.
 
 ### Examples
 
-- `minisort-test-pt-0028`: M111 WRS return box `0414142813` had residual undelivered quantity. Batch exception handling with abnormal reason `5` succeeded at `2026-04-14 17:38:16`, then the UI showed remaining `-1` and on-the-way `1`. Source analysis identifies a formula bug: subtracting sum of detail remaining quantities from current box remaining can go negative; for this exception operation, box remaining should be `0`.
+- `minisort-test-pt-0028`: confirmed negative remaining UI state, exact batch
+  request/service/SQL/response path, pre-batch on-the-way `1`, and placeholder
+  SQL update order. These confirm the aggregate-invariant branch, not the exact
+  formula root cause or repair.
 
-- `minisort-test-pt-0028`: SQL log does not show bound values; no code diff, DB before/after snapshot, automated test, or post-fix screenshot is local.
+- `minisort-test-pt-0028`: source subtraction formula, reason-ID label,
+  ticket ownership, bound values, deployed change, and post-fix behavior remain
+  unresolved.
 
 ## Same-SKU Multi-piece Child Abnormal Site Cache
 
@@ -831,171 +1079,230 @@ Knowledge file: `docs/minisort-test/knowledge/same-sku-multi-piece-child-abnorma
 
 ### First Checks
 
-1. Confirm same-SKU multi-piece mother/child mode.
-   - Both stations have multi-piece delivery enabled.
-   - The same SKU, observed as `111113` in local video frames, is scanned on both sides.
-   - One side is the mother side and the later scanning side is the child side.
-2. Confirm abnormal-mouth ownership symptom.
-   - Child-side abnormal parcels should roll up to the mother-side abnormal mouth.
-   - The failure appears on the last JOB's last parcel, which is a boundary condition for cache refresh and redelivery.
-3. Inspect redelivery and rescan behavior.
-   - If mother-side redelivery followed by child-side same-SKU scan causes abnormal data to appear under child side, suspect wrong cache target site.
-4. Inspect `updateProductPackageSortDataCacheByTrashBin`.
-   - Local code screenshot shows the fix around `targetSiteUuid`.
-   - The function initializes `targetSiteUuid = siteUuid`.
-   - If the current site is already `multipleSortModel.isSitePackageMultipleSortNow`, it uses `multipleSortModel.packageFatherSiteUuid`.
-   - Otherwise, the fix scans `sitesInstance.instances` for `site.lockProductUuid === productUuid` and sets `targetSiteUuid = site.uuid`.
-5. Confirm cache write/read target.
-   - Abnormal data is read or updated through `productPackageBusyDataCache[targetSiteUuid]`.
-   - A wrong `targetSiteUuid` explains why data appears under the child side instead of the mother/locked product side.
+1. Establish product and task identity.
+   - Preserve SKU/product UUID, JOB ID, parcel ID, abnormal-task ID, and event timestamps.
+2. Establish station ownership.
+   - Record current site UUID, mother/child role, `packageFatherSiteUuid`, and the site whose `lockProductUuid` matches the product.
+   - Do not infer role solely from operation-desk number.
+3. Trace target-site computation.
+   - At `updateProductPackageSortDataCacheByTrashBin`, record input `siteUuid`, `isSitePackageMultipleSortNow`, father UUID, every lock-product match, and output `targetSiteUuid`.
+4. Separate lifecycle layers.
+   - Determine whether the abnormal record was written under the wrong site, read with the wrong key, moved during redelivery, exposed by stale refresh, or affected by final-JOB event ordering.
+5. Reconcile one revision.
+   - Compare DB, API response, cache/websocket state, and both station UIs for the same abnormal-task ID.
+6. Exercise boundary cases.
+   - Middle versus final parcel; middle versus final JOB; quantity one versus many; mother versus child abnormal; redelivery before/after completion; rescan; unlock/relock; refresh/restart.
+7. Verify closure.
+   - Capture exact code/build and runtime target UUIDs, then prove one stable owner with no lost, duplicate, or cross-station abnormal task.
 
 ### Evidence
 
-- Frontend/backend logs for abnormal-mouth refresh, redelivery, and same-SKU rescan.
-- DB/cache snapshots for `productPackageBusyDataCache`, site UUIDs, `lockProductUuid`, and abnormal parcel records.
-- Full source diff and tests for `updateProductPackageSortDataCacheByTrashBin`.
-- Post-fix retest covering child-side last JOB last abnormal parcel and mother-side abnormal-mouth display.
+- Frontend/backend logs for scan, final JOB/parcel, abnormal create, cache write/read, redelivery, rescan, and refresh.
+- Stable product/JOB/parcel/abnormal-task IDs and all relevant site UUIDs.
+- DB/API/cache snapshots tied to one revision before and after redelivery.
+- Full code diff, tests, deployment identity, and runtime target-site traces.
+- Post-fix boundary matrix and normal-path regression.
 
 ### Exclusions
 
-- Do not route to WRS timeout rollback or return-box batch exception unless evidence includes WRS return-box counters such as `剩余投递数量` / `在途中数量`.
-- Do not route to same-SKU `LockMission` / `ORDER_NOT_FOUND_IN_ORDER_GROUP` unless logs show mission creation failure.
-- Do not diagnose scanner failure when both stations scan and display the same SKU.
-- Do not diagnose robot or mechanical abnormal-mouth motion first when the evidence is cache/UI ownership and the source fix targets `targetSiteUuid`.
+- Do not route to WRS timeout or return-box accounting without WRS counters and timeout lifecycle evidence.
+- Do not route to `LockMission` / `ORDER_NOT_FOUND_IN_ORDER_GROUP` without mission-creation evidence.
+- Do not diagnose scanner failure when both stations resolve SKU `111113`.
+- Do not diagnose physical throw, robot, or abnormal-mouth mechanics from a data-ownership shift alone.
+- Do not call wrong `targetSiteUuid` confirmed without runtime cache/API evidence.
+- Do not assume `packageFatherSiteUuid` and lock-product owner are interchangeable.
+- Do not call the issue UI-only until DB/API/cache state is compared.
 
 ### Examples
 
-- `minisort-test-pt-0050`: in Mini Plus same-SKU multi-piece mode, operation desk 1 is mother side and operation desk 2 is child side. The child-side last JOB's last abnormal parcel is expected under the mother-side abnormal mouth, but after redelivery/rescan the abnormal data appears under the child-side abnormal mouth. Source analysis says code error, and the local screenshot identifies the fix in `updateProductPackageSortDataCacheByTrashBin` target-site resolution.
+- `minisort-test-pt-0050`: direct UI evidence shows desk 1 at abnormal `8` through `81s`, desk 1 at `0` after redelivery at `82s`, and desk 2 at abnormal `2` from `89s` while both use SKU `111113`.
+- The source-provided code image directly shows an owner-site lookup added before `productPackageBusyDataCache[targetSiteUuid]`.
 
-- `minisort-test-pt-0050`: no raw logs, DB/cache snapshots, full source diff, exact site UUID values, or post-fix retest records are local.
+- `minisort-test-pt-0050`: wrong `targetSiteUuid` is not independently confirmed because runtime UUIDs, cache/API records, complete code/deployment evidence, and post-fix retest are absent.
+- It remains unresolved whether the defect was a wrong write key, wrong read key, redelivery migration, stale refresh, or event-order race.
 
-## Same-SKU Multi-piece Popup Cache Key Uses Product UUID
+## Same-SKU Multi-piece Popup Missing After Scan Acceptance
 
 Knowledge file: `docs/minisort-test/knowledge/same-sku-multi-piece-popup-cache-key-product-uuid.md`
 
 ### First Checks
 
-- Confirmed branch: scanner input succeeded, but popup/business context did not resolve.
-  - Case `minisort-test-pt-0018` video frames show operation desk 1 with `当前分类sku详情`, SKU `111113`, temporary maximum delivery quantity `3`, and remaining delivery counts.
-  - Operation desk 2 shows the same SKU in the scan/input path and scan-success notification, but no corresponding popup.
-- Confirmed branch: cache key mismatch.
-  - Source analysis says this is a code bug.
-  - Source resolution changes cache lookup from `productPackageDataCache[siteUuid][productBarcode]` to `productPackageDataCache[siteUuid][productUuid]`.
-- Likely branch: barcode-keyed lookup misses the product package cache entry when the same SKU must be shared/resolved by product UUID across stations.
-  - The second station's scan succeeds, so the failure is after barcode acquisition.
-  - The missing popup is consistent with a cache miss or wrong identity key in the same-SKU multi-piece state.
-- Blocked branch: exact event sequence.
-  - No raw frontend/backend logs, cache snapshots, source diff file, or post-fix retest are local.
+1. Scan acceptance and correlation
+   - physical/browser input, duplicate/debounce handling, request creation, application acknowledgement, and stable event IDs.
+2. Product identity resolution
+   - raw/normalized barcode, SKU lookup, `productBarcode`, `productUuid`, and one-to-many barcode/product mappings.
+3. Site-scoped cache contract
+   - desk-to-`siteUuid` mapping, initialization, writer/read key symmetry, entry version, visibility, lifetime, and invalidation.
+4. Same-SKU role and state
+   - temporary quantity, mother/child or split-line role, ownership, multi-piece mode, inheritance, and concurrent update ordering.
+5. Popup decision and rendering
+   - `createOrderFromSiteCache`, eligibility predicate, suppression guard, exception, popup instance state, and render result.
+6. Change closure
+   - exact commit/build/deployment, before/after trace, and repeated regression.
 
 ### Evidence
 
-- Frontend/backend logs for station 1 scan, temporary delivery quantity setting, station 2 scan, and popup decision.
-- Cache snapshots for `productPackageDataCache`, `siteUuid`, `productBarcode`, and `productUuid` before and after both scans.
-- Full source diff and regression test for same-SKU two-station multi-piece popup opening.
-- Post-fix retest video proving station 2 opens the popup after station 1 sets the temporary quantity.
+- Correlated scan, product-resolution, site-selection, cache lookup, popup-decision, exception, and render records for both desks.
+- Actual barcode/SKU/UUID values, cache writer/read keys and snapshots, exact code/build/deployment identity, and repeated post-change replay.
 
 ### Exclusions
 
-- Do not diagnose scanner hardware when the UI reports scan success.
-- Do not route to `ORDER_NOT_FOUND_IN_ORDER_GROUP` / LockMission unless logs show mission creation failure.
-- Do not route to abnormal-mouth cache ownership unless the symptom is abnormal-mouth display or redelivery data moving to the wrong side.
-- Do not diagnose robot dispatch, lift, or mechanical flow before checking the popup/cache path; this case fails before delivery dispatch matters.
-- Exclude cache-key mismatch only after proving `productPackageDataCache` is read and written with the same identity key and station 2 still fails.
+- Apply every item in `Exclusions`; especially do not promote a UI toast to complete scanner proof or a comparison image to a deployed fix.
+- Keep LockMission, abnormal-mouth ownership, quantity inheritance, lift/robot, CAN, and mechanical branches separate unless their own signatures appear.
 
 ### Examples
 
-- `minisort-test-pt-0018`: station 1 scans SKU `111113`, opens the multi-piece popup, and sets temporary quantity. Station 2 scans the same SKU but only gets scan success and no popup. Source fix changes `productPackageDataCache[siteUuid][productBarcode]` to `[productUuid]`.
+- Reviewed pattern evidence confirms two peer-desk application success notifications without a peer popup while desk 1's detail popup remains visible.
+- Reviewed code-image evidence confirms the displayed reader-key substitution only; it does not confirm runtime causality or repair.
 
-- `minisort-test-pt-0018`: no raw logs, cache snapshot, original source diff image, automated regression test, or post-fix retest is local.
+- No reviewed example yet includes correlated cache values, exact writer code, deployed build identity, and a successful two-station post-change replay.
 
-## Same-SKU Split-line Child Last Parcel Lift Recovery Inherits Mother Partial Quantity
+## Same-SKU Split-Line Last-Parcel Lift Recovery Changes JOB Quantity
 
 Knowledge file: `docs/minisort-test/knowledge/same-sku-split-line-child-last-parcel-lift-recovery-inherits-mother-partial-quantity.md`
 
 ### First Checks
 
-1. Confirm same-SKU split-line and child-side last-parcel trigger.
-   - In `minisort-test-pt-0023`, source steps explicitly say the child side faults while delivering the current JOB's last parcel.
-   - Local frames show both stations in same-SKU UI for SKU `111116`.
-2. Confirm lift-module recovery boundary.
-   - The triggering abnormal state is lift-module failure/recovery, not a normal scan retry or mother-side close.
-   - The interrupted parcel should remain associated with the child-side current JOB until recovery resolves it.
-3. Inspect task close.
-   - Actual source result says the current task is closed.
-   - A close at this point can detach the child side from its interrupted JOB before the abnormal last parcel is reconciled.
-4. Inspect inherited mother quantity.
-   - Source says the child inherits part of the mother-side current JOB quantity.
-   - Frame 25.0s shows a next-delivery quantity prompt for `6` while the peer station still shows current/remaining `6/6`, supporting a quantity inheritance symptom.
-5. Separate nearby same-SKU branches.
-   - This is not the mother-closed repair stale-task branch unless the mother explicitly closed and repaired.
-   - This is not the lift-parcel double-count branch unless logs/source show lift parcel counted in both feeder and robot in-transit buckets.
+1. **Abnormal parcel marked terminal too early**
+   - Recovery clears equipment state and incorrectly marks the last parcel
+     delivered, removed or complete.
+2. **Current JOB closes or advances prematurely**
+   - A completion guard ignores the parcel's unresolved abnormal disposition.
+3. **Wrong ownership/context rebound**
+   - The recovered station binds to a peer JOB, next JOB, or wrong role/split
+     generation before its interrupted JOB is reconciled.
+4. **Stale or duplicate callback accepted**
+   - A delayed recovery/final-parcel callback passes after lifecycle,
+     ownership or generation changes.
+5. **Non-atomic commit/publication**
+   - Parcel disposition, JOB lifecycle, ownership, quantities, cache and the
+     two station projections use different versions.
+6. **Projection-only defect**
+   - Authoritative parcel/JOB ownership is correct but one station renders
+     stale or mixed-version data.
+7. **Role or last-parcel attribution is wrong**
+   - The operator/source label does not map cleanly to the visible panels, or
+     the affected parcel was not actually the current JOB's last parcel.
 
 ### Evidence
 
-- Frontend/backend logs for lift exception, exception recovery, task close, task inheritance, and quantity recalculation.
-- Lift-module controller logs for the abnormal last parcel.
-- Cache/DB snapshots for child current JOB id, mother current JOB id, abnormal parcel id, closed task id, and inherited quantity source.
-- Source analysis or code diff showing the recovery branch.
-- Post-fix retest proving child resumes its interrupted JOB and does not inherit mother partial quantity.
+Freeze one incident timeline before refresh or manual correction:
+
+- `operation_id`, SKU/product identity, effective build and configuration;
+- `split_generation`, cache version and projection/publication version;
+- `task_id`, task lifecycle and close/advance commit time;
+- `job_id`, JOB owner, expected parcel count and terminal parcel count;
+- `parcel_id`, physical location and disposition
+  (`pending`, `in_transfer`, `abnormal`, `delivered`, `failed`,
+  `quarantined`, `reassigned`);
+- `site_id`, station role and `role_epoch`;
+- exception, recovery acknowledgement, final-parcel and callback/event IDs;
+- quantity inputs, authoritative quantity vector, peer projection and faulted
+  station projection from the same committed version.
+
+Do not collapse equipment recovery, parcel terminalization, JOB completion and
+UI refresh into one event.
 
 ### Exclusions
 
-- Do not route to closed-mother stale task unless source/logs show the mother side closed the task, repaired, and directly re-entered an old task without scanning.
-- Do not route to lift-module double-count unless source/logs show lift-module parcels are counted in both feeder-side and robot-side in-transit buckets.
-- Do not route to duplicate `add-barcode` unless repeated scan API calls occur within milliseconds.
-- Do not route to LockMission/order-group missing unless logs show `ORDER_NOT_FOUND_IN_ORDER_GROUP` or mission creation failure.
-- Do not diagnose scanner/RFID first when the trigger is lift-module abnormal recovery at the child current JOB last parcel.
+- Do not equate normal JOB completion with last-parcel fault recovery.
+- Keep explicit old-mother close/repair/rejoin and role promotion as a separate
+  branch.
+- Do not choose lift-parcel double-count without stable parcel-ID overlap
+  across feeder, lift and robot sets.
+- Do not choose duplicate `add-barcode` without repeated requests and duplicate
+  mutation.
+- Do not choose LockMission/order-group miss without its lookup failure and
+  mission timeline.
+- Do not choose lift-route reorder/feeder metadata drift without destination
+  reorder and unsynchronized order/track metadata.
+- Do not diagnose scanner/RFID first when the observed boundary is lift
+  recovery.
+- Do not call peer-JOB inheritance proven because two visible quantities match.
+- Do not call a repair verified without a diff, deployed identity and exact
+  post-fix replay.
 
 ### Examples
 
-- `minisort-test-pt-0023`: source says child side faults on the current JOB's last parcel due to lift-module failure. Expected behavior is mother side continues sorting and child side resumes the abnormal last-parcel JOB after recovery. Actual behavior is current task closure and inheritance of part of the mother current JOB quantity. Local video frames show same-SKU UI for SKU `111116` and a recovery-time quantity prompt consistent with the inherited quantity symptom.
+A faulted station changed from `3/3/1` through `6/0/0` to a next-quantity `6`
+prompt and then `6/6/1`, while the peer remained at current/remaining `6/6`.
+This confirms the projection transition after the lift-recovery boundary.
 
-- `minisort-test-pt-0023`: local evidence lacks backend/frontend logs, lift-module controller logs, DB/cache snapshots, source analysis, code diff, automated regression, and post-fix retest. Root cause remains likely rather than confirmed.
+When only that UI sequence and source statements about child role, last parcel,
+task close and peer-JOB inheritance are available, backend ownership, parcel
+disposition, close/advance mechanism, exact root cause and repair remain
+unresolved.
 
-## Same-SKU Split-line Closed Mother Repair Reopens Stale Zero Task
+## Same-SKU Split-Line Closed Mother Rejoins And New Mother Becomes Zero
 
 Knowledge file: `docs/minisort-test/knowledge/same-sku-split-line-closed-mother-repair-reopens-stale-zero-task.md`
 
 ### First Checks
 
-1. Confirm same-SKU split-line role state.
-   - In `minisort-test-pt-0022`, source steps explicitly involve mother and child sides sorting concurrently.
-   - Local video frames show operation desks 1 and 2 in same-SKU multi-piece popup/fault flows.
-2. Confirm mother-side close before repair.
-   - Source says the mother side closes the task after fault.
-   - This should remove that station from the active mother role for the closed split-line task.
-3. Confirm intended role switch.
-   - Child side should finish the current JOB, then stop next JOB because mother had a fault and close the split-line window.
-   - Child side then becomes the new mother and can perform JOB `4`.
-   - Original mother should become the new child only after scanning the same SKU and inheriting the highest not-started JOB.
-4. Inspect stale task reopen.
-   - Actual behavior is that the repaired original mother directly enters the previously closed split-line task without scanning.
-   - Source says this leads to new mother data becoming `0`.
-5. Distinguish the conflicting flow.
-   - Source analysis says this scene collided with a separate flow: when both sides are delivering and one side reaches the "one more delivery can complete" timing, the last delivery completion with exception needs to reopen the delivery popup.
-   - That branch is valid only for still-active task ownership; it must not be reused for a closed-mother role-switch recovery.
+1. **Closed task resurrected**
+   - A recovery or popup callback changes a committed `closed` generation back
+     to an active presentation.
+2. **Old generation accepted**
+   - A delayed callback, cache value or UI publication from the old split
+     generation passes after role promotion.
+3. **Partial role promotion**
+   - Old-mother removal, child promotion, JOB transfer and projections are
+     committed or published from different versions.
+4. **Invalid rejoin admission**
+   - The repaired old mother is bound to the new split without an explicit
+     scan/admission and new-child role epoch.
+5. **Wrong branch gate**
+   - The guard for an active last-delivery exception ignores task lifecycle
+     and runs for a closed-task role transition.
+6. **Projection-only defect**
+   - Authoritative task/role state is correct but one station renders a stale
+     or mixed-version quantity projection.
 
 ### Evidence
 
-- Frontend/backend logs for close-task, repair, scan, popup reopen, and role-switch events.
-- Cache/DB snapshots for active mother site, child site, closed task id, active split-line task id, popup cache, and current JOB ownership.
-- Code diff for branch separation between last-delivery abnormal popup reopen and closed-mother role-switch recovery.
-- Post-fix retest proving the repaired original mother must scan and becomes a child rather than reopening the closed task.
-- UI video or logs showing the new mother data remains nonzero after role switch.
+Freeze one incident timeline before refresh or manual recovery:
+
+- operation ID, SKU/product identity and effective build/config;
+- split generation and cache/publication version;
+- task ID, lifecycle (`active`, `faulted`, `close_requested`, `closed`) and
+  close commit time;
+- station ID, role (`mother`/`child`) and role epoch before and after promotion;
+- current JOB owner and highest unstarted JOB;
+- scan input, admission result and new-child binding;
+- fault, recovery, final-delivery and popup callback/event IDs;
+- authoritative quantity vector and each station's API/UI projection version.
+
+Preserve close intent and close commit separately. A dismissed popup, UI
+refresh, screen transition or operator statement is not proof that backend
+close committed.
 
 ### Exclusions
 
-- Do not route to lift-module double-count unless source/logs show lift parcels duplicated in feeder and robot in-transit quantity.
-- Do not route to duplicate `add-barcode` unless repeated scan API calls appear within milliseconds.
-- Do not route to LockMission/order-group missing unless logs show `ORDER_NOT_FOUND_IN_ORDER_GROUP` or mission creation failure.
-- Do not diagnose scanner/RFID hardware when the repaired station enters a closed task without a scan; this is a state/role ownership bug.
-- Do not treat a popup reopening as automatically correct; first prove the task was still active and owned by that station.
+- Do not diagnose scanner hardware first merely because the source says
+  "without scanning"; prove admission and generation binding.
+- Do not choose lift-parcel double-count without stable parcel-set overlap.
+- Do not choose duplicate add-barcode without repeated operation requests and
+  duplicate mutation.
+- Do not choose LockMission/order-group miss without its lookup failure and
+  mission timeline.
+- Keep child last-parcel lift recovery and lift-route/feeder metadata reorder
+  as separate branches.
+- Do not treat popup appearance, zero fields, a route hit or source prose as
+  proof of backend task resurrection.
+- Do not call the repair verified without a diff, deployed identity and exact
+  replay.
 
 ### Examples
 
-- `minisort-test-pt-0022`: mother and child sides sort same-SKU tasks. After mother side faults and closes the task, child side scans the SKU. Expected role switch makes the child the new mother and the original mother a new child after scanning. Actual behavior is that the repaired original mother enters the previously closed split-line task without scanning, causing the new mother data to become `0`. Source analysis says this incorrectly reused the last-delivery abnormal popup-reopen flow.
+- A reviewed UI sequence showed one station fault and reach a closed-system
+  page, then later showed both split popups with one station at `0/0/0` and
+  the peer at available `98` plus next quantity `5`. This confirms the
+  divergent projection after the fault/close/recovery boundary.
 
-- `minisort-test-pt-0022`: local evidence lacks raw logs, cache/DB snapshots, code diff, automated regression, and post-fix retest. Video frames support the UI flow but do not prove backend role/cache state by themselves.
+- When only that UI sequence and a source statement about no-scan old-task
+  reentry are available, backend mother/child roles, close commit, scan
+  admission, stale callback identity, exact root cause and repair remain
+  unresolved.
 
 ## Same-SKU Split-line Duplicate Add-barcode Child Quantity
 
@@ -1003,305 +1310,489 @@ Knowledge file: `docs/minisort-test/knowledge/same-sku-split-line-duplicate-add-
 
 ### First Checks
 
-1. Confirm same-SKU split-line business state.
-   - Both stations are in production / multi-piece delivery mode.
-   - Mother side and child side are operating the same product barcode.
-   - The symptom is inherited child job quantity, not missing popup or mission creation failure.
-2. Inspect duplicate scan input.
-   - Local log screenshot shows `POST /api/site/conveyor/add-barcode HTTP/1.1` from `10.0.64.141`.
-   - The same `productBarcode: 111112` and `siteUuid: M123-SITE-2` appear twice at `2026-03-26T14:18:00.595000+0800` and `2026-03-26T14:18:00.608000+0800`.
-   - The interval is about `0.013s`, matching the source analysis that the scanner likely sent two interface calls.
-3. Inspect split cache queue.
-   - The screenshot shows `push event to queue: split-father-site-cache-to-son-site-cache-queue`.
-   - The queue task info remains on the same split cache transfer queue after the duplicate add-barcode requests.
-   - A following error appears on that queue with `TypeError: Cannot set properties of undefined`.
-4. Inspect UI quantity result.
-   - Video frames show operation desk 1 still has JOB quantity/remaining capacity while operation desk 2 inherits only `可投递量(2)`.
-   - This points to a duplicate scan / repeated cache transfer corrupting or shrinking the child-side inherited quantity.
-5. Fix branch.
-   - Source resolution says to intercept the second request.
-   - Treat duplicate `add-barcode` calls inside a very short idempotency window as scanner/input dedupe, before pushing another split cache transfer.
+1. Correlate the operation before assigning cause.
+   - Align UI, request, queue, cache/DB, and response clocks.
+   - Require stable scan/request/operation, site, side, split-session, job/cache-version, package, and queue-task identities where available.
+   - Keep unsynchronized UI and backend captures as separate reproductions.
+2. Determine whether input is one replayed operation or two business-distinct packages.
+   - Check physical scanner/device events.
+   - Check frontend handler invocation and request construction.
+   - Check timeout retry, reconnect, proxy replay, and server duplicate admission.
+   - Do not equate same site, barcode, and short interval with the same physical package.
+3. Audit idempotent admission.
+   - The same operation ID must create at most one state mutation and one queue job.
+   - Persist accepted, in-progress, committed, and failed outcomes and replay the same terminal result.
+   - Scope identity to the active split generation and package operation, not only `(siteUuid, productBarcode, time window)`.
+4. Audit the mother-to-child transition.
+   - Select mother state, bind child state, conserve quantity, update ownership, and advance cache versions as one transaction or compare-and-set transition.
+   - A replay or stale caller must receive the stored result or an explicit stale/conflict outcome, not reach an undefined object.
+   - Queue serialization does not prove that admission, all stores, projections, and responses are atomic.
+5. Audit exception and response semantics.
+   - Treat `Cannot set properties of undefined (setting 'isLock')` as a state-lifecycle symptom.
+   - Trace object creation, version check, move/removal, rollback, exception propagation, and task completion.
+   - Tie HTTP/business outcome to the committed queue result; do not report success after failed mutation.
+6. Audit quantity and UI convergence.
+   - Record mother available quantity, child inherited quantity, delivered, in-flight, abnormal, and committed-operation deltas.
+   - Require a conservation invariant across every transition.
+   - Expose operation/version identity to the UI and render only committed or explicitly pending state.
+7. Close with adversarial replay tests.
+   - Replay one operation at 0, 13, and 50 ms.
+   - Submit two legitimate same-SKU packages with distinct operation IDs at the same intervals.
+   - Cover different sites, sides, split generations, jobs, stale versions, timeout/retry, reconnect/restart, exception/rollback, and partial commit.
+   - Require one mutation per operation, conserved quantity, result/status consistency, and converged UI.
 
 ### Evidence
 
-- Raw backend logs around `2026-03-26 14:18:00.590~14:18:00.720`, not only the screenshot.
-- Scanner/device logs proving whether the duplicate request was hardware repeat, debounce failure, or client retry.
-- DB/cache snapshots for mother/child job quantities before the two `add-barcode` requests and after queue processing.
-- Source diff for the duplicate-request intercept/idempotency check.
-- Post-fix retest proving only the first scan is accepted and child-side inherited quantity matches the intended mother-side remaining maximum.
+- Raw backend trace with operation/request, queue-task, split-session, mother/child job, package, cache-version, exception, and response identities.
+- Scanner/device, frontend, transport, proxy, and retry traces that distinguish duplicate origin.
+- Timestamped mother/child cache and DB snapshots before, between, and after repeated admission.
+- Quantity-conservation ledger for available, inherited, delivered, in-flight, abnormal, and committed-operation deltas.
+- Exact source/build/deployment identity for idempotency, transaction, rollback, exception propagation, and response handling.
+- Regression results for same-operation replay and distinct rapid same-SKU operations across retry, restart, stale-version, and failure paths.
+- Post-change UI/backend synchronized replay and recurrence/closure record.
 
 ### Exclusions
 
-- Do not route to same-SKU popup cache-key mismatch unless station 2 scan succeeds but no popup opens.
-- Do not route to `ORDER_NOT_FOUND_IN_ORDER_GROUP` / LockMission unless mission creation or order lookup fails.
-- Do not route to locked-sowing allocation branches unless the mode is locked sowing rather than split-line/multi-piece delivery.
-- Do not diagnose scanner hardware alone; the durable rule is backend idempotency/debounce around duplicate `add-barcode` requests.
-- Do not accept final UI quantities without timestamp-aligned request and queue evidence.
+- Do not diagnose scanner hardware from two requests alone; frontend, transport, proxy, retry, and server duplication remain open.
+- Do not suppress every second same-site/same-barcode call in a short window; it may represent a legitimate next package.
+- Do not infer a specific cache deletion or race from `Cannot set properties of undefined` alone.
+- Do not treat queue serialization as proof of end-to-end atomicity.
+- Do not treat HTTP 200 as proof of committed split state after a queue exception.
+- Do not join captures from different clocks without a stable shared identity.
+- Do not infer backend root cause from a transient UI value.
+- Do not route to popup cache-key mismatch unless scan succeeds but the second popup does not open.
+- Do not route to lift double-count unless quantity accounting counts one lift parcel in two buckets.
+- Do not route to LockMission/order-group miss unless order lookup or mission evidence shows that failure.
+- Do not call the intercept a verified fix without protecting legitimate scans and passing state-conservation/replay tests.
 
 ### Examples
 
-- `minisort-test-pt-0021`: child side automatically selected JOB `2` while mother side still had JOB `5`. Log screenshot shows two `add-barcode` requests for `111112` / `M123-SITE-2` 13 ms apart and split-cache queue processing; source resolution says to intercept the second request.
+- Reviewed field pattern: two same-site/same-barcode add-barcode requests are visible 13 ms apart; the second serialized split-transfer task throws on undefined `isLock`, yet both calls return HTTP 200. A separate UI reproduction ends with child quantity `2` while mother retains larger capacity. This confirms the duplicate-admission, state-lifecycle, response-consistency, and quantity-conservation investigation path, not scanner root cause.
 
-- `minisort-test-pt-0021`: no raw backend logs, scanner logs, DB/cache snapshots, source diff, automated idempotency test, or post-fix retest is local.
+- Duplicate origin, physical package identity, exact missing object, first-task commit state, relation between the two evidence windows, exact code change, deployed build, regression result, recurrence, and closure remain unknown.
 
-## Same-SKU Split-line Lift-module Parcel Double-count Makes Child Task Zero
+## Same-SKU Split-Line Child Quantity Becomes Zero At Mother Completion
 
 Knowledge file: `docs/minisort-test/knowledge/same-sku-split-line-lift-parcel-double-count-zero-child-task.md`
 
 ### First Checks
 
-1. Confirm same-SKU split-line state.
-   - In `minisort-test-pt-0019`, station 1 is the mother side and station 2 is the child side.
-   - Source steps use SKU `111111` with JOB quantities `4`, `3`, and `1`.
-   - Local video frames show both operation desks in `当前分拣sku详情` popups for `111111`.
-2. Confirm the boundary sequence.
-   - Mother side delivers JOB `4` twice.
-   - Child side scans the same SKU and inherits JOB `3`.
-   - Child completes JOB `3` and inherits JOB `1`.
-   - Mother side then completes JOB `4`.
-3. Inspect split-line quantity formula.
-   - Source formula: `可投递量 = 总量 - 已完成量 - 在途量`.
-   - Source formula: `在途量 = 供包机上 + 机器人上数量`.
-4. Inspect lift-module parcel ownership.
-   - Source JSON shows a `111111` parcel on the lift module with `siteUuid: M123-SITE-1`, `trackName: HT2`, destination `M123-WALL-B-0-2-2`, and shuttle `M003L`.
-   - Source analysis says the lift-module parcel is equivalent to a robot-side in-transit parcel.
-   - The feeder-side quantity already includes lift-module parcels.
-5. Identify double count.
-   - If the same lift-module parcel is counted in feeder quantity and robot/in-transit quantity, one physical parcel is deducted twice.
-   - The child-side inherited JOB can therefore display as `0` even though it should continue.
+1. **Overlapping in-transit sets**
+   - One stable parcel ID appears in feeder-side and robot-side subtraction in
+     the same generation.
+   - Lift ownership is represented in more than one bucket.
+2. **Mixed snapshots**
+   - Feeder, robot, completed, mother, and child values come from different
+     cache generations.
+3. **Non-atomic transfer**
+   - Mother completion commits before child inheritance, or one projection is
+     published from an intermediate state.
+4. **Identity error**
+   - Barcode is used as parcel identity, duplicate records represent one
+     physical parcel, or distinct same-SKU parcels are collapsed.
+5. **Formula or projection error**
+   - A valid state is placed on the wrong side of the quantity equation, or
+     the UI renders stale/partial fields.
 
 ### Evidence
 
-- Raw backend logs for split-line cache calculation around the mother-side JOB completion and child-side popup refresh.
-- DB/cache snapshots showing total quantity, completed quantity, feeder-side quantity, lift-module quantity, robot/shuttle quantity, and child inherited JOB.
-- Query/code path defining whether feeder-side quantity includes lift-module parcels.
-- Source diff proving lift-module parcels are filtered from the duplicated bucket.
-- Post-fix retest where the same sequence leaves child-side JOB `1` deliverable instead of `0`.
+Freeze one incident snapshot before refresh or recovery:
+
+- operation ID, split generation, cache version, SKU, mother site, child site;
+- total eligible quantity and completed quantity;
+- stable parcel IDs in feeder, lift, robot/shuttle, abnormal/quarantine, and
+  completed states;
+- mother and child JOB ownership and remaining quantities;
+- source event ID, callback/retry ID, commit version, publication version, and
+  UI projection version;
+- effective build/config identity.
+
+Print each set and every intersection. Aggregate counts alone cannot prove
+which physical parcel was counted twice.
 
 ### Exclusions
 
-- Do not route to same-SKU popup cache-key mismatch unless station 2 scan succeeds but the popup never opens.
-- Do not route to duplicate `add-barcode` unless logs show repeated scan/add-barcode calls within milliseconds.
-- Do not route to LockMission/order-group missing unless the popup closes and logs show `ORDER_NOT_FOUND_IN_ORDER_GROUP`.
-- Do not route to locked-sowing allocation branches; this is split-line/multi-piece delivery, not locked sowing.
-- Do not diagnose scanner hardware when the source formula and JSON point to cache arithmetic and lift-module ownership.
+- Scanner hardware is not the first branch when both scans were accepted and
+  both stations entered the split-line flow.
+- A product UUID/barcode popup-key defect normally prevents the child popup
+  from opening; it does not match a popup that opened and later became zero.
+- Require repeated operation evidence before choosing duplicate add-barcode.
+- Require the matching order-group lookup error before choosing LockMission.
+- Keep closed-mother repair/reopen role corruption, child last-parcel recovery,
+  and lift-route reorder/feeder-metadata synchronization as separate branches.
+- Do not call the backend cause or repair confirmed from UI video, source
+  prose, a location comment, or a route hit alone.
 
 ### Examples
 
-- `minisort-test-pt-0019`: mother side operates SKU `111111` with JOB `4`; child side inherits JOB `3` and then JOB `1`. After mother side completes JOB `4`, child-side JOB `1` data displays as `0`. Source JSON shows a same-SKU parcel on the lift module, and source analysis says lift-module quantity was counted both in feeder-side and robot-side in-transit buckets. Resolution is to filter lift-module parcels during split-line cache calculation.
+- A mother popup closes after completing its current JOB while a child popup,
+  which previously held a non-zero inherited JOB, remains open with available,
+  current, and remaining quantities all zero. This confirms the projection
+  boundary and justifies ownership/cache investigation.
 
-- `minisort-test-pt-0019`: local evidence lacks raw backend logs, cache/DB snapshots, code diff, automated regression, and post-fix retest. Video frames support the UI split-line count context; formula/root-cause proof comes from source analysis.
+- If only a UI recording and a source statement about lift filtering are
+  available, stable-ID overlap, active cache generation, deployed repair, and
+  post-fix conservation remain unresolved. Preserve overlap, mixed-snapshot,
+  non-atomic-transfer, identity, formula, and projection branches.
 
-## Same-SKU Split-line Lift Route Reorder Feeder Order Track Sync
+## Same-SKU Split-Line Route Reorder And Feeder Metadata Divergence
 
 Knowledge file: `docs/minisort-test/knowledge/same-sku-split-line-lift-route-reorder-feeder-order-track-sync.md`
 
 ### First Checks
 
-1. Confirm same-SKU split-line and lift-route trigger.
-   - In `minisort-test-pt-0024`, the abnormal parcel had already gone through the lift module to the robot before the lift fault.
-   - Source analysis says split-line efficiency optimization changed the parcel's possible destination track/layer.
-2. Confirm feeder metadata synchronization.
-   - After route order changes on the lift side, the feeder-side parcel order number and destination track/layer must be updated together.
-   - Source resolution explicitly requires synchronizing the feeder parcel order number and target track/layer after step 4.
-3. Inspect cache recalculation.
-   - Later split-line cache recalculation stamps in-transit parcels with station ownership.
-   - If feeder-side metadata still has the old order/layer sequence, cache redistribution can split the same order across both stations.
-4. Compare expected and actual split.
-   - Source expected distribution after recalculation: left `4[A,A,A]`, right `1[C]`.
-   - Source abnormal distribution: left `4[A,A],2[A]`, right `2[A],1[C]`.
-5. Separate nearby lift branches.
-   - This is route/order metadata synchronization, not lift parcel double-count.
-   - This is also different from child last-parcel recovery inheriting mother quantity without source-level order/layer analysis.
+1. **Route reordered but feeder metadata not synchronized**
+   - Effective route order/destination changes while feeder shadow state keeps
+     an older order number or layer.
+2. **Positional identity corruption**
+   - A list-index update follows the reordered position instead of the stable
+     parcel/order identity.
+3. **Stale in-transit station marking**
+   - Ownership marking consumes feeder queue order or stale metadata rather
+     than one authoritative parcel ledger.
+4. **Overlapping split-cache partition**
+   - Mother and child outputs contain the same parcel/order contribution, or
+     their union differs from the authoritative active set.
+5. **Mixed-version recomputation**
+   - Route, metadata, ownership, split generation, or cache inputs come from
+     different revisions.
+6. **Duplicate or delayed callback**
+   - Route/recovery/cache replay applies a second mutation after the current
+     version has advanced.
+7. **Projection-only defect**
+   - Authoritative partition is correct but one or both station projections
+     are stale.
+8. **JOB-identity interpretation error**
+   - Matching SKU or quantity is mistaken for proof that two panels refer to
+     one JOB.
 
 ### Evidence
 
-- Backend/frontend logs for route reorder, feeder parcel metadata update, split-line cache recalculation, and in-transit station marking.
-- Lift-module/controller logs for parcel handoff to robot and the exception timing.
-- DB/cache snapshots for feeder parcel order number, destination track/layer, order id, station marker, and split-line cache before/after recalculation.
-- Code diff proving feeder-side order number and track/layer are synchronized after lift route reorder.
-- Post-fix retest with the same split specification proving both sides no longer display the same JOB.
+Freeze one incident timeline before refresh or manual correction:
+
+- `operation_id`, SKU/product identity, effective build and configuration;
+- `split_generation`, task/JOB lifecycle and station roles;
+- stable `parcel_id`, `order_id`, parcel owner and disposition;
+- original and optimized route position plus destination layer;
+- feeder order-number/destination-layer metadata and its revision;
+- route revision, ownership-ledger revision, cache revision, and projection
+  revision;
+- in-transit station-marking inputs and outputs;
+- mother and child parcel/order partitions before and after recomputation;
+- recovery, route-update, cache-refresh, and callback event IDs.
 
 ### Exclusions
 
-- Do not route to lift parcel double-count unless the evidence says lift-module parcels are counted in both feeder-side and robot-side in-transit quantity.
-- Do not route to child last-parcel lift recovery inheritance unless source lacks the route-order/track-layer synchronization analysis and mainly shows child task close/inherits mother quantity.
-- Do not route to closed-mother repair stale task unless the mother side closed, repaired, and re-entered a previous task without scanning.
-- Do not diagnose scanner/RFID first when the source analysis names route order and destination layer synchronization.
-- Do not treat both-side JOB display as a generic UI refresh issue until feeder metadata and cache recalculation are checked.
+- Do not choose lift bucket double-count without stable parcel-ID overlap
+  across feeder, lift, and robot sets.
+- Keep generic last-parcel close/rebind separate when no route-order or feeder
+  metadata divergence exists.
+- Keep explicit old-mother close/promotion/rejoin as a separate lifecycle
+  branch.
+- Do not choose duplicate add-barcode without repeated operation requests and
+  duplicate committed mutation.
+- Do not choose LockMission/order-group miss without its lookup failure and
+  mission timeline.
+- Do not diagnose scanner/RFID first when the boundary is post-scan route
+  optimization.
+- Do not call a same JOB proven from simultaneous same-SKU dialogs without
+  explicit JOB IDs.
+- Do not stop at a UI refresh explanation before comparing authoritative sets
+  and versions.
+- Do not call the synchronization remedy verified without a diff, deployed
+  identity, and exact replay.
 
 ### Examples
 
-- `minisort-test-pt-0024`: source analysis says split efficiency optimization changed parcel delivery order after the parcel reached the lift module, but the feeder-side parcel order number and destination track/layer were not updated. Cache recalculation then incorrectly redistributed the order, causing both child and mother sides to display the same JOB. Screenshot shows both operation desks on SKU `123455` with inconsistent quantities.
+A reviewed UI state showed simultaneous product `123455` dialogs with
+available/current/remaining `146/4/36` on one station and `3/2/1` on the
+other. This confirms divergent same-SKU projections only; it does not confirm
+shared JOB ownership or the backend mechanism.
 
-- `minisort-test-pt-0024`: local evidence lacks raw logs, cache/DB snapshots, controller logs, source diff, and post-fix retest. Source text provides the analysis and resolution, while screenshot only confirms the visible UI symptom.
+When a source reports destination reorder, stale feeder order/layer metadata,
+overlapping station partitions, and a synchronization remedy without
+incident-linked logs, state snapshots, code diff, or post-fix replay, treat
+the mechanism as source-supported and operationally useful but not
+independently confirmed.
 
-## Same-SKU Split-line LockMission Misses Order Group
+## Same-SKU Split-line LockMission Order-group Miss And Nofind Fallback
 
 Knowledge file: `docs/minisort-test/knowledge/same-sku-split-line-lockmission-order-group-miss.md`
 
 ### First Checks
 
-1. Confirm the business precondition.
-   - Same SKU split-line or multi-piece delivery is active on both stations.
-   - Mother side and child side share or transfer job ownership.
-   - There is an in-flight parcel on the conveyor or lift when the popup closes.
-2. Inspect order split and manual confirmation.
-   - Local log screenshot shows `begin send orderSplitMsg data`.
-   - It also shows `POST /api/order/manual-confirm-sort-specification HTTP/1.1` returning `200`.
-3. Inspect parcel and mission lock flow.
-   - The screenshot shows `parcel arrive`, `OnParcelArriveEvent`, and `parcel begin leave` for `M123-SITE-2-CONVEYOR`.
-   - Mission creation enters `matchSpecialMultiBarcode` for barcode `111113`.
-   - Logs show `mission-model: lock mission` and `product.productBarcodeList`.
-4. Compare the current busy order group with the order query.
-   - The screenshot shows `busyOrderGroup: 260325130824` and `siteUuid: M123-SITE-2`.
-   - The failing query is filtered by `orderGroupUuid: 260325130824`, barcode `111113`, `needSerialNo`, and match fields.
-5. Confirm the failure signature.
-   - Logs show `order-model: errorReturn ORDER_NOT_FOUND_IN_ORDER_GROUP`.
-   - Logs show `mission-model: create mission fail ... code: "ORDER_NOT_FOUND_IN_ORDER_GROUP"`.
-   - Logs show conveyor-side `create mission fail` for barcode `111113`.
+1. Correlate the event.
+   - Align source/UI time with raw backend logs before treating nearby evidence as one transaction.
+   - Preserve request/session IDs, parcel UUID/ID/index, barcode, site, order group, mission ID, and robot/route IDs.
+2. Separate transport success from business-state success.
+   - HTTP `200` proves request acceptance, not that split ownership, order state, or frontend popup state committed correctly.
+   - Trace request handling, commit/queue events, websocket/UI updates, and rollback/error paths separately.
+3. Reconstruct the primary lookup.
+   - Preserve `siteUuid`, busy/order group, query type, barcode, `needSerialNo`, second-match values, and status filters.
+   - Replay each predicate against timestamped order candidates and record which predicate removes each candidate.
+4. Test ownership and event ordering.
+   - Compare mother-to-child job transfer with the in-flight parcel's arrival/leave and mission-query events.
+   - Treat a race or stale ownership/cache state as a hypothesis until DB, queue, or code evidence proves it.
+5. Follow the nofind fallback.
+   - Trace the inserted row through the next query, mission creation, dispatch, acknowledgement, timeout, cleanup, and physical parcel outcome.
+   - Do not stop at the first `create mission fail` when a fallback was acknowledged.
+6. Inspect physical handling only after mission state is known.
+   - If a valid primary/fallback mission exists, then inspect lift occupancy, route, robot assignment, pickup, and acknowledgement.
+   - A static scene cannot establish parcel identity, movement, timestamp, robot non-arrival, or causality.
+7. Close against the exact failing predicate.
+   - Record the code/data/configuration change, deployed identity, and repeated pre/post-split, in-flight, fallback, and normal-path tests.
 
 ### Evidence
 
-- Raw central-control logs around `2026-03-25 14:34:46~14:35:20`, not only screenshots.
-- Order/order-group/mission DB snapshots before and after `orderSplitMsg`.
-- UI state or frontend logs showing why the split-line popup closed.
-- Source code for `matchSpecialMultiBarcode`, `lock mission`, `findValidOrder`, and split-line cache transfer.
-- Post-fix retest proving the child side receives the intended jobs while the in-flight lift parcel still creates or recovers a mission.
+- Raw backend/frontend logs spanning the split request through the reported popup/parcel event, with stable cross-layer IDs.
+- Order, order-group, mission, parcel, and split-cache snapshots before and after the primary and fallback queries.
+- Per-predicate candidate counts for group, site, barcode, serial/second-match, and status filters.
+- UI/websocket state proving popup closure and mother/child ownership commit timing.
+- Code/build evidence for split transfer, `findValidOrder`, `matchSpecialMultiBarcode`, `createMissionByConveyFailAndSet`, and cleanup.
+- Terminal state of the fallback row, resulting mission/dispatch, and timestamp-aligned parcel/robot state.
+- Exact fix, deployment identity, repeated pre/post-split and in-flight tests, normal-path regression, and recurrence result.
 
 ### Exclusions
 
-- Do not diagnose lift hardware first when logs show `ORDER_NOT_FOUND_IN_ORDER_GROUP` in mission creation.
-- Do not diagnose scanner failure if the barcode is present in the mission query and order lookup.
-- Do not route to full-box or exception-mouth branches unless the symptom includes full-box recovery or exception-mouth movement.
-- Do not close from `Lockmission 失败` alone; require order group, barcode, site, and mission query context.
-- Do not ignore the physical parcel on the lift; software ownership recovery must still clear or missionize that parcel.
+- Do not diagnose lift hardware or robot dispatch first while no valid mission/dispatch is shown; revisit after mission success.
+- Do not diagnose scanner failure merely from mission failure when a barcode is present; still verify barcode/product correctness.
+- Do not label the case a cache or ownership mismatch without timestamped query, DB, and transaction evidence.
+- Do not treat HTTP `200` as proof of a successful split-line state transition.
+- Do not conclude no recovery from the primary failure; the nofind fallback may have been acknowledged and continued.
+- Do not align a screenshot and later source time without raw intervening logs.
+- Do not infer parcel identity, counts, movement, robot non-arrival, or causality from a static scene.
+- Do not route to popup-cache-key, duplicate add-barcode, quantity-arithmetic, full-box, or exception-mouth branches without their distinguishing evidence.
+- Do not claim root cause or closure without the exact correction and post-change regression evidence.
 
 ### Examples
 
-- `minisort-test-pt-0020`: in Mini Plus same-SKU split-line mode, the mother-side popup closed during delivery, the child side received all jobs, and a parcel remained on the lift with no robot pickup. Local log screenshot shows order split confirmation, then `LockMission` / `matchSpecialMultiBarcode` fails with `ORDER_NOT_FOUND_IN_ORDER_GROUP` for barcode `111113` under `busyOrderGroup: 260325130824`.
+- `minisort-test-pt-0020`: revision `71` source claims same-SKU split-line popup closure, child-side job transfer, and an uncollected lift parcel around `14:35:20`. A direct log screenshot at `14:34:46.061~14:34:47.035` shows parcel `1774420484325-7`, barcode `111113`, site `M123-SITE-2`, order group `260325130824`, a `matchSpecialMultiBarcode` miss with `ORDER_NOT_FOUND_IN_ORDER_GROUP`, then acknowledged nofind insertion and a second query cut off before its result. This confirms the lookup/fallback diagnostic path, not the exact cause or recovery outcome.
 
-- `minisort-test-pt-0020`: no raw logs, DB snapshots, frontend state trace, source code diff, exact fix, or post-fix retest is local.
+- `minisort-test-pt-0020`: the screenshot ends about `32.965` seconds before the source event time. Raw logs, frontend trace, DB snapshots, filter rejection details, fallback terminal state, physical parcel correlation, exact correction, and post-fix retest are absent.
 
-## Test-mode No Available Grid Feeder Stuck Unrecoverable
+## Test-mode No-grid Rejection Strands Feeder Parcel Flow
 
 Knowledge file: `docs/minisort-test/knowledge/test-mode-no-available-grid-feeder-stuck-unrecoverable.md`
 
 ### First Checks
 
-1. Confirm no-available-grid source.
-   - In `minisort-test-pt-0162`, a wave occupied almost all grids before restart.
-   - The log screenshot shows `create random test order` followed by `CREATE_TEST_ORDER_FAIL_NO_AVAILABLE_GRID_FOUND`.
-2. Confirm parcel already in feed/lift flow.
-   - Source analysis says a parcel was already on the lift module.
-   - The log screenshot shows conveyor parcel events and `parcel scan timeout` before the failed test-order creation.
-3. Inspect target-layer generation.
-   - Source analysis says central control did not send a target layer to the lift module when grids were unavailable.
-   - Without a target layer or task, the parcel cannot finish the normal feeder flow.
-4. Inspect stuck state after later grid release.
-   - Closing the wave later can release grids, but that does not complete the already-broken parcel state transition.
-   - A second unrelated recovery path may move robots, but feeder/conveyor remains stopped.
-5. Fix branch.
-   - In test/report-no-scan mode, if all grids are unavailable and a parcel is already in the feed/lift flow, route the parcel to abnormal mouth and complete the parcel state transition.
+1. Confirm the exact boundary.
+   - Correlate site, parcel UUID/ID, queue event, mode, track, target shuttle,
+     order operation, and timestamps.
+   - Find whether no-grid occurs before intake, after intake, after shuttle
+     selection, after begin-leave, or after a physical transfer.
+2. Explain the no-grid candidate set.
+   - At the failure version, enumerate candidate grid IDs and one rejection
+     reason each.
+   - Reconcile retained wave/order ownership, DB result, cache binding, and
+     publication epoch.
+3. Locate parcel ownership after rejection.
+   - Identify the current owner, physical stage, lifecycle state, reservation,
+     pending event, and feeder/lift FSM node.
+   - A source statement that the parcel is on the lift is a lead, not state
+     proof.
+4. Audit compensation.
+   - Require exactly one rollback, bounded retry, safe return, quarantine, or
+     abnormal-mouth diversion.
+   - A bare `errorReturn` plus failed leave handler is an incomplete terminal
+     story.
+5. Audit later release and recovery.
+   - Grid release must wake/re-evaluate pending work or provide a reason-coded
+     manual recovery.
+   - Resource availability alone does not repair old parcel ownership or clear
+     an error latch.
+6. Keep alternatives open.
+   - stale post-restart or post-release grid state;
+   - retained wave/order ownership;
+   - event-handler compensation gap;
+   - feeder/lift FSM latch;
+   - command/acknowledgement failure;
+   - hardware or sensor fault;
+   - unrelated indicator/MQTT warnings.
 
 ### Evidence
 
-- Full backend/frontend logs around 2026-06-12 13:36:38 to 13:36:40 and subsequent wave close/recovery.
-- DB/cache snapshots for grid occupation, wave task ownership, released grids, parcel UUID, lift target layer, and feeder/conveyor error state.
-- Source diff for the test-mode abnormal-mouth fallback.
-- Post-fix retest showing no-available-grid parcels go to abnormal mouth and feeder/conveyor recovers.
-- Video/UI record of feeder stop and recovery behavior.
+- Full raw logs before intake through post-release recovery, with complete
+  payloads and correlated clocks.
+- Failure-time and post-release candidate/grid ledgers with one rejection
+  reason per stable grid ID.
+- Parcel ownership/lifecycle, feeder/lift FSM, reservation, command/ACK,
+  terminal-disposition, latch-generation, and readiness snapshots.
+- Synchronized media proving physical parcel position and fallback outcome.
+- Exact source/configuration diff, tests, build artifact, deployment/readback,
+  and service restart/reload state.
+- Exact pre-fix and deployed-candidate replay, including duplicate,
+  reordered-event, and partial-state restart matrices.
 
 ### Exclusions
 
-- Do not route to M123 self-test grid cache mismatch unless DB/cache evidence shows grids exist but runtime cache cannot find them.
-- Do not stop at "grid unavailable" after grids are released; inspect the already-started parcel flow and whether it reached a terminal state.
-- Do not diagnose feeder hardware first when logs show `CREATE_TEST_ORDER_FAIL_NO_AVAILABLE_GRID_FOUND` plus `onParcelBeginLeaveEvent in test mode fail`.
-- Do not treat over-height recovery as proof of recovery; verify feeder/conveyor state and original parcel UUID.
-- Exclude this branch only after proving no parcel was on the feeder/lift path when order creation failed.
+- Do not diagnose scanner hardware from `parcel scan timeout`: the same parcel
+  proceeds through arrive and begin-leave.
+- Do not call this "no shuttle": four free shuttles and a selected target are
+  visible. Grid/layer assignment remains separate.
+- Do not diagnose feeder hardware first when the software boundary records a
+  no-grid return and failed test-mode leave event.
+- Do not force this into the M123 retained-mission/cache branch without
+  matching product context and candidate/grid/cache evidence.
+- Do not treat grid release as parcel recovery.
+- Do not treat over-height handling or robot force-discharge as feeder
+  recovery.
+- Do not claim target-layer absence from the screenshot; it is a source claim.
+- Do not attribute the initiating failure to later stack-light MQTT
+  `no handler found` warnings without causal evidence.
+- Do not call the abnormal-mouth change fixed from `验证通过` alone.
 
 ### Examples
 
-- `minisort-test-pt-0162`: source sequence restarts into report/no-scan mode while wave tasks occupy grids. Feeding reports grid unavailable; after closing the wave, feeder/conveyor remains stopped. Log screenshot shows `CREATE_TEST_ORDER_FAIL_NO_AVAILABLE_GRID_FOUND` and `onParcelBeginLeaveEvent in test mode fail`. Source analysis says the parcel on the lift module did not complete the full feed flow; resolution is to send such parcels to abnormal mouth in test mode.
+- `minisort-test-pt-0162`: the immediate screenshot confirms
+  `M137-SITE-1`, busy order group `260612104355`, parcel UUID
+  `1781242596075-1`, parcel-model ID `6025796122959872`, selected shuttle
+  `K16A39MN`, track `HT2`, two no-grid returns, and the failed test-mode leave
+  boundary. This example confirms event ordering, not persistent state, cause,
+  implementation, or fix.
 
-- `minisort-test-pt-0162`: no full log bundle, DB/cache snapshot, source diff, video, or post-fix artifact is local. Source says verification passed, but local proof is limited to visible text plus log screenshot.
+- `minisort-test-pt-0162`: the source reports a persistent feeder stop after
+  grid release and an abnormal-mouth repair marked `验证通过`, but no later raw
+  logs, state snapshots, physical evidence, diff, deployment identity, or
+  exact replay confirms those claims.
 
-## WINS/WRS Product And Barcode Route Configuration Drift
+## WINS/WRS Integration Contract Drift And Effective Route Verification
 
 Knowledge file: `docs/minisort-test/knowledge/wins-wrs-product-barcode-route-config-drift.md`
 
 ### First Checks
 
-- Confirmed branch: stale interface documentation.
-  - `minisort-test-pt-0040` source says old product master and barcode/UPC sync addresses and request content became invalid.
-  - The screenshot shows old paths `/databus/api/publish/tjqcs/syncMatBasicInfo` and `/databus/api/publish/tjqcs/synMatAliasCode`.
-- Confirmed branch: active route keys are in WINS/WRS config.
-  - The screenshot shows `WINS_URL=http://10.66.140.244:10021` and `WINS_ROUTES_BASE_PATH=/`.
-  - Product master route is `WINS_ROUTES_SYNC_PRODUCT_BASIC_INFO=syncCommodityMessageFromWins`.
-  - Barcode route is `WINS_ROUTES_SYNC_PRODUCT_BARCODES=syncCommodityBarcodeMessage`.
-- Confirmed branch: product master endpoint can be restored from current config.
-  - Source resolution says querying the config file's latest address made product master request normal.
-- Blocked branch: barcode/UPC payload schema.
-  - Source explicitly says barcode information request-body content still needs confirmation.
+- Split the incident into independent product-master and barcode transactions.
+  - Bind each to environment, caller, request ID, timestamp, method, URL,
+    payload, response, service log, persistence, and downstream effect.
+  - Success of one contract does not validate the other.
+- Establish contract provenance.
+  - Record historical and current owner, version, effective date, environment,
+    method/path/schema, deprecation window, and compatibility policy.
+  - A stale document claim is not a runtime trace.
+- Reconstruct configuration precedence.
+  - Compare deployment environment, config file, secret/config service,
+    target override, code default, and cached value.
+  - Read back the running process's effective base URL, base path, and route.
+    A screenshot of `.env` text proves file content only.
+- Verify effective endpoint construction.
+  - Join authoritative base URL, base path, and route with explicit slash,
+    proxy/rewrite, method, headers, authentication, and content-type rules.
+  - Capture the actual request URL rather than inferring it from red arrows or
+    route-key names.
+- Validate product-master and barcode schemas separately.
+  - Preserve field casing, required fields, semantic mappings, multiplicity,
+    identity/uniqueness, validation errors, response, persistence, and
+    downstream consumption.
+- Verify source-build-runtime identity.
+  - Record config/source diff, commit, artifact, target, process start,
+    restart/reload, effective-value readback, rollback, and test result.
+- Protect sensitive evidence.
+  - Redact credentials, tokens, and internal endpoints from reusable knowledge
+    and externally shared output.
 
 ### Evidence
 
-- Current deployed `.env` or config source for WRS/WINS integration.
-- Product master and barcode/UPC HTTP method, path, body, response status, and response body.
-- Backend logs for both sync routes.
-- Version/deployment record showing when route names or request schemas changed.
-- Updated external interface document or WINS owner confirmation for barcode/UPC payload.
+- Sanitized running-config readback with environment, process, artifact, and
+  config revision identity.
+- Product-master request: method, effective URL, headers/auth context,
+  content type, body, status/response, correlation ID, WINS/WRS logs,
+  persistence, and downstream result.
+- Barcode/UPC request with the same complete transaction evidence.
+- Versioned owner-approved schemas for both contracts, including field casing,
+  required fields, validation, idempotency, and error semantics.
+- Config/source diff, deployment/reload record, rollback path, and
+  stale/current-route negative and positive tests.
+- Updated sanitized integration document with owner, effective date,
+  environments, deprecation window, and compatibility statement.
 
 ### Exclusions
 
-- Do not diagnose robot, feeder, scanner, grid, same-SKU, or locked-sowing logic when the evidence is only WINS/WRS interface configuration drift.
-- Do not call barcode/UPC sync fixed after only product master sync succeeds.
-- Do not compare old path names alone; resolve the effective endpoint from `WINS_URL`, `WINS_ROUTES_BASE_PATH`, and the route key.
-- Do not publish internal IP/port values outside internal troubleshooting material.
+- Do not classify this as scanner decode, feeder, robot, grid, same-SKU, or
+  locked-sowing failure without their defining evidence.
+- Do not call a pictured config file the effective running config.
+- Do not treat a manual arrow as packet or causal evidence.
+- Do not infer method, full URL, headers, authentication, or body from route
+  values alone.
+- Do not assume a historical path is invalid in every environment.
+- Do not call differing endpoints a network outage without measured
+  reachability or transport evidence.
+- Do not call product-master success independently verified from a source
+  statement alone.
+- Do not call barcode/UPC fixed while its body and transaction result remain
+  unconfirmed.
+- Do not expose credentials or internal endpoints.
 
 ### Examples
 
-- `minisort-test-pt-0040`: Mini WRS product master sync and barcode UPC sync failed because old document addresses/request content changed. Screenshot links old product master `/databus/api/publish/tjqcs/syncMatBasicInfo` and barcode `/databus/api/publish/tjqcs/synMatAliasCode` to current WINS route config. Product master now routes through `syncCommodityMessageFromWins`, barcode through `syncCommodityBarcodeMessage`; source says product master request is normal after checking config, while barcode request body remains pending confirmation.
+- `minisort-test-pt-0040`: one composite image visibly contains two historical
+  POST/JSON contract panes and a `.env`-style pane with separate product-master
+  and barcode route values. The source attributes the failure to not using the
+  latest configured address and says the product-master request became normal.
+  The image does not prove loaded runtime values or an HTTP transaction.
 
-- `minisort-test-pt-0040`: no raw HTTP logs, request/response bodies, code diff, deployment record, or confirmed barcode/UPC payload schema is local.
+- `minisort-test-pt-0040`: barcode request-body confirmation remains
+  explicitly pending. Product-master and barcode requests/responses, running
+  config, schemas, logs, config/deployment identity, compatibility policy, and
+  post-change acceptance evidence are absent.
 
-## WRS Multi-piece Timeout Partially Rolls Back On-the-way Count
+## WRS Multi-piece Timeout Rollback Cardinality And Eligible Cohort
 
 Knowledge file: `docs/minisort-test/knowledge/wrs-multi-piece-timeout-partial-on-the-way-rollback.md`
 
 ### First Checks
 
-1. Confirm the WRS counter symptom.
-   - The return-box detail table has `计划数量`, `剩余投递数量`, `在途中数量`, `已录入数量`, and `异常数量`.
-   - Local screenshot `001-image-ef36aba9f353.jpg` shows `upc002`: plan `50`, remaining `24`, on-the-way `8`, recorded `18`, abnormal `0`.
-   - Local screenshot `002-image-df0be4be6102.jpg` shows `upc002`: plan `50`, remaining `25`, on-the-way `7`, recorded `18`, abnormal `0`.
-2. Distinguish timeout rollback from exception handling.
-   - Source text says if a parcel does not fall into the box, after 4 minutes the on-the-way quantity should be added back to remaining delivery quantity.
-   - This is not a batch exception flow and does not show negative remaining.
-3. Inspect multi-piece rollback cardinality.
-   - Expected rollback should match the timed-out in-transit quantity for the scan/batch.
-   - Actual rollback only changes by 1 despite multi-piece in-transit quantity being 8 before rollback.
-4. Check whether timeout logic is item-based while the UI/business operation is multi-piece.
-   - A single timer/job may decrement only one `on_the_way_quantity` even when the scan or delivery operation reserved multiple units.
-   - The code fix is not local, but source says the issue was resolved by code change.
+1. Establish one correlated transition.
+   - Preserve barcode, return-box/order ID, request/batch ID, scan quantity, parcel/ticket identities, row revision, and timestamps.
+   - Align scan, increment/reservation, landing, timer scheduling/firing, rollback commit, cache/UI refresh, and screenshot.
+   - Treat screenshot order and the claimed four-minute interval as source claims until logs or video confirm them.
+2. Compute delta and invariants independently.
+   - Record `(plan, remaining, on_the_way, recorded, abnormal)` before and after.
+   - Check conservation and non-negative components separately.
+   - Derive rollback delta only after excluding concurrent landing, exception, cancellation, and refresh changes.
+3. Build the eligible timeout cohort.
+   - Resolve every on-the-way unit to stable identity, creation time, deadline, state, owner, and callback generation.
+   - At rollback commit, classify each as expired, landed, cancelled, superseded, or still live.
+   - Compare rollback quantity with expired/cancelled units, not total aggregate on-the-way count.
+4. Trace quantity and timer cardinality.
+   - Preserve UI/request quantity through parsing, persistence record(s), timer job(s), and rollback operand.
+   - Distinguish one `quantity=N` record, N unit records, a shared group timer, and repeated scans.
+   - Check default quantity `1`, first-record-only handling, timer reset, serialization loss, and stale batch state.
+5. Reconcile timeout with landing and retries.
+   - Generation-fence timeout and successful-landing callbacks.
+   - Make rollback idempotent under duplicate timers, retries, and restart.
+   - Prevent late landing from consuming or restoring the same quantity twice.
+6. Isolate backend and UI state.
+   - Compare DB, API response, websocket/cache, and UI at one revision.
+   - Do not infer backend rollback cardinality from untimestamped images alone.
+7. Validate closure.
+   - Capture exact change and deployed identity.
+   - Test quantity `1` and `>1`, simultaneous/staggered deadlines, all/subset/none expired, boundary/late landing, duplicate timer, retry, restart, and normal landing.
 
 ### Evidence
 
-- Raw WRS logs around scan success, on-the-way increment, 4-minute timeout, and rollback.
-- API/DB snapshots before and after timeout for return-box detail rows.
-- Source code diff for the timeout rollback fix.
-- Whether multi-piece scan creates one logical parcel record with quantity > 1 or several parcel records.
-- Post-fix retest showing all in-transit quantity returns to remaining quantity when parcels do not land in the box.
+- Original video or raw logs proving snapshot order, elapsed interval, and one request/session.
+- Scan/request payload with quantity, parsed service quantity, return-box/order identity, parcel/ticket/batch IDs, and row versions.
+- Per-unit or per-group creation times, timer deadlines, timeout events, landing/cancellation state, and callback generations.
+- DB/API/cache/UI snapshots before and after rollback, tied to the same transaction and refresh.
+- Exact contract for quantity-bearing versus per-unit records and timer-reset behavior.
+- Source code/diff, tests, transaction/idempotency model, deployed build/config identity, and rollback behavior.
+- Post-change all/subset/none-expired, late-landing, duplicate/retry/restart, and normal-path results.
 
 ### Exclusions
 
-- Do not route to WRS batch exception negative remaining unless the flow includes shortage/exception handling or `remaining=-1`.
-- Do not diagnose scanner/RFID hardware first when UI counters already show successful scan and on-the-way increments.
-- Do not diagnose robot dispatch first unless logs prove a valid still-live physical delivery for the remaining in-transit quantity.
-- Do not accept total count equality as proof; verify the semantic state of `在途中数量` after timeout.
+- Do not call the remaining seven units stale or expired from aggregate `7` alone.
+- Do not call the one-unit delta a confirmed cardinality bug before establishing expected expired quantity.
+- Do not assume the visible scan quantity `1` in the second image was the earlier multi-piece request quantity.
+- Do not infer screenshot order or a four-minute interval from two untimestamped JPEGs.
+- Do not diagnose scanner/RFID hardware first when counters change; still verify request quantity and accepted barcode semantics.
+- Do not diagnose robot/physical delivery first without mapping remaining units to live tickets and callbacks.
+- Do not call it UI-only until DB/API/cache values are compared.
+- Do not route to batch-exception negative remaining unless a batch exception operation or invalid negative component is present.
+- Do not accept arithmetic conservation or source code/fix wording as semantic closure.
 
 ### Examples
 
-- `minisort-test-pt-0027`: WRS return-box detail row `upc002` has plan `50`. Before timeout rollback it shows remaining `24`, on-the-way `8`, recorded `18`, abnormal `0`; after the timeout path it shows remaining `25`, on-the-way `7`, recorded `18`, abnormal `0`. Source says multi-piece delivery did not add all on-the-way quantity back to remaining, and the issue was resolved by code change.
+- `minisort-test-pt-0027`: revision `185` source claims a multi-piece timeout should restore more than one unit and says code modification resolved the issue. Two direct UI images show `upc002` vectors `50/24/8/18/0` and `50/25/7/18/0`; if ordered as the source states, the direct delta is one unit and both totals remain `50`. No timestamp, eligible cohort, timer, backend state, code, or post-change result is available.
 
-- `minisort-test-pt-0027`: local evidence lacks raw logs, DB/API snapshots, source diff, exact quantity model, and post-fix retest proof.
+- `minisort-test-pt-0027`: screenshot sequence/interval, original video, request quantity, record/timer cardinality, expired-versus-live units, DB/API/cache state, exact defect, deployed correction, and regression closure remain unresolved.

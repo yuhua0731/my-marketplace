@@ -1,70 +1,178 @@
-# Feeder Startup Stale Package Cache Causes First-delivery Multi-package Alarm
+# Feeder Startup Stale Package State And First-package Multi-package Alarm
 
 ## Symptoms
 
-- M123 / Mini Pro starts up, then the first normal delivery in no-scan or unscanned feeding mode triggers feeder abnormal.
-- UI reports `供包机多包`.
-- Parcel size and feeder light curtains appear normal.
-- Source analysis says feeder parcel information from the previous shutdown was not cleared.
+- OmniSort / M123 reports `供包机多包` on the first normal parcel after startup or restart.
+- The feeder may appear physically empty or contain only the new parcel.
+- Operators may report reasonable parcel size and a normal light curtain.
+- UI may show `未扫条码` and advise checking parcel/sensor state and removing feeder parcels before recovery.
+- A source may attribute the alarm to package information retained across shutdown and propose startup `外部错误` / `强排`.
+
+The timing makes retained logical state a high-value branch, not a confirmed
+root cause. A generic multi-package alarm is also compatible with real physical
+multiple parcels, a residual parcel, stale or blocked sensor input, duplicate
+events, alarm mapping, or first-parcel admission before startup reconciliation.
+
+## Evidence Boundary
+
+- A popup proves the alarm text and displayed occurrence field only.
+- Visible scan records do not prove which record triggered the alarm without a shared parcel/station identity.
+- `未扫条码` is a displayed result, not proof that no-scan mode or barcode handling caused the alarm.
+- An operator statement that parcel size and light curtain are normal remains a claim until physical and raw-input evidence corroborates it.
+- Removing parcels or resetting the feeder can recover several branches and does not identify which branch was causal.
+- A proposed external-error or force-discharge action is not a deployed fix without command, acknowledgement, terminal-state, build, and retest evidence.
 
 ## Fault Tree
 
-1. Confirm the startup-first-delivery timing.
-   - In `m123-pt-0014`, the source says the problem appeared several times just after device startup during normal parcel delivery.
-2. Confirm the alarm class and UI state.
-   - Local screenshot shows `异常: 供包机多包`, occurrence time `2026-03-23 14:16:52`, and the instruction `将供包机包裹全部取下后恢复`.
-   - The station panels show `上包结果: 未扫条码`.
-3. Check for stale feeder package state.
-   - Source analysis says package information from the previous shutdown was not cleared and remained inside the feeder after startup.
-   - When a new parcel entered, stale internal state plus the new parcel state was treated as multiple packages.
-4. Verify startup clear/forced-discharge behavior.
-   - Source action says central control needs to send an external error to the feeder at startup for forced discharge/clearing.
+1. **Identity and restart epoch**
+   - Align station, feeder, parcel, last pre-shutdown operation, shutdown type,
+     startup/reconnect epoch, first new parcel, and alarm.
+2. **Physical occupancy**
+   - Feeder empty, one residual parcel, one new parcel, or multiple parcels.
+3. **Sensor initial state**
+   - Light curtain blocked, stuck, noisy, stale, inverted, misaligned, unmapped,
+     or correctly reflecting a physical parcel.
+4. **Logical state ownership**
+   - Retained package records in central control, feeder controller,
+     persistence store, local cache, or an in-flight transport buffer.
+5. **Restore and clear policy**
+   - Incorrect survival or restoration after clean shutdown, power loss,
+     process restart, controller reset, or communication reconnect.
+6. **Startup recovery transaction**
+   - Intake enabled too early; external-error/reset not sent, sent before the
+     feeder is ready, unacknowledged, rejected, retried incorrectly, or lacking
+     a proven terminal empty state.
+7. **Stale events across epochs**
+   - Delayed sensor events, package messages, commands, or acknowledgements from
+     the old epoch mutate new state.
+8. **First-parcel tracking**
+   - Physical sensor edges and logical package-count transitions diverge for
+     the first admitted parcel.
+9. **Alarm/UI mapping**
+   - Backend state differs from a generic or stale UI message.
+
+## Diagnostic Workflow
+
+1. Preserve evidence from the last pre-shutdown package through the first
+   post-startup terminal event; record the exact shutdown/restart type.
+2. Before reset or removal, snapshot physical occupancy, every relevant sensor
+   input, feeder-controller package records, and central-control package records.
+3. Select the authoritative package-state owner and compare all replicas by
+   stable package ID and startup epoch/generation.
+4. Trace startup in order:
+   `inhibit intake -> communication ready -> snapshot/reconcile ->
+   reset or force-discharge if required -> acknowledgement -> terminal empty
+   state -> enable intake`.
+5. For every reset/external-error/force-discharge operation, capture sender,
+   receiver, payload, reason, operation ID, send/ack/terminal timestamps,
+   retries, rejection reason, and resulting package count.
+6. Follow the first new parcel with one stable identity through sensor edges,
+   logical-count changes, alarm evaluation, and downstream handoff.
+7. Locate the first edge where physical occupancy, raw sensor state, feeder
+   state, and central state disagree.
+8. Reproduce with controlled restart and occupancy variants before changing
+   hardware thresholds or declaring stale cache.
 
 ## Diagnostic Rules
 
-- For M123 `供包机多包` on the first normal delivery after startup, inspect feeder retained package state before replacing light curtains or changing package length thresholds.
-- Search central-control and feeder startup logs for package-cache recovery, site package list, external-error injection, forced clear, force discharge, and whether old parcel records survive startup.
-- If no physical extra parcel exists and sensor state is normal, treat the multi-package alarm as possible stale software state.
-- Add startup clear/forced-discharge logic only with a post-startup retest proving the first delivery no longer misreports `供包机多包`.
+- Treat every shutdown/startup/reconnect as an explicit epoch boundary. Old
+  events and acknowledgements must not mutate the new epoch.
+- Reconcile physical occupancy, raw sensor state, feeder package state, and
+  central package state before clearing any one of them.
+- Do not assume UI reset, abnormal reset, external error, physical discharge,
+  logical queue clear, and central-state clear are equivalent operations.
+- Startup recovery must be ordered, acknowledged, terminal-state checked,
+  idempotent, and complete before first-parcel admission.
+- A retry must not duplicate discharge, clear a newly admitted parcel, or
+  accept an acknowledgement from an older generation.
+- Log each package-count mutation with package ID, prior/new count, event
+  source, operation ID, generation, and causal sensor or command event.
+- Treat first-event-after-restart concentration as a prioritization signal; it
+  does not by itself identify the persistence location or prove causality.
+- Preserve real residual parcels: a blanket startup clear can trade a false
+  multi-package alarm for lost package tracking or unsafe physical motion.
 
 ## Evidence Needed
 
-- Feeder/conveyor logs from shutdown through next startup and first delivery.
-- Central-control startup logs showing whether an external error / forced-clear / forced-discharge command was sent.
-- Site package cache or feeder internal package-state dump before first parcel enters.
-- Light-curtain input trace proving the physical sensor path was normal.
-- Post-fix startup retest for at least one cold or full process restart.
+- Shutdown-to-startup logs covering the last old package and first new package.
+- Physical occupancy plus raw light-curtain/sensor snapshots before any reset.
+- Central-control and feeder-controller package-state snapshots with stable package and startup-epoch identities.
+- External-error/reset/force-discharge payload, send, acknowledgement, terminal state, retry, and rejection evidence.
+- Startup intake-inhibit/enable sequence and first-parcel lifecycle.
+- Code/config/build/deployment identity and controlled before/after restart tests.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/m123/0014-BXvuwVXFyiNfGjkyBLYcQsjsnRe-2026-03-23-M123-上报不扫码模式开机后第一次正常投包容易触发供包机异常.md`.
-- Local image: `assets/m123-pt-0014/001-image-7cecc5c7a9ef.png`.
-- Search terms: `m123-pt-0014`, `第一次正常投包`, `供包机多包`, `供包机异常`, `未扫条码`, `包裹信息没有被清除`, `外部错误`, `强排`, `forced clear`, `force discharge`, `package cache`, `package state`.
+- Shutdown reason, last package lifecycle, persistence write, process/controller stop, and final sensor state.
+- Startup generation/session, persistence restore, package-cache load, queue count, and state-owner election.
+- Feeder connection/heartbeat readiness and central-control intake-enable transition.
+- `external error`, `强排`, reset, forced-discharge, clear-state, command/ack/result, timeout, retry, and rejection logs.
+- Raw light-curtain and package sensor levels/edges around startup and first admission.
+- First parcel's stable ID, sensor sequence, logical package-count changes, alarm decision, and terminal handoff.
+- Search terms: `供包机多包`, `开机后第一次`, `重启后首包`, `包裹信息没有被清除`, `残留包裹状态`, `缓存未清`, `外部错误`, `强排`, `package cache`, `package queue`, `restore`, `startup epoch`, `reset ack`, `terminal empty`, `intake enable`.
 
 ## Likely Causes
 
-- Feeder package cache or package-tracking state is persisted across shutdown/startup when it should be cleared.
-- Central control does not send startup external-error / forced-clear action to synchronize physical empty state and feeder internal state.
-- A new parcel entering after startup is combined with stale internal package information and classified as multi-package.
+- Package records survive or are restored into a new startup epoch when physical occupancy is empty.
+- Central control and the feeder controller disagree about the authoritative package queue.
+- First-parcel admission occurs before reset/reconciliation reaches an acknowledged terminal-empty state.
+- Delayed old-epoch events or acknowledgements recreate cleared state.
+- A physical residual parcel or stale sensor level is misclassified as retained software state.
+
+These are branches to prove, not conclusions inferred from startup timing or a generic popup.
 
 ## Exclusion Checks
 
-- Exclude real physical multi-package only after checking the feeder surface and light-curtain/sensor state at the alarm time.
-- Exclude light-curtain length undermeasurement unless raw logs show short `pkt len`, `abnormal trigger`, `scan_trigger_on/off`, or stop-position evidence.
-- Exclude forced-discharge helper-dispatch failure unless the recovery step fails with `等待空闲机器人前来处理` or helper robot candidate evidence.
-- Exclude robot dispatch/load-stall branches unless a shuttle already has a parcel and station dispatch state is stale.
+- Do not replace or tune the light curtain from the generic alarm alone; do not
+  exclude it from an uncorroborated claim that it was normal.
+- Do not clear logical state blindly while a physical parcel may remain.
+- Do not execute force discharge without occupancy, ownership, interlock,
+  safety, and destination preconditions.
+- Do not use UI clock or occurrence fields as a sequence until their clocks and
+  capture context are reconciled.
+- Do not bind visible scan records to the alarm without shared identities.
+- Route to feeder length-undermeasurement/stop-position analysis only when
+  package measurements, sensor sequence, or physical stop evidence supports it.
+- Route to helper-robot dispatch recovery only after forced discharge requests
+  assistance and candidate/task lifecycle evidence exists.
+- Route to CAN/network/robot-motion only when same-epoch IO transport,
+  connectivity, or motion evidence points there.
 
 ## Confirmed Examples
 
-- `m123-pt-0014`: after startup, the first normal delivery in M123 no-scan/unscanned mode easily triggered `供包机多包` even though parcel size and feeder light curtains were reported normal. The source analysis says old feeder parcel information was not cleared from the previous shutdown; the source action was for central control to send a startup external error to the feeder for forced discharge/clear.
+- A reviewed M123 report directly confirms a first-post-startup
+  `供包机多包` UI symptom and recovery instruction. It does not directly
+  confirm physical occupancy, sensor state, retained package records, or the
+  proposed startup recovery action.
 
 ## Unresolved Examples
 
-- `m123-pt-0014`: local evidence lacks feeder logs, central-control startup command logs, raw package-cache state, light-curtain traces, and post-fix retest proof.
+- The reviewed startup-first-package pattern remains root-cause and fix
+  unresolved because shutdown/startup logs, state snapshots, command
+  acknowledgements, deployment identity, and post-change restart tests are absent.
+
+## Closure Criteria
+
+Require an identified defect and deployed build plus repeated tests for:
+
+- clean shutdown and cold startup with an empty feeder;
+- warm process restart and controller reconnect;
+- abrupt power/process loss;
+- a real residual parcel at restart;
+- first and subsequent parcels;
+- lost acknowledgement, timeout, and retry;
+- duplicate old events or acknowledgements;
+- sensor blocked/stuck and genuine multiple-parcel negative controls.
+
+Pass only when physical and logical states converge before intake, the first
+parcel does not false-trigger `供包机多包`, real multi-package conditions still
+alarm, retries remain idempotent, and no parcel is lost or discharged unsafely.
 
 ## Specialist Routing
 
-- Start with `embedded-software` for feeder package-tracking state, startup clear logic, and external-error/forced-discharge command handling.
-- Add `scheduler-traffic` for central-control startup sequencing and site/package cache synchronization.
-- Use `vision-media` to confirm the UI alarm and whether the feeder is physically empty or has multiple parcels.
-- Add `can-bus` only if sensor-state traces or feeder node communication contradict the stale-state branch.
+- Start with `embedded-software` for package-state ownership, persistence,
+  generation boundaries, idempotency, and first-parcel state transitions.
+- Add `scheduler-traffic` for central-control startup ordering, admission gates,
+  command lifecycle, and state reconciliation across services/controllers.
+- Use `vision-media` to verify UI evidence and physical feeder occupancy.
+- Add `can-bus` only when raw sensor/feeder-node transport evidence points to an IO communication branch.

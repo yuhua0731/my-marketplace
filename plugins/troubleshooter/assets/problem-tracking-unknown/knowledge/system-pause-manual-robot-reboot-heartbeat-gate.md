@@ -1,94 +1,107 @@
-# System Pause Manual Robot Reboot Heartbeat Gate
+# Pause/Power-Cycle/Resume Robot Readiness Gate
 
 source_set: `problem-tracking-unknown-pt-0153`
-case_count: 1 system-pause manual robot reboot availability case
-status: runtime routing rules for cases where an operator pauses the system, manually power-cycles a robot, resumes the system, and the robot stays unavailable until a later command timeout
+case_count: 1
+status: runtime guidance for a deliberately power-cycled robot that appears visually ready after system resume but remains unavailable until a later command timeout
 
 ## Symptoms
 
-- System is powered on and paused by the operator.
-- Operator manually turns off a robot for a few seconds and turns it back on.
-- Robot indicator light becomes green.
-- Operator resumes the system.
-- UI has no immediate error.
-- When a parcel reaches the affected robot/layer, the robot does not receive it.
-- Several minutes later the UI reports `END CMD TIMEOUT ERROR`.
+- The system is running, then an operator pauses it.
+- While paused, the operator powers one robot off briefly and back on.
+- The robot indicator becomes green and the operator resumes the system.
+- No immediate error is reported by the operator.
+- A later package command reaches that robot/layer, the robot does not receive, and the UI eventually reports `END CMD TIMEOUT ERROR`.
+
+## Evidence Boundary
+
+- Directly observed: a later operation-desk popup shows `END CMD TIMEOUT ERROR`, robot `K16A36MN`, `seq: 148033`, `timeout: 600s`, and occurrence `2026-06-11 11:37:09`.
+- Directly observed: a separate later alert row at `2026-06-16 13:52:06` says `机器人因心跳丢失而离线`.
+- Source claim: the pause/power-cycle/green-indicator/resume sequence produced no immediate error and later no receive action.
+- Source-defined policy: `HEALTH_EVENT` every 3 seconds, heartbeat loss after 9 seconds without one, operator notification, and startup checks for heartbeat, voltage, and `IDLE`.
+- Not proven: exact heartbeat samples, threshold enforcement, scheduler gate, command start/timeout calculation, transport layer, same-scenario post-change result, or root cause.
 
 ## Fault Tree
 
-1. Confirm the pause/manual-reboot precondition.
-   - Manual robot power cycle occurs while the system is paused.
-   - Resume happens after the robot indicator light turns green.
-   - Do not treat this as an unexplained reboot until logs contradict the operator step.
-2. Confirm late command timeout.
-   - Screenshot shows robot `K16A36MN`.
-   - Error is `END CMD TIMEOUT ERROR`.
-   - Message includes `seq: 148033` and `timeout: 600s`.
-   - Occurrence time is `2026-06-11 11:37:09`, about five minutes after the reported event window.
-3. Inspect heartbeat/offline detection.
-   - Source solution uses robot `HEALTH_EVENT` as heartbeat.
-   - Expected heartbeat cadence: every 3 seconds.
-   - Loss threshold: no heartbeat within 9 seconds means heartbeat lost.
-   - Operator should receive a popup and acknowledge it.
-4. Inspect startup/resume gates.
-   - Final startup procedure: check heartbeat, check voltage, remove robot reboot step, release emergency stop, check state `IDLE`.
-   - Green light alone is not sufficient readiness proof.
-5. Decide reconnect policy.
-   - Source follow-up says robot reconnection is intentionally not developed for this scenario.
-   - Operational recovery is reboot or contact development if this unsupported operation causes failure.
+1. Establish the intentional operation timeline.
+   - Record pause, robot power-off/on, green indication, resume, package arrival, command creation, and first alarm.
+   - Do not relabel an intentional power cycle as an unexplained reboot.
+2. Prove robot runtime readiness beyond LED color.
+   - Require boot completion, acceptable voltage, fresh heartbeat, `IDLE`, session/command-channel readiness, and scheduler-online state.
+3. Trace heartbeat end to end.
+   - Align robot-emitted `HEALTH_EVENT`, network/session transport, scheduler last-seen state, offline transition, and UI alert.
+   - Verify configured cadence and loss threshold instead of inferring them from documentation.
+4. Inspect pause/resume gating.
+   - Determine whether power cycling invalidates stale online/readiness state.
+   - Block queued and new package commands until fresh post-reboot readiness checks pass.
+5. Trace the command lifecycle.
+   - Preserve command ID, type, target layer, create/dispatch/ack/end times, timeout configuration, and final error.
+   - Resolve narrative elapsed time separately from displayed timeout configuration.
+6. Verify alert and recovery behavior.
+   - Check detection time, operator notification, acknowledgement, task suppression, recovery action, and state after recovery.
+7. Separate transport/process alternatives.
+   - Robot boot/process, power, AP/network/MQTT, scheduler session, stale cache/state, and command-channel loss can all suppress heartbeat or readiness.
+8. Verify policy and regression closure.
+   - Exercise normal, pause-only, power-cycle-only, combined pause/power-cycle/resume, restart, and repeated-cycle paths under the supported reconnect policy.
 
 ## Diagnostic Rules
 
-- For pause/resume after manual robot reboot, route to heartbeat/offline gating before physical pickup, generic command timeout, or robot mechanical branches.
-- Preserve pause timestamp, power-cycle timestamp, resume timestamp, affected robot ID, layer/station, last `HEALTH_EVENT`, voltage state, `IDLE` state, command `seq`, and first alarm timestamp.
-- Treat `END CMD TIMEOUT ERROR` as a late discovery signal; the useful fix is earlier heartbeat/offline detection.
-- Verify `HEALTH_EVENT` cadence and 9-second loss threshold before claiming the new protection works.
-- If the robot indicator is green but heartbeat or `IDLE` is missing, keep the robot unavailable and block or warn before issuing package-receive commands.
+- Green robot indication is not scheduler readiness. Require fresh heartbeat, voltage, `IDLE`, session, and command-channel evidence before dispatch.
+- Pause/resume must invalidate or revalidate robot availability after a power cycle before releasing queued or new work.
+- Correlate one robot ID and command ID across power, heartbeat, scheduler online state, dispatch, acknowledgement, timeout, alert, and recovery.
+- Treat 3-second `HEALTH_EVENT` and 9-second loss detection as source-defined requirements until code/config and timestamped samples prove them.
+- Treat `END CMD TIMEOUT ERROR` as a late command boundary, not a root cause or a reason to tune timeout first.
+- An alert screenshot proves presentation only; verify detection timing, task gating, acknowledgement, and recovery separately.
+- Investigate AP/network/MQTT only when heartbeat loss aligns with transport evidence; missing heartbeat alone does not locate the fault.
+- Preserve the explicit reconnect product decision; do not silently add automatic reconnect when the supported policy excludes it.
 
 ## Evidence Needed
 
-- Robot heartbeat history before pause, during manual power cycle, after reboot, and after resume.
-- Scheduler command logs for `seq: 148033`, including creation time, command type, target layer, and timeout path.
-- Robot NXP/system logs proving reboot/reconnect lifecycle.
-- UI event logs showing whether pre-fix heartbeat/offline warning was absent.
-- Post-fix retest showing the heartbeat-lost popup appears within the 9-second threshold.
+- Exact pause, power-off/on, green-indicator, resume, package-arrival, command-create, and first-alarm timestamps.
+- Raw `HEALTH_EVENT` send/receive history, scheduler last-seen state, offline transition, configured cadence, and threshold implementation.
+- Robot boot/NXP logs, voltage, `IDLE`, session/reconnect, MQTT/network, and command-channel state.
+- Scheduler records for the affected command: type, target, create/dispatch/ack/end times and timeout calculation.
+- UI event history before and after the change, including alert details, acknowledgement, task suppression, and recovery.
+- Post-change reproduction across normal, pause-only, power-cycle-only, combined, restart, and repeated-cycle paths.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/problem-tracking-unknown/0153-WMbrw7tbGiDPKgkPzGGccasrnRd-2026-06-11系统开机暂停的情况下手动重启机器人-恢复暂停后机器人不可用.md`.
-- Local image: `assets/problem-tracking-unknown-pt-0153/retry-image-001-McMTbK3CQoBZiQx7uXqcWtTdnYe.png`.
-  - 2876 x 1718 PNG.
-  - Shows operation desk error dialog: `END CMD TIMEOUT ERROR`, robot `K16A36MN`, `seq: 148033`, `timeout: 600s`, occurrence `2026-06-11 11:37:09`.
-- Local image: `assets/problem-tracking-unknown-pt-0153/retry-image-002-BD4ybYp3MoE8BFxa1uscsIxWneb.png`.
-  - 1852 x 100 PNG.
-  - Shows later warning summary at `2026-06-16 13:52:06`: `机器人因心跳丢失而离线`.
-- Search terms: `problem-tracking-unknown-pt-0153`, `系统开机暂停`, `手动重启机器人`, `恢复暂停`, `机器人不可用`, `END CMD TIMEOUT ERROR`, `K16A36MN`, `seq: 148033`, `timeout: 600s`, `HEALTH_EVENT`, `心跳丢失`, `机器人因心跳丢失而离线`, `3s`, `9s`, `IDLE`.
+- Robot `HEALTH_EVENT`, boot, power/voltage, state, session, and command-channel logs.
+- Scheduler robot registry/last-seen/offline transitions and command lifecycle records keyed by robot and command ID.
+- AP, network, MQTT, or transport logs only for the same robot and time window.
+- UI alert/event logs with detection, presentation, acknowledgement, and task-gate timestamps.
+- Exact build/configuration for heartbeat cadence, loss threshold, resume gate, reconnect policy, and timeout semantics.
 
 ## Likely Causes
 
-- System pause/resume flow trusted a local/visual robot state and did not require fresh heartbeat before issuing commands.
-- Manual robot power cycle during pause caused robot connectivity or command-channel state to be lost while the UI did not immediately surface the offline condition.
-- The absence of a heartbeat gate let the next package command wait until the long command timeout path.
+- Strong candidate: stale or insufficient robot-readiness state survived pause/resume and allowed dispatch before fresh post-reboot heartbeat/`IDLE`/session evidence.
+- Competing branch: robot boot, power, process, or command channel was not ready despite a green indicator.
+- Competing branch: heartbeat was emitted but lost in network/session transport or not reflected in scheduler state.
+- Competing branch: command target/lifecycle or stale scheduler state, rather than heartbeat itself, produced the timeout.
+- Product-policy branch: unsupported manual power cycling has no automatic reconnect path and requires explicit recovery.
 
 ## Exclusion Checks
 
-- Do not diagnose physical receiving failure before proving the robot is online, heartbeating, powered, and `IDLE` after resume.
-- Do not treat green indicator light as equivalent to scheduler command readiness.
-- Do not diagnose unexplained robot reboot/power instability when the operator intentionally power-cycled the robot.
-- Do not route to `QUEUE RESET` unless logs show queue reset or task lock failure; this case's visible symptom is robot heartbeat/offline and command timeout.
-- Do not assume automatic reconnect is expected; this case's final decision explicitly does not develop robot reconnect for this unsupported operation.
+- Do not treat intentional power cycling as spontaneous reboot or power instability.
+- Do not equate green indication with heartbeat, scheduler-online, `IDLE`, or command readiness.
+- Do not diagnose physical receiving mechanics before proving online/readiness and command dispatch.
+- Do not call heartbeat loss the confirmed command-timeout root cause without aligned robot, transport, scheduler, and command logs.
+- Do not route to network/AP/MQTT first without transport or multi-robot evidence.
+- Do not infer actual elapsed time from `timeout: 600s`; correlate command creation and timeout semantics.
+- Do not claim the 3s/9s gate, task block, acknowledgement, or post-change success from a heartbeat-loss summary row alone.
+- Do not assume automatic reconnect is required when the recorded product decision excludes it.
+- Read timestamps from original pixels; generated descriptions may confuse popup occurrence and screenshot-header times.
 
 ## Confirmed Examples
 
-- `problem-tracking-unknown-pt-0153`: during system pause, an operator manually powered a robot off for about 3 seconds and powered it on again. After the robot indicator became green and the system was resumed, the UI initially had no error. When a parcel reached the affected layer, the robot did not receive it; screenshot later shows `END CMD TIMEOUT ERROR` for `K16A36MN`, `seq: 148033`, `timeout: 600s`. Final solution adds `HEALTH_EVENT` heartbeat detection with a 3-second cadence and 9-second missing-heartbeat threshold.
+- A later popup records `END CMD TIMEOUT ERROR` for `K16A36MN`, `seq: 148033`, `timeout: 600s`, occurrence `11:37:09`. A separate later UI row records robot offline due to heartbeat loss. Together they justify readiness/heartbeat gating as the first diagnostic path, but do not establish causal linkage or post-change success.
 
 ## Unresolved Examples
 
-- `problem-tracking-unknown-pt-0153`: no raw heartbeat logs, scheduler command logs, robot reboot logs, exact target layer, or post-fix retest logs are local.
+- Exact operation and command timestamps, heartbeat samples, threshold enforcement, robot/session state, command lifecycle, product identity, reconnect requirement, and post-change reproduction remain unknown.
 
 ## Specialist Routing
 
-- Start with `scheduler-traffic` for pause/resume gating, command timeout, and package-receive command lifecycle.
-- Add `embedded-software` for robot `HEALTH_EVENT`, voltage, reboot, and `IDLE` state readiness.
-- Add `vision-media` for UI screenshots and operator-facing alarm proof.
-- Add `network-infra` only if heartbeat loss aligns with AP/MQTT/network evidence.
+- Start with `scheduler-traffic` for pause/resume availability gates and command lifecycle.
+- Add `embedded-software` for robot boot, heartbeat, voltage, state, and command-channel readiness.
+- Add `vision-media` for exact UI timestamps and alert-boundary evidence.
+- Add `network-infra` only when same-window transport evidence supports that branch.

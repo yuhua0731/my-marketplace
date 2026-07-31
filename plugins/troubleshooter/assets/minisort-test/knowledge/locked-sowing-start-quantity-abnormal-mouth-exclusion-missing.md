@@ -1,88 +1,114 @@
-# Locked-sowing Start Quantity Abnormal-mouth Exclusion Missing
+# Locked-sowing Count Reconciliation Across Site Close And Abnormal State
 
 source_set: `minisort-test-pt-0048`
-case_count: 1 Mini Plus locked-sowing start/allocation quantity case
-status: runtime routing rules for same-SKU locked-sowing cases where allocatable quantity includes abnormal-mouth unhandled parcels and later scan/delivery fails
+case_count: 1 Mini Plus same-SKU locked-sowing case
+status: runtime rules for a site-close denominator mismatch followed by scan failure; root cause and fix remain unconfirmed
 
 ## Symptoms
 
-- Mini Plus same-SKU locked-sowing mode is active on two operation stations.
-- After 50%/50% station allocation and closing station 1 while one parcel is on the feeder, station 2 should show the corrected inherited quantity.
-- Expected/source result: station 1 `0/3`, station 2 `0/3`, then remaining parcels all shown on station 2 as `0/5`.
-- Actual/source result: station count shows `0/6`; after station 1 parcel drops, it remains `0/6`; when station 2 continues and delivers the second parcel, scanning fails and the system stops.
-- Source says 4 parcels from split-line delivery belong to abnormal-mouth/unhandled abnormal packages.
+- Two Mini Plus feeder sites use same-SKU locked sowing with 50%/50% allocation.
+- Site 1 is closed while one parcel is already on its feeder.
+- Source expectation: site 2 should inherit `0/5`; source actual: it remains `0/6` after the site 1 feeder parcel drops, and a later scan fails.
+- Video post-failure context directly shows site 2 barcode `111114`, `锁定数: 5/6`, red record `扫码失败:111114`, and global `系统状态: 正在运行`.
+- The source says four split-line delivery quantities were abnormal-mouth unhandled goods, says the later scan failure stopped the operational flow, and proposes excluding abnormal-mouth quantity before locked-sowing start. These are source claims; the count, attribution, stop layer, and remedy are not independently verified.
+
+## Evidence Boundary
+
+- Direct video evidence is post-failure `5/6`, not the earlier `0/6` transition.
+- The video proves a recognized barcode and business failure record, not the exact rejection predicate or scanner I/O result.
+- Global running state and local task/device flow can differ; narration that the flow is stuck does not prove the whole service stopped.
+- The data screenshot shows one `status = already` record with `M123-SITE-2`, order group `260326170336`, barcode `111114`, and `specification = 4`.
+- Screenshot fields are truncated and schema/query context is absent. It does not prove abnormal-mouth membership, four parcels, unresolved state, or causality.
 
 ## Fault Tree
 
-1. Confirm locked-sowing allocation context.
-   - Both stations are in locked-sowing mode.
-   - The station allocation is 50%/50%.
-   - One station is closed while a parcel is already on the feeder.
-2. Compare expected versus actual station quantity.
-   - Expected inherited quantity after close is `0/5`.
-   - Actual station 2 quantity is `0/6`.
-   - A one-unit excess can be a symptom of abnormal-mouth quantity not being excluded from the allocatable pool.
-3. Inspect abnormal-mouth / split-line unhandled parcels.
-   - Source analysis says 4 delivery quantities in split-line delivery were unhandled abnormal-mouth goods.
-   - Local DB/filter screenshot shows `status = already`, `siteUuid = M123-SITE-2`, `orderGroupUuid = 260326170336`, `productBarcode = 111114`, and `specification = 4`.
-4. Fault branch.
-   - Locked-sowing start/allocation uses total delivery quantity without subtracting abnormal-mouth unhandled quantity.
-   - Later scan/delivery fails because the UI/locked quantity includes parcels that are not eligible for normal delivery.
-5. Fix branch.
-   - Before enabling locked sowing or calculating allocatable quantity, query delivery quantity after removing abnormal-mouth unhandled quantity.
-   - Regression-test allocation/close with abnormal-mouth unhandled parcels present and verify station 2 shows `0/5`, not `0/6`.
+1. Confirm the count semantics and transaction.
+   - Define the producer and meaning of `锁定数 x/y`, including numerator `x` and denominator `y`; do not infer one from the other.
+   - Bind allocation, site close, feeder drop, scan, task/device command, persistence, cache, and UI events by operation ID, parcel ID, site, barcode, order group, and generation.
+2. Reconcile parcel memberships.
+   - Build identity sets for candidate, per-site locked/assigned, completed, in-flight, abnormal-mouth unresolved/resolved, closed-site remainder, and eligible deliverable.
+   - Require each parcel to occupy exactly one active counted membership.
+3. Test the source-proposed branch.
+   - Determine whether abnormal-mouth unresolved parcels were included in the eligible denominator.
+   - Require authoritative parcel rows, state semantics, and the exact count query; do not use `specification = 4` as a parcel count by assumption.
+4. Test competing branches.
+   - Site 1's feeder parcel may have remained or transferred twice during close.
+   - Allocation/close/abnormal events may have used stale versions or wrong recompute order.
+   - Barcode/order-group/site/package/second-match scope may have admitted wrong rows.
+   - Persistence, service cache, and browser projection may disagree.
+   - The scan can be rejected by an independent business guard.
+5. Separate global and local stop states.
+   - Correlate service state, task state, command/acknowledgement, device telemetry, and physical movement.
 
 ## Diagnostic Rules
 
-- When locked-sowing station quantity is one or more higher than expected after 50%/50% allocation and one-side close, check abnormal-mouth unhandled quantity before scanner/RFID.
-- If scan fails on the next delivery while counts include abnormal-mouth/split-line unhandled parcels, suspect missing exclusion from locked-sowing allocatable quantity.
-- Preserve station allocation ratio, before/after station counts, feeder in-transit state, abnormal-mouth unhandled count, `siteUuid`, `orderGroupUuid`, `productBarcode`, and mission status.
-- Treat source-reported `扫码失败` as a downstream symptom unless logs prove scanner hardware or barcode parsing failure.
-- Do not include abnormal-mouth unhandled parcels in normal locked-sowing quantity; calculate on deliverable quantity only.
+- `transaction binding`: capture allocation, close, feeder, abnormal-state, scan request/result, command/acknowledgement, commit, cache publication, and UI update in one correlated timeline.
+- `counter semantics`: never infer denominator cause from numerator progress or unrelated current-wave counters.
+- `identity ledger`: derive the denominator from parcel identities, not aggregate subtraction prose.
+- `exactly-once close`: transfer each remaining parcel once; make close callbacks idempotent and preserve explicit ownership for in-flight parcels.
+- `versioned abnormal reconciliation`: exclude non-deliverable abnormal memberships on a versioned snapshot and reconcile again when abnormal, close, or in-flight state changes. A one-time pre-start subtraction can become stale.
+- `image boundary`: require full schema, predicate, row set, identities, and status meanings before using the screenshot as quantity evidence.
+- `scan boundary`: capture the business error code, predicate branch, matched rows, and scanner I/O before choosing business-state versus hardware causes.
+- `running versus stalled`: do not collapse global service health, station task state, device command state, and observed physical movement.
 
 ## Evidence Needed
 
-- Raw frontend/backend logs for allocation, station close, feeder parcel drop, station 2 second delivery, scan failure, and system stop.
-- DB/cache snapshots for locked quantity, abnormal-mouth unhandled quantity, split-line abnormal parcels, station allocation, and feeder in-transit parcel.
-- Source diff proving locked-sowing start/allocation now subtracts abnormal-mouth unhandled quantity.
-- Post-fix retest showing station 2 displays `0/5` and continues delivery without scan failure.
-- Local video does not clearly show the failure toast/system-stop moment; the failure sequence is from source text.
+- Correlated frontend/backend logs with operation, parcel, site, barcode, order group, generation, error code, command, and acknowledgement IDs.
+- Before/after parcel ledgers and DB/cache/UI snapshots for every counted membership.
+- Authoritative definitions for `锁定数`, current-wave counters, screenshot fields, `already`, and `specification`.
+- Screenshot query and complete row set tied to the failing transaction.
+- Code/query diff and deployed-build identity for any abnormal-mouth exclusion or close reconciliation change.
+- End-to-end post-fix replay with identity-set and UI convergence.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/minisort-test/0048-Xz9dw0w8PiWy07knZalcPJE9nsb-2026-03-31-Mini-Plus-扫描同一SKU锁定播种模式下投递包裹投递失败-报扫码失败.md`.
-- Local image: `assets/minisort-test-pt-0048/001-image-06f306a091f1.png`.
-  - Shows a DB/filter view with `status = already`, `siteUuid = M123-SITE-2`, `orderGroupUuid = 260326170336`, `productBarcode = 111114`, and `specification = 4`.
-- Local video: `assets/minisort-test-pt-0048/002-source-AdAybrhIqoqZBmxqLb8cDCclnh1.mov`.
-  - 13.908s QuickTime/H.264 MOV, 540 x 960.
-  - AVFoundation frame at `0s` shows station 2 locked on SKU `111114`, locked count `5/6`, current wave supply state `1/117`, and scan failure record for `111114`.
-  - Later frames mainly show the physical conveyor and do not clearly show the failure toast/system stop.
-- Source-visible resolution: `在开启锁定播种前，查询一下去除异常口数量之后的投递量`.
-- Search terms: `minisort-test-pt-0048`, `投递包裹投递失败`, `扫码失败`, `0/6`, `0/5`, `50%`, `异常口未处理`, `去除异常口数量`, `status = already`, `M123-SITE-2`, `111114`.
+- Allocation, site-close, feeder-drop, scan-request/result, task/device command, acknowledgement, persistence, cache-publication, and UI-update logs sharing operation and parcel IDs.
+- Parcel identity/state snapshots before and after close, abnormal-state change, feeder drop, scan failure, reconnect, and restart.
+- Locked-count query, scan business predicate, screenshot query/schema, generated predicates, matched rows, source diff, build manifest, and deployment record.
 
 ## Likely Causes
 
-- Locked-sowing start/allocation counted abnormal-mouth unhandled parcels as deliverable quantity.
-- After closing station 1, station 2 inherited an inflated quantity and later attempted to scan/deliver an ineligible parcel.
-- Less likely as primary cause: scanner hardware, because source analysis ties the failure to abnormal-mouth quantity exclusion.
+- Leading source-proposed branch: abnormal-mouth unresolved memberships remained in the eligible locked-sowing denominator.
+- Competing branches: duplicate in-flight ownership during close, stale version or recompute order, wrong identity scope, DB/cache/UI divergence, or an independent scan business guard.
+- Scanner hardware is lower priority because the barcode is recognized and a business failure record is visible, but scanner I/O remains unknown.
+
+## Regression Matrix
+
+- Both site-close directions.
+- Abnormal-mouth unresolved count 0, 1, and many.
+- Feeder/in-flight count 0, 1, and many.
+- Abnormal transitions before locked-sowing start and after start.
+- Duplicate close, retry, concurrent close, stale version, and partial commit.
+- Current barcode versus unrelated abnormal barcode.
+- Reconnect/restart with DB/cache/UI convergence.
+- Assert the displayed denominator equals the reconciled eligible identity set, scanning continues, and no task/device flow stalls.
 
 ## Exclusion Checks
 
-- Do not route to trash-bin mission barcode filtering unless scan is blocked by another barcode's abnormal-mouth task warning.
-- Do not route to clear-pool feedback order unless one-side close makes the peer station close/unlock instead of staying active.
-- Do not route to allocation in-transit count mismatch unless the excess is caused by in-transit parcels rather than abnormal-mouth unhandled quantity.
-- Do not call the station count correct until abnormal-mouth unhandled quantity is explicitly subtracted.
+- Do not call `specification = 4` four abnormal parcels without schema and row-set proof.
+- Do not claim the MOV shows the earlier `0/6` transition, task close, feeder drop, exact reject predicate, or measured physical stop.
+- Do not diagnose scanner hardware solely from `扫码失败`; barcode recognition and a business failure record are visible.
+- Do not treat global `正在运行` as proof of healthy task/device flow, or narration as proof of global service failure.
+- Keep `0029` unrelated-barcode trash-bin query scope, `0045` peer assignment clearing, `0046` allocation-time robot in-transit count, `0049` dual-recovery ownership shift, and `0051` full-box recovery separate.
+- Do not call abnormal-mouth exclusion the confirmed root cause or a verified fix without state, code, deployment, and retest evidence.
 
 ## Confirmed Examples
 
-- `minisort-test-pt-0048`: after 50%/50% locked-sowing allocation and closing station 1 with one parcel on the feeder, expected station 2 `0/5` became `0/6`; source says 4 split-line parcels were abnormal-mouth unhandled and resolution is to subtract abnormal-mouth quantity before enabling locked sowing.
+- `minisort-test-pt-0048`: source expects site 2 `0/5` after site 1 closes with one parcel on its feeder, reports persistent `0/6`, then scan failure; video later shows `5/6` and `扫码失败:111114` while the global UI still says running.
 
 ## Unresolved Examples
 
-- `minisort-test-pt-0048`: no raw logs, DB/cache snapshots, source diff, automated regression, or post-fix retest video is local; local MOV only clearly supports the UI count/scan-record context, not the full stop sequence.
+- The source-proposed abnormal-mouth exclusion is the leading hypothesis, but in-flight duplicate ownership, stale/versioned reconciliation, identity scope, layer divergence, and an independent scan guard remain open.
+
+## Search Terms
+
+- `minisort-test-pt-0048`, `M123`, `Mini Plus`, `锁定播种`, `50%和50%`
+- `0/5`, `0/6`, `5/6`, `锁定数`, `扫码失败:111114`, `系统状态: 正在运行`
+- `关闭供包台1号任务`, `异常口未处理`, `拆行投递`, `去除异常口数量`
+- `M123-SITE-2`, `260326170336`, `111114`, `status = already`, `specification = 4`
 
 ## Specialist Routing
 
-- Start with `scheduler-traffic` for locked-sowing allocation, station close, inherited quantity, and abnormal-mouth accounting.
-- Add `embedded-software` for the quantity query before locked-sowing start and regression tests.
-- Add `vision-media` for UI count and physical feeder state confirmation from local video frames.
+- Start with `scheduler-traffic` for parcel ownership, site-close transfer, abnormal-state membership, count projection, versions, and idempotency.
+- Add `embedded-software` for query predicates, event/recompute order, business scan guards, and DB/cache/UI writers.
+- Add `vision-media` to preserve post-failure UI, narration, and physical-motion evidence boundaries.

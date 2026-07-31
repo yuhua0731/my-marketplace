@@ -25,33 +25,26 @@ Use this as the human-readable entrypoint before specialist routing.
 
 ## C800 Mantis Foot-Z Homing Right Motor Overtorque Tilt
 
-Knowledge file: `docs/c800/knowledge/mantis-foot-z-homing-right-motor-overtorque-tilt.md`
+Knowledge file: `knowledge/mantis-foot-z-homing-right-motor-overtorque-tilt.md`
 
 ### First Checks
 
-1. Confirm this is a foot-Z homing asymmetry, not a generic scheduler stop.
-   - Check that the command reaches NXP as `HOME_MANTIS_FIRST_CODE`.
-   - Check `HomeFirstMove` and `FootHomeZ` transitions.
-2. Map the motors from the same log.
-   - In `c800-pt-0002`, `FOOT_MOTOR_LEFT` is id 3 with homing method 18.
-   - `FOOT_MOTOR_RIGHT` is id 4 with homing method 17.
-3. Compare completion and torque by side.
-   - If motor 3 completes and restores torque while motor 4 later times out, treat the tilt as asymmetric homing failure.
-   - If ID:4 torque is near 200% while ID:3 is around -40% to -60%, prioritize right-side load, binding, brake, home input, drive wiring, and power checks.
-4. Separate symptom from cause.
-   - `NODE402 OVERTORQUE` confirms drive stress; it does not alone prove the motor is bad.
-   - `current abnormal` and `voltage abnormal` keep power/wiring/drive branches open.
-5. Verify after intervention.
-   - Repeat the same `HOME_MANTIS_FIRST_CODE` flow.
-   - Both sides must complete homing without tilt, timeout, overtorque, or fault reaction.
+1. Stop repeated automatic homing and secure/support a tilted platform before controlled checks.
+2. Align source local time with NXP/CAN UTC and confirm `HOME_MANTIS_FIRST_CODE -> HomeFirstMove -> FootHomeZ`.
+3. Map physical side, node id, polarity, home method, and home input from the same runtime.
+4. Compare side completion first. Left completion followed by right timeout is an asymmetric foot-Z homing failure.
+5. Check the unresolved side in order: home input/direction, mechanical skew or binding, brake release, transmission, motor/drive wiring, supply/DC bus, then software timer/parameter behavior.
+6. Decode pcapng linktype 227 as SocketCAN and compare pre-timeout heartbeat/PDO/SDO/EMCY/error chronology.
+7. Do not raise the protective torque limit or replace a motor from post-timeout overtorque/EMCY alone.
+8. Release only after repeated same-condition cycles keep the platform level and both sides complete without timeout, overtorque/EMCY, current/voltage fault, or pre-completion CAN error.
 
 ### Evidence
 
 - Case body and exact command/timestamp.
 - Motor mapping for the robot (`FOOT_MOTOR_LEFT` / `FOOT_MOTOR_RIGHT` ids and homing methods).
 - NXP log around `HOME_MANTIS_FIRST_CODE` through timeout/fault.
-- Motor torque plots or decoded drive telemetry for both sides in the same time window.
-- CAN/drive pcap decode when available.
+- Home-input, position, velocity, current/torque, statusword, and brake state for both sides in the same time window.
+- SocketCAN heartbeat/PDO/SDO/EMCY/error chronology before and after timeout.
 - Physical inspection of right-side guide/rail, brake release, chain/belt/lead-screw, home sensor/input, wiring, and power under homing.
 - Same-condition retest after correction.
 
@@ -59,11 +52,13 @@ Knowledge file: `docs/c800/knowledge/mantis-foot-z-homing-right-motor-overtorque
 
 - Do not classify as scheduler/traffic if the homing command reaches NXP and homing state transitions start.
 - Do not classify as C134 tote/fork handling unless tote/fork evidence is present.
-- Do not replace the motor from `OVERTORQUE` alone; inspect mechanical binding, brake, home input, wiring, and voltage first.
+- Do not infer first cause from a later overtorque, EMCY, current/voltage fault, or CAN error.
+- Do not treat continuous heartbeat/PDO as proof that home input, drive, brake, or mechanics are healthy.
+- Do not use a later torque plot as incident telemetry without timestamp alignment.
 - Do not rely on source wording such as "axis 2" without mapping it to local motor ids.
 
 ### Examples
 
-- `c800-pt-0002`: source reports C800 Mantis bottom-origin command followed by spider tilt. Local image confirms tilted platform near bottom/origin. ID:4 motor screenshot shows torque near `204.7%`; ID:3 screenshot shows around `-62.9%`. NXP log maps left motor to id 3 and right motor to id 4; during `HOME_MANTIS_FIRST_CODE`, both sides enter `FootHomeZ` with torque limit `3.80`, motor 3 terminates at `07:10:43Z`, while `07:12:42Z` reports `Homing Timeout on motor: FOOT_MOTOR_RIGHT`, repeated `NODE402 OVERTORQUE`, and transition to `Fault`.
+- `c800-pt-0002`: left/id3 completes at `07:10:43Z`; right/id4 times out at `07:12:42.857Z`. Overtorque starts after timeout, node-4 EMCY follows at `07:12:46.344Z`, and the sole can1 error follows at `07:12:53.047Z`. Continuous node3/4 heartbeat/PDO excludes total CAN loss. Later ID4/ID3 plots show repeated torque asymmetry but are not incident-synchronized.
 
-- `c800-pt-0002`: the exact first cause of the right-side homing timeout is unresolved because no final repair record, same-condition retest, decoded CAN frame review, or physical inspection notes are available.
+- `c800-pt-0002`: the exact first cause remains unresolved because no physical inspection, synchronized pre-timeout drive/home-input telemetry, repair record, or same-condition acceptance result is present.

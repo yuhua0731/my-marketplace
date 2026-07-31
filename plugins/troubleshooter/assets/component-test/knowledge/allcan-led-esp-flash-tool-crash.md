@@ -1,74 +1,85 @@
-# ALLCAN-LED ESP Flash Tool Crash
+# ALLCAN-LED ESP Flash Tool Native Crash
 
 source_set: `component-test-pt-0011`
-case_count: 1 focused ALLCAN-LED ESP8266/WLED flash-tool crash case
-status: runtime routing rules for ESP serial flashing tool exits/crashes
+case_count: 1 focused ALLCAN-LED ESP8266/WLED flash-wrapper crash
+status: runtime rules for separating native wrapper failure from serial flashing and target behavior
 
 ## Symptoms
 
-- ALLCAN-LED ESP firmware flash tool exits or crashes directly.
-- The target/device type may be `Wled-esp8266` or `ESP8266`.
-- The user may report that the GUI cannot complete flashing, while command-line `esptool.exe` evidence may still show successful write/verify.
+- An ALLCAN-LED ESP/WLED GUI flash tool exits during connect or chip detection.
+- The PyInstaller/Windows process may return signed `-1073740940`, unsigned `3221226356`, or hex `0xC0000374`.
+- A direct esptool command may still write the image, verify its hash, and reset the ESP.
 
 ## Fault Tree
 
-1. First split: GUI/tool crash versus actual ESP flashing failure.
-   - `component-test-pt-0011`: source says the flash tool directly exits and cannot flash ALLCAN-LED `esp` firmware.
-   - Video frames show `嵌入式烧录助手` with `Wled-esp8266`, `COM13`, `921600`, address `0x00000000`, device name `ESP8266`, and selected `wled.bin`.
-   - Later representative frame no longer shows the GUI and shows the app folder containing `flash_tool.exe`.
-2. If direct `esptool.exe` succeeds, prioritize wrapper/runtime.
-   - Video background PowerShell shows `esptool.exe --chip esp8266 --port COM13 --baud 460800 write_flash -z 0x0 .\wled.bin`.
-   - Visible output includes `Connected to ESP8266 on COM13`, `Hash of data verified`, and `Hard resetting via RTS pin...`.
-   - This points away from target hardware as the first branch and toward GUI subprocess handling, argument construction, packaged runtime, or exception handling.
-3. Check parameter mismatch.
-   - GUI shows baud `921600`, while the visible CLI command uses `--baud 460800`.
-   - Confirm which baud the GUI actually passes to `esptool.exe`.
-4. Keep J-Link/STM failures separate.
-   - ESP8266/WLED flashing uses serial bootloader + `esptool.exe`.
-   - J-Link/STM ALLCAN-LED flashing uses SWD/J-Link and has different DLL/verify failure branches.
+1. Preserve the process boundary before interpreting the last esptool line.
+   - Windows NTSTATUS `0xC0000374` is `STATUS_HEAP_CORRUPTION`, so the wrapper or a loaded native component has failed; it is not a normal esptool connection result.
+   - The last visible child-tool line identifies the trigger window, not the corrupting module or root cause.
+2. Separate wrapper integrity from ESP serial communication.
+   - If a same-context direct esptool run reaches write, hash verification, and reset, deprioritize a blanket dead-port, dead-image, dead-device, or cable failure.
+   - Preserve exact unit/session equivalence; a successful run on another board or boot state is not a complete exclusion.
+3. Control GUI/CLI differences one variable at a time.
+   - Compare esptool version, baud, host, board, port, image hash, address, reset mode, process architecture, working directory, and packaged versus unpackaged execution.
+   - Version or baud differences are test variables, not causes until an A/B result reproduces and removes the crash.
+4. Localize native heap corruption.
+   - Capture Windows Application/WER evidence and a full LocalDumps or ProcDump dump.
+   - Inspect the dump with WinDbg `!analyze -v`, faulting module/thread/stack and heap state; reproduce with Application Verifier/PageHeap when appropriate.
+   - Do not name PyInstaller, a serial driver, GUI framework, CRT, `JLink_x64.dll`, or another DLL without module/stack evidence.
+5. Close all stages independently.
+   - Make the wrapper retain the exact child command/environment, stdout/stderr, child exit and failure UI.
+   - After the native crash is fixed, require repeat GUI write/verify/reset plus firmware identity and target behavior.
 
 ## Evidence Needed
 
-- Flash-tool stdout/stderr, crash traceback, Windows Event Viewer entry, or dump file.
-- Exact GUI action sequence and click-to-crash timestamp.
-- Flash tool version, package contents, Python/PyInstaller or GUI framework runtime details.
-- Actual command line launched by the GUI, including port, baud, address, and firmware path.
-- Direct `esptool.exe` run result from the same machine/board/COM port.
-- Target board photo, boot-mode wiring, USB-UART adapter, power source, and post-flash firmware behavior.
+- Exact signed/unsigned/hex process status and the last completed flash stage.
+- Windows Application Error/WER event, full crash dump, WinDbg analysis, faulting module, stack, exception context, and heap-instrumentation result.
+- GUI source/build ID, executable and DLL hashes, package manifest, Python/PyInstaller/pyserial/esptool versions, process architecture, Windows build, and antivirus record.
+- Exact GUI-spawned command, environment, current directory, reset/control-line behavior, stdout/stderr, and child/parent process model.
+- Same-board one-variable matrix: packaged GUI versus unpackaged source, esptool versions, and GUI/CLI baud values.
+- Firmware hash/version, board identity, boot state, adapter/cable/power evidence, and post-reset behavior.
+- Implemented repair and repeated controlled post-fix test.
 
 ## Logs And Files To Inspect
 
-- `cases/needs-assets/component-test/0011-VCMZwsB9Yiji7lkLI8ScMZDxnkh-2026-04-01-ALLCAN-LED烧录工具无法使用.md`
-- `assets/component-test-pt-0011/001-source-GUMTbmwHloUgK4xuvbccbUKBnHg.mp4`
-  - H.264, `35.967s`, `1916x1036`, `14068496` bytes.
-  - Representative frames inspected at 0s, 10s, 25s, and 33s.
-- Search terms: `ALLCAN-LED烧录工具无法使用`, `esp固件`, `ESP8266`, `Wled-esp8266`, `esptool.exe`, `write_flash`, `wled.bin`, `COM13`, `460800`, `921600`, `Hash of data verified`, `Hard resetting via RTS pin`, `flash_tool.exe`, `直接闪退`.
+- PyInstaller bootloader and child-process debug output.
+- Windows Application Error and Windows Error Reporting events for the flash executable.
+- LocalDumps/ProcDump full dump and WinDbg `!analyze -v` output.
+- Application Verifier/PageHeap logs when the crash is reproducible.
+- GUI command-construction and subprocess stdout/stderr capture.
+- Direct esptool connect/write/hash/reset transcript with version, baud, image hash, port, target MAC, and reset mode.
+- Microsoft NTSTATUS reference: `https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55`.
+- Search terms: `ALLCAN-LED`, `Wled-esp8266`, `flash_tool.exe`, `esptool.py`, `Unsupported detection protocol`, `-1073740940`, `0xC0000374`, `STATUS_HEAP_CORRUPTION`, `Hash of data verified`, `Hard resetting via RTS pin`.
 
 ## Likely Causes
 
-- GUI wrapper crashes after or while launching `esptool.exe`.
-- Packaged runtime cannot handle subprocess output, path, permissions, working directory, or missing bundled dependency.
-- GUI displays one baud rate but launches another command, creating inconsistent behavior.
-- Antivirus, Windows permissions, or packaged executable quarantine can close the helper without a useful UI error.
+- Native heap corruption in the GUI process or a loaded extension/DLL, reached during the serial detection/error path.
+- Packaged-versus-unpackaged runtime incompatibility or subprocess/output handling defect.
+- Esptool, baud, reset/boot timing, serial driver, architecture, or environment difference that exposes a wrapper bug.
+- Session-specific ESP boot mode, adapter, cable, power, or serial state remains secondary until same-board direct CLI comparison is controlled.
+
+These are branches, not confirmed causes, until dump evidence and controlled A/B tests identify the trigger and responsible code/module.
 
 ## Exclusion Checks
 
-- Do not classify as board/ESP failure if direct `esptool.exe` writes and verifies data on the same port.
-- Do not classify as CAN failure; ESP flashing is serial bootloader work.
-- Do not reuse J-Link DLL/verify rules unless the failing path is STM/J-Link/SWD.
-- Do not accept GUI disappearance alone as root cause; require crash logs for final fix.
-- Do not declare success without post-flash firmware behavior, even if esptool reports verified data.
+- Do not classify `0xC0000374` as an ordinary esptool connection failure; it is native heap-corruption status.
+- Do not blame firmware, COM port, cable, or every ESP target when a controlled direct write/hash/reset succeeds.
+- Do not call a different baud or esptool version the root cause without a one-variable A/B test.
+- Do not blame `JLink_x64.dll` or another visible file without a faulting-module stack.
+- Do not classify the serial flash path as CAN failure because the product name contains ALLCAN.
+- Do not claim the GUI is fixed because CLI flashing works.
+- Do not claim firmware success without identity/build and post-reset functional checks.
 
 ## Confirmed Examples
 
-- `component-test-pt-0011`: source reports ALLCAN-LED ESP firmware flash tool exits directly. Video frames show the GUI configured for `Wled-esp8266`, `COM13`, `921600`, address `0x00000000`, `ESP8266`, and `wled.bin`; background PowerShell shows direct `esptool.exe` flashing on `COM13` with `--baud 460800`, `Hash of data verified`, and `Hard resetting via RTS pin...`.
+- `component-test-pt-0011`: the GUI uses `Wled-esp8266`, `COM13`, `921600`, `wled.bin`, and esptool.py v4.8.1; it exits during a chip-detection retry. The PyInstaller parent records `-1073740940` / `0xC0000374`. Visible direct esptool v5.1.0 runs at 460800 write 871,744 bytes, verify the hash, and reset, so process integrity and serial flashing must be diagnosed separately.
 
 ## Unresolved Examples
 
-- `component-test-pt-0011`: missing crash log, exact GUI-launched command, post-flash target verification, board/adapter photo, and tool version/source.
+- `component-test-pt-0011`: no dump, faulting module/stack, package/version hashes, exact GUI command, controlled same-board matrix, firmware identity, implemented fix, or post-fix GUI retest exists. Root cause and closure remain unknown.
 
 ## Specialist Routing
 
-- Start with `embedded-software` for flash-tool packaging, subprocess invocation, serial bootloader flow, and crash logging.
-- Add `vision-media` for UI/video evidence: selected device, COM port, baud, file path, and observed disappearance.
-- Add hardware/electrical review only if direct esptool fails or the ESP cannot boot after verified flashing.
+- Start with `embedded-software` for process exit mapping, flash-stage boundaries, package/runtime comparison, subprocess observability, crash dumps, and controlled esptool A/B tests.
+- Add `vision-media` when screen recordings are needed to preserve exact GUI settings, console transitions, command lines, and event timing.
+- Add `hardware` only when a controlled same-board direct esptool run also fails or post-flash target behavior is abnormal.
+- Do not add `can-bus` without runtime CAN evidence.

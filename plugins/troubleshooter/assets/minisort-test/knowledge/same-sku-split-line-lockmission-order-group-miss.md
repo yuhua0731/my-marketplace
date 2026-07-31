@@ -1,92 +1,98 @@
-# Same-SKU Split-line LockMission Misses Order Group
+# Same-SKU Split-line LockMission Order-group Miss And Nofind Fallback
 
 source_set: `minisort-test-pt-0020`
-case_count: 1 Mini Plus same-SKU split-line LockMission/order-group case
-status: runtime routing rules for same-SKU split-line or multi-piece delivery where the mother-side popup closes, child side receives jobs, a parcel remains on the lift, and mission creation fails with `ORDER_NOT_FOUND_IN_ORDER_GROUP`
+case_count: 1 Mini Plus same-SKU split-line mission/order-group case
+status: runtime guidance for popup-close/job-transfer reports where `matchSpecialMultiBarcode` reaches `ORDER_NOT_FOUND_IN_ORDER_GROUP`, then enters `createMissionByConveyFailAndSet` / nofind fallback
 
 ## Symptoms
 
-- Mini Plus / MiniSort production mode has two stations enabled for multi-piece delivery.
-- Operators scan the same SKU in split-line mode and throw parcels from the mother-side station.
-- During mother-side delivery, the split-line popup closes unexpectedly.
-- The child side receives all mother-side jobs.
-- A parcel remains on the lift module and no robot comes to receive it.
-- The UI only shows an unknown error.
+- During same-SKU split-line or multi-piece delivery, the source may report that the mother-side popup closed, the child side received the mother jobs, and a parcel was left without pickup.
+- Logs may show `begin send orderSplitMsg data`, manual split confirmation, a parcel arrival/leave event, `matchSpecialMultiBarcode`, `ORDER_NOT_FOUND_IN_ORDER_GROUP`, and `create mission fail`.
+- A primary mission failure may be followed by `createMissionByConveyFailAndSet`, `errorType: nofind`, a successful insert acknowledgement, and another mission query whose terminal outcome must still be checked.
 
 ## Fault Tree
 
-1. Confirm the business precondition.
-   - Same SKU split-line or multi-piece delivery is active on both stations.
-   - Mother side and child side share or transfer job ownership.
-   - There is an in-flight parcel on the conveyor or lift when the popup closes.
-2. Inspect order split and manual confirmation.
-   - Local log screenshot shows `begin send orderSplitMsg data`.
-   - It also shows `POST /api/order/manual-confirm-sort-specification HTTP/1.1` returning `200`.
-3. Inspect parcel and mission lock flow.
-   - The screenshot shows `parcel arrive`, `OnParcelArriveEvent`, and `parcel begin leave` for `M123-SITE-2-CONVEYOR`.
-   - Mission creation enters `matchSpecialMultiBarcode` for barcode `111113`.
-   - Logs show `mission-model: lock mission` and `product.productBarcodeList`.
-4. Compare the current busy order group with the order query.
-   - The screenshot shows `busyOrderGroup: 260325130824` and `siteUuid: M123-SITE-2`.
-   - The failing query is filtered by `orderGroupUuid: 260325130824`, barcode `111113`, `needSerialNo`, and match fields.
-5. Confirm the failure signature.
-   - Logs show `order-model: errorReturn ORDER_NOT_FOUND_IN_ORDER_GROUP`.
-   - Logs show `mission-model: create mission fail ... code: "ORDER_NOT_FOUND_IN_ORDER_GROUP"`.
-   - Logs show conveyor-side `create mission fail` for barcode `111113`.
+1. Correlate the event.
+   - Align source/UI time with raw backend logs before treating nearby evidence as one transaction.
+   - Preserve request/session IDs, parcel UUID/ID/index, barcode, site, order group, mission ID, and robot/route IDs.
+2. Separate transport success from business-state success.
+   - HTTP `200` proves request acceptance, not that split ownership, order state, or frontend popup state committed correctly.
+   - Trace request handling, commit/queue events, websocket/UI updates, and rollback/error paths separately.
+3. Reconstruct the primary lookup.
+   - Preserve `siteUuid`, busy/order group, query type, barcode, `needSerialNo`, second-match values, and status filters.
+   - Replay each predicate against timestamped order candidates and record which predicate removes each candidate.
+4. Test ownership and event ordering.
+   - Compare mother-to-child job transfer with the in-flight parcel's arrival/leave and mission-query events.
+   - Treat a race or stale ownership/cache state as a hypothesis until DB, queue, or code evidence proves it.
+5. Follow the nofind fallback.
+   - Trace the inserted row through the next query, mission creation, dispatch, acknowledgement, timeout, cleanup, and physical parcel outcome.
+   - Do not stop at the first `create mission fail` when a fallback was acknowledged.
+6. Inspect physical handling only after mission state is known.
+   - If a valid primary/fallback mission exists, then inspect lift occupancy, route, robot assignment, pickup, and acknowledgement.
+   - A static scene cannot establish parcel identity, movement, timestamp, robot non-arrival, or causality.
+7. Close against the exact failing predicate.
+   - Record the code/data/configuration change, deployed identity, and repeated pre/post-split, in-flight, fallback, and normal-path tests.
 
 ## Diagnostic Rules
 
-- For same-SKU split-line popup auto-close with parcel stuck on the lift, inspect mission locking before mechanical lift, robot dispatch, or scanner hardware.
-- Treat `ORDER_NOT_FOUND_IN_ORDER_GROUP` during `matchSpecialMultiBarcode` as an order-group/cache ownership mismatch until disproven.
-- Preserve the tuple `siteUuid`, `busyOrderGroup.uuid`, `orderGroupUuid`, `barcode`, `parcel uuid`, `targetParcel`, and mission query type.
-- Check whether the mother-to-child split transferred all jobs while an in-flight mother-side parcel still needs a mission.
-- Check whether the valid-order query is too narrow after split-line transfer: barcode exists, but no valid order remains in the current order group for that site.
-- Recovery should account for physical parcel state: a parcel left on the lift must not be lost when UI ownership/popup state changes.
+- Correlate stable IDs and clocks before combining source symptom, UI, log screenshot, and physical evidence.
+- Treat HTTP `200` as request acceptance only; prove committed split-line semantics independently.
+- Treat `ORDER_NOT_FOUND_IN_ORDER_GROUP` as a filtered query result, not as a cache, ownership, transaction, or root-cause label.
+- Preserve the complete lookup tuple: site, busy/order group, parcel UUID/ID/index, barcode, query type, serial/second-match fields, and status filters.
+- Replay filters against timestamped DB/order snapshots rather than inferring an absent order from the final error code.
+- Test split ownership and in-flight parcel ordering explicitly; correlation between job transfer and lookup miss does not prove a race.
+- Follow `createMissionByConveyFailAndSet` and the inserted nofind row to terminal mission, dispatch, physical, and cleanup states.
+- Use static images and operator/UI statements only for what they directly show or claim.
+- Require exact cause-directed correction plus repeated event-order regressions before closure.
 
 ## Evidence Needed
 
-- Raw central-control logs around `2026-03-25 14:34:46~14:35:20`, not only screenshots.
-- Order/order-group/mission DB snapshots before and after `orderSplitMsg`.
-- UI state or frontend logs showing why the split-line popup closed.
-- Source code for `matchSpecialMultiBarcode`, `lock mission`, `findValidOrder`, and split-line cache transfer.
-- Post-fix retest proving the child side receives the intended jobs while the in-flight lift parcel still creates or recovers a mission.
+- Raw backend/frontend logs spanning the split request through the reported popup/parcel event, with stable cross-layer IDs.
+- Order, order-group, mission, parcel, and split-cache snapshots before and after the primary and fallback queries.
+- Per-predicate candidate counts for group, site, barcode, serial/second-match, and status filters.
+- UI/websocket state proving popup closure and mother/child ownership commit timing.
+- Code/build evidence for split transfer, `findValidOrder`, `matchSpecialMultiBarcode`, `createMissionByConveyFailAndSet`, and cleanup.
+- Terminal state of the fallback row, resulting mission/dispatch, and timestamp-aligned parcel/robot state.
+- Exact fix, deployment identity, repeated pre/post-split and in-flight tests, normal-path regression, and recurrence result.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/minisort-test/0020-Jgflw9n70icyagkIuNbctsbunjd-2026-03-25-Mini-Plus-扫描同一SKU拆行模式下母侧投递过程中突然弹窗关闭.md`.
-- Local image: `assets/minisort-test-pt-0020/001-image-ddf8fbce6d73.jpg`.
-  - 1440 x 1080 JPEG.
-  - Shows a Mini Plus station with a parcel on the lift/feeding area and a green tower light; monitor is present but text is not readable enough for diagnostic fields.
-- Local image: `assets/minisort-test-pt-0020/002-image-14a7439d5e25.png`.
-  - 1920 x 774 PNG.
-  - Shows `begin send orderSplitMsg data`, `POST /api/order/manual-confirm-sort-specification`, `matchSpecialMultiBarcode`, `busyOrderGroup: 260325130824`, `siteUuid: M123-SITE-2`, barcode `111113`, `ORDER_NOT_FOUND_IN_ORDER_GROUP`, and `create mission fail`.
-- Search terms: `minisort-test-pt-0020`, `Mini Plus`, `扫描同一SKU`, `拆行模式`, `母侧`, `子侧`, `JOB`, `提升模组`, `Lockmission`, `LockMission`, `orderSplitMsg`, `manual-confirm-sort-specification`, `matchSpecialMultiBarcode`, `ORDER_NOT_FOUND_IN_ORDER_GROUP`, `create mission fail`, `busyOrderGroup`, `orderGroupUuid`, `M123-SITE-2-CONVEYOR`, `barcode: 111113`.
+- Search: `orderSplitMsg`, `manual-confirm-sort-specification`, `matchSpecialMultiBarcode`, `findValidOrder`, `ORDER_NOT_FOUND_IN_ORDER_GROUP`, `create mission fail`, `create nofind mission`, `createMissionByConveyFailAndSet`, `errorType: nofind`, `busyOrderGroup`, `orderGroupUuid`, `productBarcodeList`, `needSerialNo`, `secondMatchValue`, `trackMission`, `parcel_begin_leave_event_queue`, `acknowledged`, and `insertedId`.
+- Preserve timestamps and values around source-specific identifiers such as `M123-SITE-2-CONVEYOR`, group `260325130824`, barcode `111113`, parcel UUID `1774420484325-7`, parcel ID `7411785520611328`, and fallback row `69c382072b4b9721f59e05c5`.
+- Check frontend request/response and websocket/event state, backend order/mission logs, database snapshots, queue entries, and physical dispatch/pickup events in the same correlated window.
 
 ## Likely Causes
 
-- Split-line order ownership moved to the child side while the mother-side or conveyor-side in-flight parcel still attempted to create a mission from the current busy order group.
-- The mission query filtered by the current `orderGroupUuid` and barcode could not find a valid order after split transfer.
-- The UI popup close, child-side job takeover, and physical lift parcel state became inconsistent.
-- Less likely as primary cause: lift mechanical fault or robot no-show, because the screenshot points to mission creation failure before dispatch can proceed.
+- One or more primary-query predicates exclude every order candidate in the selected order group/site context.
+- Split ownership/order-state commit ordering disagrees with the in-flight parcel query.
+- The selected busy group, site, barcode/product identity, serial/second-match value, status, or database visibility is stale or incorrect.
+- The nofind fallback inserts a row but later fails, times out, is cleaned up, or never reaches dispatch.
+- After a mission is valid, a separate lift/route/robot problem can still block physical pickup.
+
+These are branches, not confirmed causes. The error code and source phrase `Lockmission 失败了` do not select among them.
 
 ## Exclusion Checks
 
-- Do not diagnose lift hardware first when logs show `ORDER_NOT_FOUND_IN_ORDER_GROUP` in mission creation.
-- Do not diagnose scanner failure if the barcode is present in the mission query and order lookup.
-- Do not route to full-box or exception-mouth branches unless the symptom includes full-box recovery or exception-mouth movement.
-- Do not close from `Lockmission 失败` alone; require order group, barcode, site, and mission query context.
-- Do not ignore the physical parcel on the lift; software ownership recovery must still clear or missionize that parcel.
+- Do not diagnose lift hardware or robot dispatch first while no valid mission/dispatch is shown; revisit after mission success.
+- Do not diagnose scanner failure merely from mission failure when a barcode is present; still verify barcode/product correctness.
+- Do not label the case a cache or ownership mismatch without timestamped query, DB, and transaction evidence.
+- Do not treat HTTP `200` as proof of a successful split-line state transition.
+- Do not conclude no recovery from the primary failure; the nofind fallback may have been acknowledged and continued.
+- Do not align a screenshot and later source time without raw intervening logs.
+- Do not infer parcel identity, counts, movement, robot non-arrival, or causality from a static scene.
+- Do not route to popup-cache-key, duplicate add-barcode, quantity-arithmetic, full-box, or exception-mouth branches without their distinguishing evidence.
+- Do not claim root cause or closure without the exact correction and post-change regression evidence.
 
 ## Confirmed Examples
 
-- `minisort-test-pt-0020`: in Mini Plus same-SKU split-line mode, the mother-side popup closed during delivery, the child side received all jobs, and a parcel remained on the lift with no robot pickup. Local log screenshot shows order split confirmation, then `LockMission` / `matchSpecialMultiBarcode` fails with `ORDER_NOT_FOUND_IN_ORDER_GROUP` for barcode `111113` under `busyOrderGroup: 260325130824`.
+- `minisort-test-pt-0020`: revision `71` source claims same-SKU split-line popup closure, child-side job transfer, and an uncollected lift parcel around `14:35:20`. A direct log screenshot at `14:34:46.061~14:34:47.035` shows parcel `1774420484325-7`, barcode `111113`, site `M123-SITE-2`, order group `260325130824`, a `matchSpecialMultiBarcode` miss with `ORDER_NOT_FOUND_IN_ORDER_GROUP`, then acknowledged nofind insertion and a second query cut off before its result. This confirms the lookup/fallback diagnostic path, not the exact cause or recovery outcome.
 
 ## Unresolved Examples
 
-- `minisort-test-pt-0020`: no raw logs, DB snapshots, frontend state trace, source code diff, exact fix, or post-fix retest is local.
+- `minisort-test-pt-0020`: the screenshot ends about `32.965` seconds before the source event time. Raw logs, frontend trace, DB snapshots, filter rejection details, fallback terminal state, physical parcel correlation, exact correction, and post-fix retest are absent.
 
 ## Specialist Routing
 
-- Start with `scheduler-traffic` for order group, mission lock, split-line ownership, and child/mother job transfer.
-- Add `embedded-software` only after confirming whether conveyor/lift state machine still has an in-flight parcel needing a mission.
-- Add `vision-media` for screenshot and physical parcel-on-lift confirmation.
+- Start with `scheduler-traffic` for split ownership, order-group lookup, mission/fallback lifecycle, and dispatch state.
+- Add `embedded-software` for event ordering, query/state-machine implementation, transaction behavior, and cleanup.
+- Add `vision-media` to preserve screenshot/static-scene evidence boundaries.

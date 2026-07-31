@@ -2,77 +2,104 @@
 
 ## Symptoms
 
-- Dual-motor lift or lift-module test system reports lift motor enable failure during operation.
-- UI alarm can name one side and motor, for example `D端提升机电机2使能失败`.
-- Servo/drive panel displays `Er.C90` or `Er. C90`.
-- The fault may appear once and recover after power cycle, which suggests intermittent encoder communication rather than confirmed permanent break.
+- A lift motor reports enable failure while the servo drive displays `Er.C90` or `Er. C90`.
+- Treat `使能失败` as the control-layer symptom and `Er.C90` as the more specific drive-local branch.
+- The referenced manual defines `Er.C90` as encoder communication failure / disconnected line. It does not prove which conductor, connector, endpoint, or interference path failed in a particular case.
 
 ## Fault Tree
 
-1. Confirm the drive-local alarm.
-   - UI `使能失败` is a symptom at the control layer.
-   - `Er.C90` on the servo drive maps the failure to encoder communication/disconnected-line branch.
-2. Check encoder wiring and connector first.
-   - Reseat the encoder cable connector.
-   - Measure each encoder signal wire with a multimeter.
-   - Move the lift/cable harness while measuring to catch intermittent contact.
-3. Check cable model, length, and routing.
-   - Confirm the encoder cable model is correct and not too long for the drive/motor pair.
-   - Inspect bend radius, strain relief, connector latch, and whether lift motion pulls the cable.
-4. Check EMI and grounding.
-   - Verify drive grounding and shield termination.
-   - Separate encoder cable from motor power cable where possible.
-   - Add ferrite ring or grounding mitigation only after preserving the original wiring evidence.
-5. Check motor/drive parameters and hardware last.
-   - Confirm motor group parameters match the actual motor/encoder.
-   - If wiring, cable, grounding, and parameters are excluded, suspect servo drive or encoder hardware.
+1. Encoder connector and moving harness.
+   - Preserve the as-found connector, latch, pin, contamination, strain-relief, bend, pull and routing state before reseating.
+   - Test every conductor, shield, encoder supply and ground statically and through the full lift motion/flex range.
+2. Signal integrity, shielding and grounding.
+   - Correlate the alarm with motor-power switching, motion phase and cable position.
+   - Inspect shield termination, ground offset, cable separation and parallel routing.
+   - Capture differential/common-mode behavior or use controlled rerouting/grounding A/B tests before naming EMI.
+3. Cable identity and installation.
+   - Verify cable model, pinout, length, bend radius and suitability for the drive/motor/encoder pair.
+4. Parameters and endpoint compatibility.
+   - Verify motor-group parameters and the actual motor/encoder/drive pairing.
+5. Encoder or drive hardware.
+   - After the preceding branches, swap cable, motor/encoder and drive one at a time under unchanged conditions.
+6. Upstream control or fieldbus.
+   - Inspect enable logic and communication only after preserving the drive-local alarm and checking whether encoder loss caused enable rejection.
+
+## Check Order
+
+1. Record the alarm occurrence time, drive code, motor/side label, motion phase, load and cable position. Distinguish the UI page clock from the alarm timestamp.
+2. Preserve as-found connector and routing evidence; then check latch, pins, strain relief and pull during motion.
+3. Measure conductor continuity and encoder supply/ground while moving the harness through the actual operating envelope.
+4. Confirm cable model, pinout, length, shield termination, grounding and separation from motor power wiring.
+5. Reproduce or compare under controlled conditions. Change only one variable at a time.
+6. Verify motor-group parameters, then isolate cable, encoder/motor and drive by known-good substitution.
+7. Close only after repeated worst-case lift cycles show stable encoder feedback and no `Er.C90`.
+
+## Evidence Boundaries
+
+- Restart recovery proves only that the symptom was absent after restart. It does not exclude intermittent contact, a flex-dependent conductor open, supply/ground transient, EMI, encoder electronics or drive electronics.
+- Reseating is a diagnostic intervention, not proof of connector root cause, unless the as-found defect and controlled post-reseat result are preserved.
+- A static continuity pass proves only the named pins and harness position at that time. Dynamic lift motion can reopen an intermittent conductor or termination.
+- The manual suggests drive grounding or ferrite on the encoder cable for a possible interference branch. A field proposal to place ferrite on the motor power cable is a different intervention. Choose neither location as a root-cause fix without identifying the coupling path and recording a controlled before/after result.
+- A single recovered event does not prove EMI, connector looseness, permanent wire break or final closure.
 
 ## Evidence Needed
 
-- UI alarm screenshot with exact time and motor/side label.
-- Drive-panel photo showing `Er.C90`.
-- Servo manual or vendor fault table mapping `Er.C90`.
-- Encoder cable continuity test, including dynamic movement during lift operation.
-- Connector close-up before and after reseating.
-- Cable model, cable length, routing, shield/grounding, and ferrite-ring state.
-- Servo/drive logs or CAN/fieldbus trace around the failure time.
-- Retest after reseating or EMI mitigation.
+- UI alarm screenshot with the occurrence timestamp and affected motor/side.
+- Drive alarm history and a drive-panel photo showing `Er.C90`.
+- Exact drive model, manual revision, motor/encoder model and motor-group parameters.
+- As-found connector close-ups, latch/pin condition, cable part number, pinout, length, bend radius, routing and strain relief.
+- Static and moving-harness continuity, encoder supply/ground, shield termination and ground-potential measurements.
+- Drive/controller/fieldbus logs around the same event window and motion phase.
+- Differential/common-mode capture or controlled routing, grounding and ferrite A/B evidence when testing EMI.
+- One-variable cable, motor/encoder and drive swap matrix.
+- Repeated loaded lift-cycle results after the selected correction.
 
 ## Logs And Files To Inspect
 
-- `cases/accepted/component-test/0132-M3QIww4AeiLQxJkgn0ccYpAcnZd-2026-05-14-双电机测试库-提升电机使能失败.md`
-- `assets/component-test-pt-0132/retry-image-001-IZWDbhsnHouyA2xpINtcc9uonvd.jpg`
-- `assets/component-test-pt-0132/retry-image-002-WL2Jb7OmkoyZuax8RsSc8shWnHe.jpg`
-- `assets/component-test-pt-0132/retry-image-003-ADTDbsnpWogE6xxkUvkcM8CfnUh.jpg`
-- Search terms: `D端提升机电机2使能失败`, `Er.C90`, `Er. C90`, `编码器通信故障`, `编码器线`, `插件松动`, `断电重启`, `磁环`, `驱动器接地`.
+- Drive alarm history, encoder status and controller/fieldbus logs around the
+  exact event window.
+- Motor/encoder/drive model, parameter dump, cable part number and pinout.
+- As-found connector and routing originals; do not rely on autogenerated
+  captions when the original is available.
+- Continuity, encoder supply/ground, shield/ground-potential and signal
+  captures with endpoints, instrument conditions and harness position.
+- Search terms: `D端提升机电机2使能失败`, `Er.C90`, `Er. C90`,
+  `编码器通信故障`, `编码器线`, `动态断线`, `驱动器接地`, `磁环`.
 
 ## Likely Causes
 
-- Encoder cable connector loosened or intermittent during lift motion.
-- Encoder cable experiences EMI from motor power wiring or poor grounding/shielding.
-- Encoder cable model, length, bend, or strain relief is unsuitable.
-- Motor group parameter mismatch.
-- Servo drive or encoder hardware fault after wiring/EMI/parameter branches are excluded.
+- Intermittent connector contact, backed-out pin or inadequate latch/strain
+  relief.
+- Motion-dependent conductor, crimp, shield or termination failure.
+- Encoder-link signal-integrity loss from grounding, shielding, routing or
+  motor-power coupling.
+- Wrong cable model/pinout, excessive length or unsuitable bend/routing.
+- Motor-group parameter or motor/encoder/drive compatibility mismatch.
+- Encoder or drive interface hardware fault after wiring and configuration are
+  excluded.
 
 ## Exclusion Checks
 
-- Do not route to generic C134/Mantis reboot/power just because reboot recovery appears in the source text.
-- Do not diagnose a software enable-state fault before checking `Er.C90` encoder communication evidence.
-- Do not call physical wire break confirmed without continuity or inspection proof.
-- Do not replace the servo drive until connector, cable, grounding/shielding, cable length/model, and motor parameters are checked.
-- Do not close a one-time recovered fault without repeated lift-motion retest.
+- Do not classify `使能失败` as a pure software enable or fieldbus fault while drive `Er.C90` is present.
+- Do not exclude encoder-line break or intermittent contact because a power cycle restored operation.
+- Do not call connector looseness confirmed because reseating was performed.
+- Do not call EMI confirmed from one event or from a ferrite recommendation.
+- Do not replace the drive before checking connector, moving harness, cable identity/length, supply/ground, shielding and parameters.
+- Do not close from one restart or an unspecified no-recurrence period.
 
 ## Confirmed Examples
 
-- `component-test-pt-0132`: CS002 dual-motor lift test library reported `D端提升机电机2使能失败` at `2026-05-14 04:48:28`. The drive panel displayed `Er.C90`; the manual image maps `Er.C90` to encoder communication fault/disconnected line. Source says the fault occurred once and recovered after power cycle, preliminarily excluding a permanent encoder signal-line break. The suspected branches were encoder cable connector looseness during lift operation or encoder cable interference; action was to reseat the encoder cable connector, and if it recurs, add a ferrite ring to the motor power line.
+- `component-test-pt-0132`: CS002 D-end lift motor 2 recorded enable failure at `2026-05-14 04:48:28`; the UI page clock was `08:48:28`. The drive photo shows `Er.C90`, and the supplied manual maps it to encoder communication/disconnected-line checks. The source reports one occurrence, power-cycle recovery, suspicion of connector looseness or interference, connector reseating, and a conditional motor-power-cable ferrite proposal. No as-found connector evidence, dynamic continuity, electrical capture, substitution matrix or repeated post-action lift test is available, so root cause and closure remain unconfirmed.
 
 ## Unresolved Examples
 
-- `component-test-pt-0132`: no raw drive/CAN logs, no continuity test, no connector close-up, no cable model/length, no grounding/shielding measurement, and no repeated retest record are local.
+- `component-test-pt-0132`: root cause remains open because there is no
+  as-found connector evidence, dynamic continuity, electrical capture,
+  one-variable substitution matrix or repeated post-action lift test.
 
 ## Specialist Routing
 
-- `embedded-software`: UI alarm, enable-state transition, drive alarm capture, motor parameter consistency.
-- `can-bus`: drive/CAN/fieldbus trace only if available; distinguish communication consequence from encoder physical link.
-- `vision-media`: UI screenshot, drive panel, manual excerpt, connector/cable routing photos.
-- `hardware`: encoder cable, connector, shield/ground, ferrite ring, strain relief, servo drive, and encoder hardware.
+- `hardware`: encoder connector, moving harness, continuity, supply/ground, shield, grounding, cable identity, EMI isolation and endpoint substitution.
+- `embedded-software`: timestamp correlation, enable-state consequence, alarm history and motor-group parameters.
+- `vision-media`: original UI, drive display, connector and routing images.
+- `can-bus`: only when a drive/fieldbus trace exists; do not substitute bus evidence for encoder-link measurements.

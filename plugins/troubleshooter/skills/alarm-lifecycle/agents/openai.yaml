@@ -1,0 +1,4 @@
+interface:
+  display_name: "Alarm Lifecycle"
+  short_description: "Diagnose alarm state, deduplication, and clearing"
+  default_prompt: "Use $alarm-lifecycle to diagnose repeated, stale, transient, or incorrectly cleared alarms."

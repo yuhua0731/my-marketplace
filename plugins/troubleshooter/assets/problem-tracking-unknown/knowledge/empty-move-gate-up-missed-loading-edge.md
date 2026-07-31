@@ -1,82 +1,187 @@
 # Empty Move Gate Up Missed Loading Edge
 
 source_set: `problem-tracking-unknown-pt-0160`
-case_count: 1 OmniSort baffle robot loading-edge case
-status: runtime routing rules for empty-move baffle raise causing missed loading sensor edge
+case_count: 1 OmniSort baffle-robot loading-edge case
+status: runtime diagnostic rule for gate-down/load-arm ordering
 
 ## Symptoms
 
-- OmniSort baffle robot reports `装货时没有检测到商品` even though an in-wave parcel visibly reached the robot.
-- The parcel may be thrown to the abnormal outlet before the UI reports loading failure.
-- The issue is intermittent; `problem-tracking-unknown-pt-0160` reports 5 occurrences in more than 40 tests.
-- The case can appear after a previous unload/throw followed by robot movement and then the next load.
+- OmniSort baffle robot reports `装货时没有检测到商品` after a parcel
+  physically travels toward the robot.
+- An in-wave/order-sowing parcel may be reported at the abnormal outlet before
+  the no-item event.
+- The sequence can follow a successful unload and a robot movement that leaves
+  the baffle UP; the next load must lower it before Loading begins.
+- The issue is intermittent. The source reports five occurrences in more than
+  40 tests on K16A40MN.
+
+## Confirmed Evidence Pattern
+
+The captured robot log contains 12 Loading sessions from one boot interval:
+
+- Nine successful controls: UID 1 rises 553-632 ms after Loading starts
+  (mean 588.6 ms), then the FSM reaches
+  `head -> center -> check -> terminate` in 1.041-1.109 seconds.
+- Three faults: UID 1 rises 123, 177 and 104 ms before Loading starts while
+  GateDown is active. UID 0 still rises 668, 632 and 673 ms after Loading.
+  Every session faults at 4.001 seconds with
+  `handling error, reason 3, sensor a 0, sensor b 0`.
+- Each failed session starts GateDown 716-719 ms before Loading. The gate had
+  previously reached UP after movement.
+
+One complete failed sequence is:
+
+1. `00:29:30.599`: movement to 2458 mm and `BeltGateFSM::Up` start.
+2. `00:29:31.320`: gate reaches UP.
+3. `00:29:31.488-.489`: next handle enters GateDown.
+4. `00:29:32.101`: UID 1 rises, 104 ms before Loading.
+5. `00:29:32.205`: gate reaches DOWN and Loading starts.
+6. UID 1 falls at +245 ms; UID 0 rises at +673 ms and falls at +971 ms.
+7. Loading faults at +4.001 seconds and reports final A/B zero.
+
+This confirms a gate-down/load-arm/per-UID ordering discriminator. It does not
+by itself prove physical UID mapping, the exact code predicate, parcel/outlet
+identity or deployment of the source-proposed fix.
 
 ## Fault Tree
 
-1. Treat as gate/loading timing first.
-   - Previous throw/unload completes.
-   - Robot movement while empty raises the baffle: `BeltGateFSM::Up`, `Gate status set to: UP`.
-   - Next load first lowers the baffle: `Handle::GateDown`, `BeltGateFSM::Down`.
-   - Feeder supplies the parcel during `GateDown`, before `SortHandlingFSM::Loading` is armed.
-2. Compare normal and failed loading order.
-   - Normal: `SortHandlingFSM::Loading` starts before sensor `raw 1, filtered 1`, then transitions through `head -> center -> check`.
-   - Failure: sensor `raw 1, filtered 1` appears before `Loading`, then `Loading -> fault`.
-3. Treat final no-product as a missed-edge symptom.
-   - `handling error, reason 3, sensor a 0, sensor b 0` is the final Loading-state snapshot.
-   - It does not prove the sensor never saw the parcel.
-4. Keep feeder sequencing as a secondary mitigation branch.
-   - If the feeder can send the parcel before Loading is armed, either gate feeder supply or latch pre-Loading occupancy.
-5. Keep hardware branches secondary.
-   - Sensor hardware is not primary when `raw 1, filtered 1` is visible in the failure window.
-
-## Evidence Needed
-
-- UI exception screenshot with robot ID, barcode, task type, and occurrence time.
-- Raw robot/NXP log covering the preceding unload/throw, movement, gate up/down, loading start, sensor transitions, and final error.
-- Video or physical observation showing package arrival or abnormal throw direction when available.
-- Firmware/source diff or release note for the baffle logic change.
-- Post-fix retest log proving no empty-move `BeltGateFSM::Up` before the next load, or proving `Loading` captures the sensor edge correctly.
-
-## Logs And Files To Inspect
-
-- `cases/accepted/problem-tracking-unknown/0160-X5rZwTM3VivDg5kpOipcGlQOnEd-2026-06-11-机器人把波次内包裹抛到异常口然后报了装货失败.md`
-- `assets/problem-tracking-unknown-pt-0160/retry-image-001-GFq9bG8Nzo9XURx8MT5cI5mhnUe.png`
-  - UI exception: `装货时没有检测到商品`, robot `K16A40MN`, barcode `6939579894175`, task type `订单播种`, occurrence time `2026-06-11 17:29:52`.
-- `assets/problem-tracking-unknown-pt-0160/retry-image-002-Df4FbBJEcoDkAqxuTsgciw2Hnte.png`
-  - Annotated unload/throw screenshot around `2026-06-11T17:13:00+0800`.
-- `assets/problem-tracking-unknown-pt-0160/retry-image-003-PZcxbqifRooZFbxeRQzc9KqgnE6.png`
-  - Annotated sequence: `MOVE START: target: 2458mm`, `BeltGateFSM::Up`, `Handle::GateDown`, and sensor trigger.
-- `assets/problem-tracking-unknown-pt-0160/retry-source-UxO1bFOeOo72jqxokvJcWmvRnId.log`
-  - Normal load window: lines 21350-21368.
-  - Failure window: lines 21664-21687.
-- Search terms: `BeltGateFSM::Up`, `Gate status set to: UP`, `Handle::GateDown`, `BeltGateFSM::Down`, `SortHandlingFSM::Loading`, `raw 1`, `filtered 1`, `Loading -> fault`, `handling error, reason 3`, `sensor a 0, sensor b 0`.
+- Empty-move policy branch:
+  - previous unload completes;
+  - movement raises the gate although the source says the robot is empty;
+  - stale UP state forces the next load through GateDown.
+- Gate/load barrier branch:
+  - feeder release occurs while GateDown delays Loading;
+  - the required UID-1 edge occurs before load detection is armed.
+- Sensor-state branch:
+  - edge-only logic discards pre-entry occupancy;
+  - UID-to-curtain/A-B mapping or expected direction/order is misunderstood;
+  - initial high is accepted without transaction or stuck-high protection.
+- Hardware branch:
+  - gate mechanism, alignment, blockage, curtain alignment/contamination,
+    wiring, filtering or intermittence.
+  - Complete UP/DOWN events and dynamic UID edges lower, but do not eliminate,
+    these branches.
+- Task/fallback branch:
+  - barcode/order identity, no-item publication and abnormal-outlet command
+    are not joined to one raw-log operation.
+- Build/release branch:
+  - captured app is `2.1.0`, build `May 29 2026 09:49:48`, with blank App
+    commit; fixed code/build and post-fix logs are absent.
 
 ## Likely Causes
 
-- Robot logic raises the baffle during movement even when no parcel is on the robot.
-- The next load must lower the baffle, creating a window where the feeder can trigger the light curtain before Loading is armed.
-- The Loading FSM depends on the rising edge after entering Loading and does not retain pre-Loading occupancy.
-- Source fix: modify robot logic so movement does not raise the baffle when the robot is empty.
+- Movement raises the gate after an unload even when the robot has no parcel,
+  creating an unnecessary GateDown before the next load. This is the source's
+  field conclusion and is strongly consistent with the captured sequence.
+- Feeder release is not barred until both gate-down completion and Loading arm.
+- Loading depends on a post-entry UID-1 edge and does not safely retain a
+  valid pre-entry occupancy.
+
+## Evidence Needed
+
+- Stable join across robot, barcode/order, station, load sequence, UI event,
+  camera and abnormal-outlet command.
+- Complete robot log around previous unload, occupancy, movement, gate UP,
+  GateDown, Loading, every UID edge, terminal A/B and error.
+- Authoritative UID 0/1 to physical curtain and sensor A/B mapping.
+- Source code for empty-move gate policy, feeder/load-arm barrier, entry-state
+  snapshot, edge latch, debounce, direction/order predicate and timeout.
+- Effective build/config for the incident and fixed version, including commit
+  or package identity.
+- Post-fix normal, pre-trigger, stuck-high/foreign-object, no-parcel,
+  reversed/incomplete, repeated-load and recovery results.
+
+## Logs And Files To Inspect
+
+- Robot/NXP: `MOVE START`, target, sequence ID, `BeltGateFSM::Up`,
+  `Gate status set to: UP`, `Handle::GateDown`, `BeltGateFSM::Down`,
+  `SortHandlingFSM::Loading`, per-UID `raw`/`filtered`, trigger position,
+  `head`, `center`, `fault`, reason 3 and terminal A/B.
+- Scheduler/feeder: robot, barcode, operation/load ID, gate-ready/load-armed
+  barrier, release command, no-item event and abnormal-outlet command.
+- Build/config: app version, build time, commit, empty-occupancy source,
+  gate-up policy, load-state entry and effective feeder interlock.
+- Media: every parcel introduction, far robot interface, gate, final outlet,
+  readable robot/operation identity and synchronized clock.
+
+## Diagnostic Rules
+
+- Reconstruct each load on one monotonic timeline from prior unload/occupancy
+  through movement, gate UP/DOWN, Loading entry, per-UID edges and terminal
+  result.
+- Compare successful controls. Treat a repeatable pre-entry versus post-entry
+  edge separation as stronger evidence than the final UI label.
+- Final `sensor a 0, sensor b 0` is a terminal snapshot, not proof that no
+  parcel pulse occurred. Search backward through raw and filtered transitions.
+- Never say no sensor rose after Loading when UID 0 did. Map UID to physical
+  curtain, A/B and the success sequence before accepting or excluding it.
+- Hold feeder release until gate status is DOWN and load detection is armed,
+  or represent the two conditions in one explicit versioned barrier.
+- If empty movement must not raise the gate, base the decision on a fresh,
+  debounced occupancy state and log why gate-up was suppressed or allowed.
+- If pre-entry occupancy can count, require an active load transaction,
+  debounced level, plausible direction/second-sensor sequence, one-shot
+  consumption and stuck-high/foreign-object/stale-state watchdogs.
+- Treat previous board replacement as context, not cause, without old/new
+  firmware, config or hardware evidence.
+
+## Safe Fix And Verification
+
+- Source policy fix: suppress gate-up when movement begins with proven-empty
+  occupancy. Verify the occupancy source, stale-state behavior and every move
+  target rather than checking only one happy path.
+- Sequencing fix: do not release the parcel until gate DOWN and Loading armed
+  are both acknowledged; record timestamps at each side of the barrier.
+- Edge-latch fix: carry valid pre-entry occupancy only with the transaction and
+  anti-false-success guards above.
+- Regression matrix:
+  - normal load with gate already down;
+  - empty move followed by load;
+  - parcel arriving during GateDown before Loading;
+  - stuck-high sensor and foreign object;
+  - no parcel;
+  - reversed/incomplete UID sequence;
+  - repeated load/unload/move cycles and fault recovery.
+- Assert no false success, no missed real parcel, bounded timeout, correct
+  diversion behavior, no stale edge reuse and exact fixed-build identity.
 
 ## Exclusion Checks
 
-- Do not diagnose scanner/SKU failure when scan and order task are already accepted.
-- Do not diagnose wave/order allocation first when the case explicitly says the package is in-wave.
-- Do not replace the light curtain only because final `sensor a 0, sensor b 0` is logged; first check whether a valid `raw 1, filtered 1` occurred before `Loading`.
-- Do not split abnormal-outlet throw and load failure into unrelated defects until the baffle/gate timeline is checked.
-- Do not rely on a generic `装货失败` route hit; require the gate-up / gate-down / missed-edge sequence.
+- Do not start with scanner/SKU or wave allocation when scan/task are accepted
+  and the robot timeline exposes the load-state discriminator.
+- Do not replace the light curtain from the no-item popup or final A/B zeros;
+  both UIDs change dynamically in every captured failure.
+- Do not call this a gate motor/CAN failure when UP/DOWN completions are present
+  and no aligned motor/CAN error exists.
+- Do not claim no post-start sensor rise; UID 0 rises in all three faults.
+- Do not assign board-replacement causality without old/new evidence.
+- Do not infer robot, barcode, exact attempt or abnormal outlet from video
+  alone when the endpoint, identity and clock are absent.
+- Do not claim the source fix was merged, deployed, sufficient or release-ready
+  from `已验证通过` without a fixed build and raw adversarial retest.
 
 ## Confirmed Examples
 
-- `problem-tracking-unknown-pt-0160`: OmniSort baffle robot `K16A40MN` intermittently threw an in-wave parcel to the abnormal outlet and then UI reported `装货时没有检测到商品`. Local log shows `BeltGateFSM::Up`, later `Handle::GateDown`, sensor trigger before `SortHandlingFSM::Loading`, and final `handling error, reason 3, sensor a 0, sensor b 0`. Source resolution prevents movement from raising the baffle when no parcel is on the robot; follow-up says verification passed.
+- `problem-tracking-unknown-pt-0160`: K16A40MN has three captured reason-3
+  faults with UID-1 rises 104-177 ms before Loading during GateDown, versus
+  nine successful controls with UID-1 rises 553-632 ms after Loading. The
+  source attributes the setup to gate-up during empty movement.
 
 ## Unresolved Examples
 
-- `problem-tracking-unknown-pt-0160`: full decoded video sequence, raw scheduler/order logs, source diff, and post-fix raw log are not local. Treat field verification as source follow-up evidence, not local replay proof.
+- `problem-tracking-unknown-pt-0160`: project/site, operation-level UI/video/
+  log join, physical UID/A-B mapping, direct empty-occupancy proof, code diff,
+  fixed build and post-fix raw regression are missing.
+- The video proves feeder transfer but not the final abnormal outlet.
+- Previous-day mainboard replacement is not established as causal.
 
 ## Specialist Routing
 
-- Start with `scheduler-traffic` for task/feeder sequencing, order state, and command timing.
-- Add `embedded-software` for robot baffle/loading FSM behavior and firmware logic.
-- Add `vision-media` for UI screenshot and video/frame confirmation.
-- Add `can-bus` only if gate motor/CAN status contradicts the state-machine timing evidence.
+- Start with `scheduler-traffic` for operation identity, feeder release,
+  load-arm barrier, no-item publication and downstream diversion ordering.
+- Add `embedded-software` for gate/Loading FSM order, per-UID state, edge latch,
+  debounce, timeout, occupancy policy and fixed-build verification.
+- Add `vision-media` for complete parcel paths, final-outlet visibility,
+  identity and clock boundaries.
+- Add `can-bus` or `hardware` only when gate completion or aligned electrical
+  evidence contradicts the state-machine sequence.

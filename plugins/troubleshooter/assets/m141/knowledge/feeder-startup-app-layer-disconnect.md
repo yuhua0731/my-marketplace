@@ -5,16 +5,23 @@
 - OmniSort / M141 startup fails with `开机失败，所有供包机断连`.
 - Feeder IP parameters look plausible, for example `10.0.64.131:5000` and `10.0.64.132:5000`.
 - ICMP ping to the feeder IPs can still be successful with `0.0% packet loss`.
+- Short ping runs are not stability proof. Record packet count and latency
+  distribution; a few replies can coexist with jitter, delayed startup, or a
+  failed TCP/application session.
 - The UI may show controller green while the system is not running and all feeders are considered disconnected.
 - Site labels may be inconsistent across the UI, source text, and parameter table; in `m141-pt-0167`, title says M141-2, symptom and parameter table say M141-3, and one runtime UI label shows `M135-SITE-1`.
 
 ## Fault Tree
 
 1. Confirm the site identity first.
-   - Compare source title, URL/site UUID, runtime current-feeder label, parameter key prefix, feeder UUID, and station-control config.
+   - Compare source title, browser tab, URL query, page footer, runtime
+     current-feeder label, parameter key prefix, feeder UUID, physical label,
+     and station-control config.
    - If these disagree, fix site binding/config selection before replacing network hardware.
 2. Separate IP reachability from application reachability.
    - A successful ping only proves Layer-3 reachability.
+   - Preserve ping sample count, duration, loss, minimum/average/maximum, and
+     jitter. Do not call a path stable from a three- or seven-packet sample.
    - Test TCP service reachability on the configured port, such as `10.0.64.131:5000` and `10.0.64.132:5000`.
    - Inspect whether the feeder application is listening and accepting the expected protocol.
 3. Check feeder mapping and UUID.
@@ -23,6 +30,9 @@
 4. Inspect startup sequence and backend logs.
    - Search the raw `sort_conveyor.log`, station-control service logs, and UI/backend logs around the alarm timestamp.
    - Look for connection refused, timeout, handshake failure, UUID mismatch, stale config, or "all conveyors disconnected" aggregation logic.
+   - Align process start/restart, config load, listener bind, per-feeder connect,
+     readiness publication, and the aggregate alarm. A `tail -f` window that
+     begins after the alarm cannot establish the initiating event.
 5. Only then inspect lower network and hardware.
    - If ping or TCP is unstable, inspect ARP/MAC, DHCP lease, route, switch port, cable, VLAN, firewall, or feeder power.
    - If both ping and TCP are stable, prioritize app protocol/config/state-machine branches.
@@ -35,6 +45,8 @@
 - TCP port checks for every configured feeder IP/port.
 - Feeder-side process/listener status and firewall/routing state.
 - ARP/MAC/DHCP/switch-port evidence if TCP or ping is unstable.
+- A longer bidirectional loss/latency test when a short ping sample has high
+  jitter or outliers.
 - Clear confirmation that the UI, backend config, and physical site all refer to the same M141 site.
 
 ## Logs And Files To Inspect
@@ -63,9 +75,17 @@
 
 - `m141-pt-0167`: UI reports `开机失败，所有供包机断连` at `2026-06-16 14:13:58`.
   - Parameter screenshot shows `M141-3-SITE-1-conveyorIP` = `10.0.64.131:5000`, `conveyorUuid` = `0x01`, and `M141-3-SITE-2-conveyorIP` = `10.0.64.132:5000`, `conveyorUuid` = `0x02`.
-  - Ping screenshot shows both IPs reachable with `0.0% packet loss`.
-  - Log screenshot from `/var/log/station_control/sort_conveyor.log` starts around `2026-06-16T14:14:27+0800` and shows CAN threads plus ALLCAN4 IO initialization, but not the earlier feeder connect failure.
-  - Site identity is inconsistent: title says M141-2, symptom/parameter table says M141-3, and runtime UI shows current feeder `M135-SITE-1`.
+  - Ping screenshot shows `10.0.64.131` reachable for 7/7 probes but with
+    `4.489/37.427/110.881/44.318 ms`, and `10.0.64.132` reachable for only 3/3
+    probes at `4.703/6.415/9.332/2.073 ms`. These samples establish momentary
+    ICMP reachability, not stable service.
+  - Log screenshot from `/var/log/station_control/sort_conveyor.log` starts at
+    `2026-06-16T14:14:27.774+0800`, about 29 seconds after the alarm, and shows
+    CAN threads plus ALLCAN4 IO initialization, but not an earlier feeder
+    connect attempt or process-start marker.
+  - Site identity is inconsistent: title and browser tab say M141-2,
+    symptom/parameter table say M141-3, and URL query, footer, and current
+    feeder show `M135-SITE-1`.
 
 ## Unresolved Examples
 

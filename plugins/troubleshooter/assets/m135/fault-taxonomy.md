@@ -13,23 +13,23 @@
 
 - `omnisort.m135.rcs_config_upload_invalid_json_db_corruption`
   - Product line: OmniSort / 慧仓闪电播.
-  - Typical symptom: uploading an invalid M135 library-body/RCS config returns an error but still corrupts `rcs_config.json` or derived grid DB state; restart makes RCS inaccessible or overview map wrong.
-  - Primary evidence: invalid JSON parse failure such as trailing comma, `UPLOAD_CONFIG_ERROR`, `Unexpected token`, `local rcs_config is empty`, `GridModel.init` reading `version`, upload code writing active config before `JSON.parse`, and recovery by deleting `sort_sys/grid`.
-  - Primary specialists: `scheduler-traffic` for RCS config/import and grid DB state, `vision-media` for screenshots, `embedded-software` only after server/config import is separated from device runtime.
+  - Typical symptom: an invalid M135 library-body/RCS config returns an error, yet restart makes RCS inaccessible or a later valid import leaves the overview/grid inconsistent.
+  - Primary evidence: original upload bytes and strict parse result; staging/active/backup file hashes; `UPLOAD_CONFIG_ERROR`; `GridModel.init`; code-order and rollback evidence; running build identity; versioned `sort_sys/grid` state; and post-restart readback. Application text such as `local rcs_config is empty`, DB deletion recovery, a code screenshot, or a fix commit is not alone proof of a zero-byte file, DB root cause, deployed code, or closure.
+  - Primary specialists: `scheduler-traffic` for transactional RCS import and derived grid state, `release-deployment` for installed-versus-running version and fix activation, and `vision-media` for screenshots; use `embedded-software` only if device-side propagation is observed.
   - Knowledge: `knowledge/rcs-config-upload-invalid-json-db-corruption.md`.
 
 - `omnisort.m135.io_definition_table_stale_emergency_pause_signals`
   - Product line: OmniSort / 慧仓闪电播.
-  - Typical symptom: IO table contains emergency-stop or pause points that do not exist on the physical M135 library body.
-  - Primary evidence: source says the M135 IO definition table was copied from another project and stale abnormal-slot emergency-stop/pause signals were not deleted; screenshot of `M135_IO地址变量表_V01.xlsx` shows `ALL_CAN-4`, `1#9352 BUS-2`, CAN-ID `1`, and DI01-DI04 mapped to abnormal-slot/feeder pause and emergency-stop signals.
+  - Typical symptom: a copied project IO table contains emergency-stop, pause, or other points that the approved design or physical M135 site is reported not to have.
+  - Primary evidence: original workbook provenance and source/target diff; approved design and physical point inventory; screenshot evidence limited to displayed node/CAN-ID/channel/function/remark rows; import checksum and controller-effective mapping/readback; live IO/alarm behavior. A source claim may identify abnormal-slot DI rows as stale, but it does not make adjacent feeder inputs or other CAN-ID outputs stale without independent reconciliation.
   - Primary specialists: `embedded-software` for IO import/validation, `can-bus` for NXP9352/CAN-ID/DI mapping, plus `vision-media` when reading table screenshots or physical point images.
   - Knowledge: `knowledge/io-definition-table-stale-emergency-pause-signals.md`.
 
 - `omnisort.m135.estop_button_harness_pinout_reversed`
   - Product line: OmniSort / 慧仓闪电播.
-  - Typical symptom: emergency-stop signal logic is inverted: pressing the button does not alarm, but releasing/resetting it causes continuous emergency-stop reporting.
-  - Primary evidence: source says emergency-stop loop check found abnormal feeder emergency-stop button harness mating connector; harness drawing review found a drawing error; terminal connector was re-crimped.
-  - Primary specialists: `embedded-software` for DI/RCS alarm state, `can-bus` if NXP9352/IO mapping evidence exists, plus `vision-media` for harness drawings or connector photos.
+  - Typical symptom: RCS emergency-stop indication is reported inverted: press produces no alarm while release/reset produces continuous reporting. This does not establish whether the physical safety function also failed.
+  - Primary evidence: independently correlate physical safe stop/restart inhibition, both safety-controller channels and fault diagnostics, and any auxiliary DI/RCS indication; reconcile approved contact/connector/harness drawings with as-built cavities, terminals, continuity and rework. The source claims connector abnormality, drawing error and re-crimp, but provides none of this proof.
+  - Primary specialist: `hardware` for safety-loop/contact/connector/harness and design/build containment. Conditional specialists: `embedded-software` for safety-controller and auxiliary DI/RCS state correlation, `can-bus` only for mapped NXP9352/CAN evidence, and `vision-media` for original drawings and physical connector evidence.
   - Knowledge: `knowledge/estop-button-harness-pinout-reversed.md`.
 
 ## Evidence Status
@@ -41,7 +41,7 @@
 - Treat `0x4e8a kStatus_FlexSPINOR_CommandFailure` as a flash-command failure boundary, not proof of NOR hardware damage.
 - Treat J-Link use as an action until connect/program/verify, reboot, readback, and repeated LED state-transition proof exist.
 - Treat CAN involvement as unproven until CAN/status-frame evidence is collected.
-- Treat copied IO definition tables as suspect until the table is reconciled against the physical point inventory and a blank-template rebuild/import is verified.
-- Treat emergency-stop pressed/released inversion as NO/NC, connector pinout, or terminal crimp evidence first; do not change RCS logic before verifying the button contact and harness drawing.
+- Treat copied IO definition tables as suspect until approved design, physical inventory, raw workbook, controller-effective mapping, and runtime behavior are reconciled; a blank-template rebuild is a prevention step, not proof of correctness or deployment.
+- Treat emergency-stop pressed/released RCS inversion as a safety-critical divergence, not proof of pinout reversal. Verify physical stop/restart inhibition, both safety channels/fault detection, and auxiliary indication separately; never bypass the circuit or change RCS polarity to mask unverified wiring.
 - Treat config upload errors as unsafe until active `rcs_config.json` and derived grid DB state are inspected; an API error does not prove no state mutation happened.
 - Treat deleting `sort_sys/grid` as recovery evidence for derived-state corruption, not as proof that the uploaded config was valid.

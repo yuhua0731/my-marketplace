@@ -13,7 +13,8 @@ Use this as the human-readable entrypoint before specialist routing.
 
 ## Route Order
 
-- Reboot, shutdown, charging, low voltage: embedded-software first, then can-bus/scheduler/network.
+- Reboot, shutdown, or low voltage without a charger context: embedded-software first, then direct power/CAN/network evidence.
+- Robot stationary at a charging coordinate while battery falls: hardware contact/power and embedded telemetry first, then vision-media; scheduler and boost/CAN remain evidence-conditional.
 - Shutdown blocked after robot lock/manual lock: scheduler-traffic first, then embedded state-machine only if logs show command/state failure.
 - DM code loss, deviation, angle, collision precursor: robot-motion first, then embedded/can-bus/media.
 - Disconnect, AP, MQTT, Kafka, RVS, site-wide service symptoms: network-infra first.
@@ -23,198 +24,241 @@ Use this as the human-readable entrypoint before specialist routing.
 - Robot ALLCAN-LED or body state lights stuck on initialization color: embedded-software first, then can-bus/media if state-frame or visual evidence exists.
 - WLED/HLED/light strip, workstation sensor/display/operator station: workstation; do not classify as Ant only because an Ant was nearby.
 
-## Actuator Lock Scan Success Result Hidden
+## Actuator Manual Scan: History Visible, Result Surface Empty
 
 Knowledge file: `docs/problem-tracking-unknown/knowledge/actuator-lock-scan-success-result-hidden.md`
 
 ### First Checks
 
-1. Confirm scanner input is successful.
-   - The visible UI shows a `扫码成功` toast.
-   - Scan record lists barcodes on both operation stations.
-   - This is not scanner hardware, serial, or barcode-format failure.
-2. Confirm the missing surface.
-   - The defect is the upload/result panel not rendering the scanned barcode.
-   - The scan record itself may still contain barcode text.
-3. Inspect render gating by mode.
-   - Code diff shows the old condition:
-     `!autoScan && !isPackage ? renderScanResultFromSocket : null`.
-   - Fix adds:
-     `!autoScan && !isPackage && (currentModeInfo.type === 'orderGroupType' || currentModeInfo.type === 'actuatorType')`.
-   - The missing branch was `actuatorType`, so actuator manual scan succeeded but the result renderer was not selected.
-4. Inspect lock display semantics.
-   - Second code diff restricts the lock quantity display to `modeType === 'orderGroupType'`.
-   - This avoids showing order-group lock quantity semantics in actuator mode.
-5. Verify after repair.
-   - In actuator manual scan / lock-sowing mode, scan a barcode and confirm both scan record and upload/result panel display the expected barcode.
-   - Confirm order-group lock display still works and actuator mode does not incorrectly show order-group lock quantity.
+1. **Wrong missing surface**
+   - Distinguish `扫码成功`, `扫描完成`, `扫码记录`, `上包结果`, lock quantity,
+     and any detail panel.
+   - Record which surface was expected and whether A01 is before or after fix.
+2. **Physical scan/source acceptance**
+   - Correlate scanner identity, station, raw barcode, operation ID, and
+     timestamp.
+   - Visible history lowers total scanner/format failure for these records but
+     does not prove every backend or result-surface data path.
+3. **Transport or client store divergence**
+   - Trace one operation through backend response/socket event, normalization,
+     store mutation, selector, and each surface's data source.
+4. **Conditional-render predicate**
+   - Capture event-time values and types for `autoScan`, `isPackage`,
+     `currentModeInfo.type`, `modeType`, `locked`, and result data.
+   - Build the old/new truth table before assigning a missing branch.
+5. **Mode-semantic cross-leakage**
+   - Share the generic scan result deliberately.
+   - Keep order-group-only lock quantity out of actuator mode unless the
+     product contract says otherwise.
+6. **Frontend artifact mismatch**
+   - Verify source commit, build/chunk hash, service worker/cache state, and
+     loaded runtime revision.
+7. **Fix and regression**
+   - Test actuator/order-group, manual/auto, package/non-package,
+     locked/unlocked, two stations, refresh/reconnect, and reset/cleanup.
 
 ### Evidence
 
-- UI screenshot or video showing actuator/manual scan mode, `扫码成功`, scan record barcode, and missing upload/result display.
-- Code diff or commit showing render condition includes `actuatorType`.
-- Code diff or commit showing lock display remains limited to order-group semantics.
-- Post-fix retest in actuator mode and order-group mode.
-- Runtime values for `autoScan`, `isPackage`, `currentModeInfo.type`, and `modeType`.
+- Marked pre-fix and post-fix captures naming the expected surface.
+- Scanner/station/operation/barcode correlation and backend/socket payload.
+- Client store, selector, component props, DOM, and all predicate values.
+- Full file path, surrounding JSX, base/head commits, build/chunk identity, and
+  service-worker/cache state.
+- Mode-matrix and reset/cleanup regression results.
 
 ### Exclusions
 
-- Do not diagnose scanner hardware, focus, serial framing, or barcode content when the UI already shows `扫码成功` and scan records contain barcodes.
-- Do not merge with the non-lock stale-display branch unless the symptom is post-delivery barcode not clearing.
-- Do not treat missing upload/result display as backend ingestion failure until scan record and frontend render conditions are checked.
-- Do not show order-group lock quantity in actuator mode as a shortcut fix.
+- Do not call the barcode globally invisible: A01 visibly contains eight
+  concrete scan-history records.
+- Do not call total scanner failure for the visible accepted records; success
+  notifications and history lower that branch.
+- Do not call backend persistence proven; the result surface may use a separate
+  response or state path.
+- Do not claim `actuatorType` was the missing enabling branch from A02; its new
+  conjunct narrows the shown predicate.
+- Do not claim A03 fixed barcode rendering; it scopes lock quantity to
+  `orderGroupType`.
+- Do not merge with the non-lock stale-barcode-after-delivery route; this case
+  concerns an expected result surface around scan time.
+- Do not claim root cause, deployed fix, or sustained recovery without runtime
+  state, artifact identity, and before/after regression evidence.
 
 ### Examples
 
-- `problem-tracking-unknown-pt-0111`: actuator manual-scan lock-sowing mode shows `扫码成功` and scan records, but the upload/result panel is blank. Code diff adds `currentModeInfo.type === 'actuatorType'` to `renderScanResultFromSocket` eligibility and scopes lock quantity display to `orderGroupType`.
+- `problem-tracking-unknown-pt-0111`: current pixels show scan success,
+  completion, and eight concrete scan-history values while both `上包结果`
+  surfaces are empty. Two static diffs narrow mode-specific rendering. This
+  confirms a useful client-projection diagnostic pattern, not the exact root
+  cause or fix.
 
-- `problem-tracking-unknown-pt-0111`: raw frontend state dumps, source commit, and post-fix retest are not local. Root cause confidence is high for frontend display gating because the visible code diff directly matches the symptom and resolution.
+- `problem-tracking-unknown-pt-0111`: screenshot phase, expected surface,
+  operation correlation, backend persistence, client state/predicate values,
+  full source diff, deployed bundle, exact cause, and post-change mode-matrix
+  result remain unresolved.
 
-## Actuator Non-lock Barcode Pool Stale Display
+## M123 Actuator Non-lock Barcode Lifecycle
 
 Knowledge file: `docs/problem-tracking-unknown/knowledge/actuator-non-lock-barcode-pool-stale-display.md`
 
 ### First Checks
 
-1. Confirm this is not scanner read failure.
-   - The case says scan succeeds and parcel delivery succeeds.
-   - The defect is stale UI/state after delivery, not missing scanner input.
-2. Confirm actuator + non-lock mode.
-   - Screenshot evidence shows the UI toggle/state marked `非锁定`.
-   - This mode should not keep the consumed barcode as a locked seed after delivery.
-3. Inspect barcode-pool consumption.
-   - Code screenshot shows `tryToPullProductBarcodeFromPool`.
-   - When `this.productBarcodePool.length` is non-zero, added logic checks `businessInstance.isActuator && this.productBarcodePool[0].isFromLock`.
-   - If true, it logs `not order group mode, skip pull product barcode from pool` and returns before `this.productBarcodePool[0].qty--`.
-4. Separate lock-mode retention from non-lock cleanup.
-   - Lock-mode or order-group behavior may intentionally preserve a barcode.
-   - Non-lock actuator delivery should consume/decrement or clear the delivered barcode so the next UI state is `未扫到条码`.
-5. Verify after repair.
-   - Reproduce with actuator non-lock scan, successful delivery, then check the upload/result panel, scan record, pool length, first pool entry `qty`, and `isFromLock`.
+1. **Case identity and mode contract**
+   - Confirm project, operation-desk ID, actuator mode, configured lock mode, and current mode revision.
+   - Keep non-lock one-scan/one-consume behavior separate from lock or order-group barcode retention.
+2. **Scan ingestion**
+   - Correlate scanner input, accepted-scan event, displayed barcode, and scan record by station and correlation ID.
+   - If `123455` appears immediately after scanning, scanner hardware is not the first branch.
+3. **Delivery completion**
+   - Prove the workflow emitted the successful delivery/consume event for the same station, parcel, and barcode.
+   - Physical conveyor movement or a source statement alone does not prove the exact application completion callback ran.
+4. **Barcode-pool provenance and mutation**
+   - Capture pool length, first entry barcode, `qty`, `isFromLock`, configured mode, and actuator flag immediately before and after completion.
+   - Inspect every early return before decrement/removal. A condition is causal only when the failing runtime values prove it was taken.
+5. **UI state and rendering**
+   - If the pool entry is consumed but the UI remains `123455`, trace store/socket updates, station keying, memoization, and render selectors.
+   - If the pool still contains `123455`, remain in workflow/pool lifecycle rather than calling it a rendering-only defect.
+6. **Mode transition, station isolation, and deployment**
+   - Check whether a previous lock session left `isFromLock`, `qty`, or a station-scoped cache behind.
+   - Verify the source commit, build, configuration, and deployed instance before interpreting a screenshot diff as the active fix.
 
 ### Evidence
 
-- UI screenshot or video showing actuator mode, `非锁定`, delivered barcode, and expected no-barcode state after delivery.
-- Frontend/backend logs or debug output around scan success, delivery success, and barcode-pool update.
-- Source diff or code review for `tryToPullProductBarcodeFromPool`.
-- Runtime values for `businessInstance.isActuator`, `productBarcodePool[0].isFromLock`, `productBarcodePool[0].qty`, and pool length.
-- Post-fix retest showing barcode clears after delivery in non-lock mode and still behaves correctly in lock/order-group modes.
+unknown
 
 ### Exclusions
 
-- Do not diagnose scanner hardware, focus, serial framing, or barcode format when the same evidence says scan succeeded and delivery succeeded.
-- Do not merge with actuator lock-mode "scan succeeds but barcode not displayed" defects unless the failure is the same post-delivery stale barcode state.
-- Do not treat `未扫到条码` text alone as scan failure; in this case it is the expected cleared state after delivery.
-- Do not claim the fix is verified without a post-fix non-lock delivery retest.
-- Do not assume OmniSort project/corpus from UI alone; source metadata keeps product line and project unknown.
+- Do not diagnose scanner read failure when the barcode is accepted and displayed.
+- Do not declare parcel-delivery failure solely because the barcode is stale; correlate the actual completion event first.
+- Do not declare the early return, `isFromLock`, or `qty` the root cause without failing-run state evidence.
+- Do not treat the source code screenshot as proof of patch direction, deployment, or post-fix success.
+- Do not route this M123 / OmniSort case into C134 / OmniFlow merely because its source corpus was initially unknown.
+- Do not claim closure without the deployed diff/build identity and a post-fix mode matrix.
 
 ### Examples
 
-- `problem-tracking-unknown-pt-0112`: actuator non-lock mode, barcode `123455` remains visible after successful parcel delivery. Code screenshot shows `tryToPullProductBarcodeFromPool` returns before `qty--` when actuator mode and `isFromLock` are true.
+- `problem-tracking-unknown-pt-0112`: M123 operation desk 2 changes from `未扫条码` to `123455`; after the parcel workflow proceeds, `123455` remains visible. This proves stale post-scan state and a strong barcode-lifecycle branch, not the exact executed code cause.
 
-- `problem-tracking-unknown-pt-0112`: missing raw app logs, full source diff, runtime variable dump, and post-fix retest. Root cause confidence is medium because the visible code path matches the symptom, but final verification is absent.
+- `problem-tracking-unknown-pt-0112`: the exact delivery callback, failing pool values, executed branch, deployed diff, and post-fix mode matrix remain unavailable. Keep root-cause and repair status open.
 
-## Ant Wormhole Runtime Reboot Uptime Drop
+## Ant Wormhole Reset-Epoch And Recovery Boundaries
 
 Knowledge file: `docs/problem-tracking-unknown/knowledge/ant-wormhole-runtime-reboot-uptime-drop.md`
 
 ### First Checks
 
-1. Prove reboot from robot-side uptime discontinuity.
-   - In `problem-tracking-unknown-pt-0081`, source says G building robot
-     `A2036` wormhole rebooted around `15:53`.
-   - Local log drops from `2026-04-03T07:53:45Z` `UPTIME:7295` to
-     `2026-04-03T07:55:43Z` `UPTIME:43`.
-   - The gap is about 118 seconds, consistent with reboot/reconnect time.
-   - In `problem-tracking-unknown-pt-0115`, the direct proof is not an app
-     uptime counter; it is OrangePi boot time `2026-05-07 11:15`, about
-     15 minutes clock offset, and lost `screen` processes near the `11:26`
-     stop window.
-2. Inspect last visible activity before the gap.
-   - The last command before reboot is
-     `A2036-SET-2026-04-03T15:53:42.043568-0`.
-   - It completes with `status:COMPLETE_SUCCESS`, and the main state returns
-     to idle.
-   - For `problem-tracking-unknown-pt-0115`, source says robot logs showed no
-     abnormal error and final state was `IDLE`; that shifts attention from
-     robot motion to the shared edge host.
-3. Inspect post-reboot recovery.
-   - CANopen stack starts, wireless interface initializes, DHCP gives
-     `192.168.40.10`, gateway is `192.168.40.1`, MQTT resolves
-     `192.168.2.40`, and MQTT connects.
-   - This proves post-reboot recovery, not the reboot root cause.
-   - If OrangePi cannot be reached later, external display has no signal, and
-     terminal access is impossible, treat it as a hardware/board/storage/power
-     reliability branch until host logs prove otherwise.
-4. Check whether the log contains reset-cause evidence.
-   - No local `<err>`, `FATAL`, `watchdog`, `panic`, `HardFault`, or explicit
-     reset reason appears around the uptime drop.
-   - Application logs alone are insufficient to decide power, watchdog,
-     kernel, OpenWrt, or hardware cause.
-   - Host boot time and lost sessions prove reboot continuity but do not by
-     themselves distinguish brownout, watchdog, kernel panic, SD-card/storage,
-     or board failure.
-5. Separate from low-temperature LAN detection failures.
-   - This branch is runtime reboot with DHCP/MQTT recovery.
-   - It is not the low-temperature repeated power-cycle case where
-     `192.168.40.1` detection fails.
-6. Verify mitigation.
-   - Replace the suspect OrangePi with an industrial PC or known-good
-     OrangePi.
-   - Monitor whether simultaneous Ant stop and host reboot recur.
+1. **Prove a new reset epoch.**
+   - Prefer two independent monotonic signals or one rollback plus a complete
+     startup sequence.
+   - For A2036, wall-clock records jump from `07:53:45Z` to
+     `07:55:43Z`; `UPTIME` rolls `7295 -> 43`; the internal timer rolls
+     `02:01:13.653 -> 00:00:26.585`; CANopen and network startup follow.
+   - This proves a new logging-runtime epoch, not by itself a whole-host,
+     whole-robot, controller-only, or process-only reset.
+2. **Inspect the last complete operation.**
+   - A2036's final visible spin command reports `COMPLETE_SUCCESS` and
+     returns `MainTop::Idle`.
+   - That excludes a visible command timeout/failure. It does not exclude
+     motion/load, delayed power, watchdog, or hardware triggering.
+3. **Separate service recovery from operational recovery.**
+   - CANopen startup, DHCP `192.168.40.10`, gateway `192.168.40.1`, MQTT
+     resolution/connection, config receipt, and barcode startup prove
+     transport/service initialization.
+   - For A2036, the remaining capture has no later command status; MainTop
+     enters `Unknown`; position and motor state remain zero. Pose,
+     readiness, homing, task availability, command acceptance, and return to
+     service are therefore not proved.
+4. **Assess evidence completeness before using negative searches.**
+   - Zero hits for watchdog, panic, HardFault, brownout, reset reason, and
+     kernel errors are weak when early boot/event blocks are missing.
+   - `Missing block(s): previous block_id 0, current block_id 376` immediately
+     after startup means a reset reason could be outside the capture.
+5. **Test shared-host scope.**
+   - Simultaneous robot stops, normalized host boot time near the event, lost
+     `screen` sessions, and no host terminal/display favor a shared edge-host
+     branch.
+   - First record each clock's timezone, offset magnitude, offset direction,
+     and measurement time. In pt-0115, the source says the Pi clock differed by
+     about 15 minutes but does not give the direction, so `11:15` cannot be
+     placed reliably against the `11:26` event.
+   - A missing interactive `screen` session is process-continuity evidence, not
+     standalone proof of a host reboot. Check boot ID/uptime and the supervisor
+     or service restart record independently.
+   - They still do not distinguish board, storage, power, watchdog, kernel, or
+     manual reset without host evidence.
+6. **Inspect process supervision and recovery.**
+   - Identify every robot-facing process previously launched under `screen`,
+     its service owner, restart policy, readiness probe, dependency ordering,
+     and post-boot session/task restoration.
+   - A host reboot is not operationally sufficient as the stop cause unless
+     the missing process or session is tied to both robots' command path.
+7. **Keep neighboring branches distinct.**
+   - Low-temperature repeated power-cycle failure to detect
+     `192.168.40.1` is a network-boot branch, not this normal-operation
+     reset-epoch branch.
+   - A manual robot reboot while a system is paused followed by heartbeat-gate
+     failure is an upper-session/readiness branch.
+8. **Close with cause-specific proof.**
+   - A replacement observation is useful mitigation evidence, not exact
+     component causality.
+   - Require the suspected cause, deployed change, and repeated same-condition
+     tests that prove both connectivity and operational recovery.
 
 ### Evidence
 
-- Wormhole/OpenWrt system log, kernel log, dmesg, and reset reason.
-- Watchdog, brownout, power rail, or battery voltage evidence around `15:53`.
-- Scheduler/heartbeat/offline event log around the same window.
-- AP/Wi-Fi/packet-capture evidence if network root cause is suspected.
-- Post-fix or repeated-run evidence showing whether reboot recurs.
-- OrangePi `last reboot`, boot log, `dmesg`, watchdog, brownout, filesystem,
-  SD-card/storage, power-rail, and thermal evidence.
-- Process list or session inventory proving which `screen` processes were lost.
-- Replacement observation record after industrial-PC or known-good OrangePi
-  swap.
+- Edge-host/OpenWrt `last reboot`, boot log, dmesg, kernel panic, watchdog,
+  supervisor, filesystem/storage, thermal, and reset reason.
+- Controller reset-cause register, boot banner, reset input, brownout, rail
+  voltage/current, and battery voltage waveform.
+- Complete logger sequence covering early startup without missing blocks.
+- Scheduler/broker heartbeat, offline/online, session, task, and command
+  availability around the same UTC window.
+- AP/switch, ping/ARP, packet capture, and broker-side ingress if network cause
+  is suspected.
+- Post-reset pose, homing/readiness, task receipt, command result, and physical
+  transition.
+- Deployed hardware/software identity plus repeated idle, motion/load,
+  reconnect, and restart acceptance tests.
 
 ### Exclusions
 
-- Exclude low-temperature LAN-detection branch unless cold-cycle conditions and
-  repeated `192.168.40.1` detection failure are present.
-- Exclude barcode NoRead as root cause unless it aligns directly with reset and
-  stops recovering before the gap.
-- Exclude command execution failure when the last visible command completed
-  successfully before the uptime drop.
-- Exclude AP/network outage without pre-reset disconnect evidence; post-reset
-  DHCP/MQTT recovery is expected.
-- Do not infer watchdog/power/kernel cause from uptime drop alone.
-- Exclude workstation/WLED/light-strip root cause when green light is only the
-  observed robot state and host reboot evidence exists.
-- Exclude per-robot mechanical failure when two robots stop together and both
-  lack robot-side alarms.
-- Do not infer a confirmed OrangePi hardware root cause from replacement
-  success alone; keep board/storage/power as candidates unless host diagnostics
-  prove one.
+- Do not turn a runtime counter rollback into a whole-device or Wormhole-host
+  reboot claim without cross-layer evidence.
+- Do not infer watchdog, brownout, kernel, manual reset, or hardware cause from
+  uptime and startup markers alone.
+- Do not infer AP/MQTT root cause from successful reconnect; require pre-event
+  path failure.
+- Do not infer barcode NoRead cause when warnings repeatedly recover and no
+  causal transition aligns with the reset.
+- Do not infer full recovery from CAN/DHCP/MQTT startup alone.
+- Do not infer low-temperature LAN failure without cold-cycle recurrence and
+  repeated gateway-detection failure.
+- Do not transfer pt-0115's shared OrangePi/replacement evidence to a
+  single-robot case without matching host evidence.
+- Do not treat one surveillance video as proof that two robots stopped, that
+  robot logs ended `IDLE`, or that a shared host rebooted.
+- Do not align pt-0115's Pi `11:15` boot time to the `11:26` stop until the
+  approximately 15-minute offset direction is known.
+- Do not treat a missing `screen` session as host-reboot proof without an
+  independent boot-epoch marker.
+- Do not call replacement success an exact board, storage, or power root cause.
 
 ### Examples
 
-- `problem-tracking-unknown-pt-0081`: G building robot `A2036` was reported to
-  have a wormhole reboot around `15:53`. Local robot log proves uptime drop
-  `7295 -> 43` between `15:53:45` and `15:55:43` local time. The last visible
-  command completed successfully before the gap; after reboot, DHCP and MQTT
-  recovered.
-- `problem-tracking-unknown-pt-0115`: G building Ant 3.0 and Ant 2.5 stopped
-  together around local `2026-05-07 11:26`; robot logs had no abnormal error
-  and final state was `IDLE`. Source excluded MQTT-server restart and confirmed
-  OrangePi reboot from Pi boot time `11:15` with about 15 minutes clock offset
-  plus lost `screen` processes. Follow-up no-connect/no-display/no-terminal
-  symptoms led to replacing OrangePi with an industrial PC; no abnormal reboot
-  was observed after replacement at the time of the record.
+- **pt-0081:** source reports A2036 Wormhole reboot around local `15:53`.
+  Dual monotonic rollback and startup markers prove a new logging-runtime
+  epoch. Final pre-gap command succeeds and transport initializes afterward.
+- **pt-0115:** two Ant robots stop together; robot-side records remain normal
+  or `IDLE` according to the source. A reviewed 22.684-second clip directly
+  shows one robot move into view and then remain stationary with green
+  illumination during the `11:26` window. The source excludes an MQTT-server
+  restart and correlates OrangePi boot time plus lost `screen` sessions; later
+  no-terminal/no-display symptoms and industrial-PC replacement support a
+  shared-host reliability branch and mitigation, not exact mechanism.
 
-- `problem-tracking-unknown-pt-0081`: reset cause is unknown because no
-  OpenWrt/dmesg/watchdog/power/scheduler heartbeat evidence is local.
-- `problem-tracking-unknown-pt-0115`: raw OrangePi logs, reset reason, power
-  rail, storage, thermal, process inventory, robot logs, MQTT logs, and a
-  formal post-replacement recurrence window are not local.
+- **pt-0081:** the captured interval does not prove operational re-entry.
+  Reset layer, initiator, cause, fix, and retest remain unknown.
+- **pt-0115:** raw host cause, exact failed component/mechanism, and formal
+  post-replacement recurrence closure remain unavailable.
 
 ## Charging Pile Green Fast Blink During Ant Auto-Charge
 
@@ -280,42 +324,88 @@ Knowledge file: `docs/problem-tracking-unknown/knowledge/door-lock-estop-power-c
 
 ### First Checks
 
-1. Confirm safety-state context first.
-   - Class-1 emergency stop is active.
-   -动力电源 is cut or red.
-   - Controller may still be online enough to display UI state and accept some page operations.
-2. Split command result from physical lock state.
-   - UI failure can mean command rejected by safety precondition, output unavailable, feedback timeout, or true lock failure.
-   - Physical green steady can mean latch state is closed, but it does not prove the controller accepted or sampled the feedback bit.
-3. Check whether C-door close is allowed under E-stop.
-   - If the operation is not allowed, the alarm should identify the E-stop/power precondition instead of reporting lock hardware failure.
-   - If the operation is allowed, the lock output and feedback input must remain valid in the E-stop power domain.
-4. Verify feedback mapping.
-   - Compare popup timestamp, command timestamp, door-lock output, feedback input, safety relay state, and indicator-light state.
-   - Do not use the UI message alone to decide whether the electromagnetic lock failed.
-5. Fix wording or state reconciliation.
-   - The UI should distinguish command rejected, command timeout, output failure, feedback mismatch, and physical lock failure.
+1. Establish one synchronized timeline.
+   - Capture E-stop transition,动力电源 transition, command ID, command
+     admission, result code, lock output, physical latch, feedback with
+     quality/freshness, local indicator, and UI toast.
+   - A command-to-toast interval is only a timeout clue until matched to an
+     explicit timer or trace.
+2. Validate the safety-state contract.
+   - If C-door close is prohibited under E-stop, reject or disable it with the
+     interlock reason before reporting hardware failure.
+   - If it is permitted, prove the required output and feedback paths remain
+     powered and sampled.
+3. Split the five state layers.
+   - User command admitted or rejected.
+   - Lock output energized, blocked, or unavailable.
+   - Physical latch open or closed.
+   - Controller feedback value plus validity, freshness, timestamp, and epoch.
+   - Backend/frontend alarm classification and wording.
+4. Map the local indicator.
+   - Green can represent local power, output, sensor feedback, or latch state.
+   - Do not use color as backend or mechanical truth without a signal map.
+5. Inspect feedback acquisition.
+   - Check PLC/safety-controller/EasyBox/CAN input, power domain, subscription
+     readiness, boot epoch, sequence, and stale-value handling.
+   - Power loss should produce `unknown/unavailable` when validity is lost,
+     rather than a trustworthy-looking retained value.
+6. Inspect timeout, retry, and alarm mapping.
+   - Distinguish `interlock_blocked`, `output_unavailable`,
+     `feedback_unavailable`, `feedback_timeout`, `feedback_mismatch`, and
+     `lock_hardware_failed`.
+   - Bind each toast to the command ID and result code that created it.
+7. Load the adjacent M141 EasyBox branch only when supported.
+   - `m141/knowledge/easybox-power-cycle-safety-state-stale.md` applies when a
+     gateway power transition or stale imported-node startup snapshot is
+     evidenced.
+   - Station similarity alone does not transfer that case's cause or
+     `V3.1.4` fix.
+8. Close with a safety-state matrix.
+   - Test E-stop restored/not restored x动力电源 on/off x door open/closed.
+   - For each row, align command, output, physical latch, feedback validity,
+     result code, and user-facing wording.
 
 ### Evidence
 
-- UI screenshot/video showing E-stop,动力电源, C-door command, and popup.
-- Backend/frontend event log for the close-door command and the failure code.
-- PLC/safety-controller IO record: emergency stop,动力电源, lock output, lock feedback, and door sensor state.
-- Door-lock wiring/power-domain description for E-stop state.
-- Post-fix validation showing correct UI wording and state reconciliation.
+- Frontend event log with exact button, command ID, local gate, and toast
+  creation.
+- Backend request/result trace with admission, timeout, retry, idempotency, and
+  result code.
+- PLC/safety-controller/EasyBox/CAN timeline for E-stop, safety relay, lock
+  output, lock feedback, door sensor, validity, sequence, and source epoch.
+- Wiring and power-domain map for lock actuator, feedback, indicator, and
+  safety controller while动力电源 is cut.
+- Mechanical latch verification independent of the local light.
+- Deployed frontend/backend/PLC/EasyBox versions and alarm-code mapping.
+- Written requirement for C-door behavior under active class-1 E-stop.
+- Same-condition post-fix matrix and regression result.
 
 ### Exclusions
 
-- Do not diagnose lock hardware first when the physical indicator is steady green and the dominant context is active E-stop/power cut.
-- Do not diagnose network/API failure without request timeout, disconnected service, or transport evidence.
-- Do not use the physical green light alone as backend proof; require IO feedback or controller logs.
-- Do not merge with generic startup-power precondition failures unless the symptom is system startup, not C-door lock command/readback divergence.
+- Do not replace the lock from the toast alone.
+- Do not call the lock healthy from a green light alone.
+- Do not promote narration to raw feedback evidence.
+- Do not infer the exact second command from a cropped control.
+- Do not call a visible delay a confirmed timeout.
+- Do not diagnose network/API without request or transport evidence.
+- Do not classify a sorting station as an operator workstation from the word
+  `station`.
+- Do not apply M141 EasyBox `V3.1.4` as this pattern's fix without matching
+  causal evidence.
+- Do not claim closure without synchronized same-condition retest evidence.
 
 ### Examples
 
-- `problem-tracking-unknown-pt-0175`: after class-1 E-stop and动力电源 cut, a C-door close operation was issued before E-stop recovery. Video frames show Sort Control System with动力电源 red and class-1 E-stop pink/red; later frames show popup `电磁锁上锁失败`, timestamp `2026-06-16 14:16:44`. Source says the physical lock had succeeded and green light was steady.
+- `problem-tracking-unknown-pt-0175`: current source and a fully reviewed
+  `18.600s` video show OmniSort/M141 context,动力电源 red, class-1 E-stop
+  pink/red, and two `电磁锁上锁失败` notifications at `14:16:37` and
+  `14:16:44`. A bright green local indicator and operator/source statements
+  say the door is already closed. This confirms the divergence pattern only.
 
-- `problem-tracking-unknown-pt-0175`: missing backend command log, PLC/safety IO record, lock wiring/power-domain description, raw feedback bit, and post-fix retest.
+- `problem-tracking-unknown-pt-0175`: command/output/feedback logs, signal map,
+  requirements, versions, root cause, fix, and same-condition acceptance are
+  absent. The ten-second interval to the first toast remains a timeout
+  hypothesis, and the M141 EasyBox branch remains evidence-conditional.
 
 ## Empty Move Gate Up Missed Loading Edge
 
@@ -323,314 +413,422 @@ Knowledge file: `docs/problem-tracking-unknown/knowledge/empty-move-gate-up-miss
 
 ### First Checks
 
-1. Treat as gate/loading timing first.
-   - Previous throw/unload completes.
-   - Robot movement while empty raises the baffle: `BeltGateFSM::Up`, `Gate status set to: UP`.
-   - Next load first lowers the baffle: `Handle::GateDown`, `BeltGateFSM::Down`.
-   - Feeder supplies the parcel during `GateDown`, before `SortHandlingFSM::Loading` is armed.
-2. Compare normal and failed loading order.
-   - Normal: `SortHandlingFSM::Loading` starts before sensor `raw 1, filtered 1`, then transitions through `head -> center -> check`.
-   - Failure: sensor `raw 1, filtered 1` appears before `Loading`, then `Loading -> fault`.
-3. Treat final no-product as a missed-edge symptom.
-   - `handling error, reason 3, sensor a 0, sensor b 0` is the final Loading-state snapshot.
-   - It does not prove the sensor never saw the parcel.
-4. Keep feeder sequencing as a secondary mitigation branch.
-   - If the feeder can send the parcel before Loading is armed, either gate feeder supply or latch pre-Loading occupancy.
-5. Keep hardware branches secondary.
-   - Sensor hardware is not primary when `raw 1, filtered 1` is visible in the failure window.
+- Empty-move policy branch:
+  - previous unload completes;
+  - movement raises the gate although the source says the robot is empty;
+  - stale UP state forces the next load through GateDown.
+- Gate/load barrier branch:
+  - feeder release occurs while GateDown delays Loading;
+  - the required UID-1 edge occurs before load detection is armed.
+- Sensor-state branch:
+  - edge-only logic discards pre-entry occupancy;
+  - UID-to-curtain/A-B mapping or expected direction/order is misunderstood;
+  - initial high is accepted without transaction or stuck-high protection.
+- Hardware branch:
+  - gate mechanism, alignment, blockage, curtain alignment/contamination,
+    wiring, filtering or intermittence.
+  - Complete UP/DOWN events and dynamic UID edges lower, but do not eliminate,
+    these branches.
+- Task/fallback branch:
+  - barcode/order identity, no-item publication and abnormal-outlet command
+    are not joined to one raw-log operation.
+- Build/release branch:
+  - captured app is `2.1.0`, build `May 29 2026 09:49:48`, with blank App
+    commit; fixed code/build and post-fix logs are absent.
 
 ### Evidence
 
-- UI exception screenshot with robot ID, barcode, task type, and occurrence time.
-- Raw robot/NXP log covering the preceding unload/throw, movement, gate up/down, loading start, sensor transitions, and final error.
-- Video or physical observation showing package arrival or abnormal throw direction when available.
-- Firmware/source diff or release note for the baffle logic change.
-- Post-fix retest log proving no empty-move `BeltGateFSM::Up` before the next load, or proving `Loading` captures the sensor edge correctly.
+- Stable join across robot, barcode/order, station, load sequence, UI event,
+  camera and abnormal-outlet command.
+- Complete robot log around previous unload, occupancy, movement, gate UP,
+  GateDown, Loading, every UID edge, terminal A/B and error.
+- Authoritative UID 0/1 to physical curtain and sensor A/B mapping.
+- Source code for empty-move gate policy, feeder/load-arm barrier, entry-state
+  snapshot, edge latch, debounce, direction/order predicate and timeout.
+- Effective build/config for the incident and fixed version, including commit
+  or package identity.
+- Post-fix normal, pre-trigger, stuck-high/foreign-object, no-parcel,
+  reversed/incomplete, repeated-load and recovery results.
 
 ### Exclusions
 
-- Do not diagnose scanner/SKU failure when scan and order task are already accepted.
-- Do not diagnose wave/order allocation first when the case explicitly says the package is in-wave.
-- Do not replace the light curtain only because final `sensor a 0, sensor b 0` is logged; first check whether a valid `raw 1, filtered 1` occurred before `Loading`.
-- Do not split abnormal-outlet throw and load failure into unrelated defects until the baffle/gate timeline is checked.
-- Do not rely on a generic `装货失败` route hit; require the gate-up / gate-down / missed-edge sequence.
+- Do not start with scanner/SKU or wave allocation when scan/task are accepted
+  and the robot timeline exposes the load-state discriminator.
+- Do not replace the light curtain from the no-item popup or final A/B zeros;
+  both UIDs change dynamically in every captured failure.
+- Do not call this a gate motor/CAN failure when UP/DOWN completions are present
+  and no aligned motor/CAN error exists.
+- Do not claim no post-start sensor rise; UID 0 rises in all three faults.
+- Do not assign board-replacement causality without old/new evidence.
+- Do not infer robot, barcode, exact attempt or abnormal outlet from video
+  alone when the endpoint, identity and clock are absent.
+- Do not claim the source fix was merged, deployed, sufficient or release-ready
+  from `已验证通过` without a fixed build and raw adversarial retest.
 
 ### Examples
 
-- `problem-tracking-unknown-pt-0160`: OmniSort baffle robot `K16A40MN` intermittently threw an in-wave parcel to the abnormal outlet and then UI reported `装货时没有检测到商品`. Local log shows `BeltGateFSM::Up`, later `Handle::GateDown`, sensor trigger before `SortHandlingFSM::Loading`, and final `handling error, reason 3, sensor a 0, sensor b 0`. Source resolution prevents movement from raising the baffle when no parcel is on the robot; follow-up says verification passed.
+- `problem-tracking-unknown-pt-0160`: K16A40MN has three captured reason-3
+  faults with UID-1 rises 104-177 ms before Loading during GateDown, versus
+  nine successful controls with UID-1 rises 553-632 ms after Loading. The
+  source attributes the setup to gate-up during empty movement.
 
-- `problem-tracking-unknown-pt-0160`: full decoded video sequence, raw scheduler/order logs, source diff, and post-fix raw log are not local. Treat field verification as source follow-up evidence, not local replay proof.
+- `problem-tracking-unknown-pt-0160`: project/site, operation-level UI/video/
+  log join, physical UID/A-B mapping, direct empty-occupancy proof, code diff,
+  fixed build and post-fix raw regression are missing.
+- The video proves feeder transfer but not the final abnormal outlet.
+- Previous-day mainboard replacement is not established as causal.
 
-## Lift Descend Auxiliary Wheel Derail With Guide Rail Break And Collision
+## Lift Wheel And Guide Containment Failure With Secondary Collision Risk
 
 Knowledge file: `docs/problem-tracking-unknown/knowledge/lift-descend-auxiliary-wheel-derail-guide-rail-break-collision.md`
 
 ### First Checks
 
-1. Treat the auxiliary-wheel/guide-rail constraint as the first branch.
-   - The source explicitly names `层板辅助轮脱轨` and `导向轨道断裂`; start from physical containment before scheduler or robot-motion branches.
-   - Inspect whether the auxiliary wheel is captured in the guide channel across the full descending-end travel.
-   - Check wheel bearing free play, axle retention, bracket deformation, rail lip damage, rail gap, and bolt-row looseness.
-2. Separate primary derailment from secondary collision damage.
-   - The guide rail may have fractured because the wheel escaped first, or it may have loosened/fractured first and then allowed derailment.
-   - Compare fracture surfaces, fresh scrape marks, bent brackets, wheel-edge gouges, and robot impact marks.
-   - Do not treat every damaged part as root cause; mark likely primary/secondary order.
-3. Check alignment and load path.
-   - Inspect layer-board straightness, lift frame squareness, rail parallelism, chain/toothed-belt synchronization, shelf support clearance, and loaded/no-load travel.
-   - Reproduce only after mechanical isolation and guarding; a failed guide path can create repeat collision risk.
-4. Add robot/scheduler branch only after the mechanical failure path is bounded.
-   - The robot collision is operationally important, but current evidence says the layer board had already failed.
-   - Review robot command, occupancy, interlock, E-stop, and position logs to determine whether the robot should have been prevented from entering the failed area.
-5. Keep root cause open without aligned logs and measurements.
-   - Current local media is post-incident and does not show the derailment moment.
-   - Do not conclude wheel wear, rail loose fasteners, assembly misalignment, overload, or control timing without measurements/logs.
+1. Preserve and identify the failed object.
+   - Isolate lift, robot, stored energy, and falling/collision zones before handling or cycling.
+   - Preserve wheel, guide, separate pieces, orientation, fasteners, debris, witness marks, fracture surfaces, and robot marks.
+   - Identify the exact wheel, guide/lip, support, bracket, axle, bearing, fastener, or layer-board feature before assigning cause.
+2. Test wheel-escape-first.
+   - Measure engagement depth, flange/lip overlap, side/vertical clearance, bearing and axle play, bracket compliance, rail gap, and full-stroke minimum capture.
+   - Check misalignment, obstruction, asymmetric load, lateral force, and worn/damaged contact surfaces.
+3. Test guide-failure-first.
+   - Inspect guide/support/fastener loosening, deformation, fracture, hole elongation, preload, assembly stack, material/process condition, and prior repair.
+   - Map fresh versus old surface condition, material transfer, scrape direction, bent geometry, and wheel damage.
+4. Test dual-motor skew and load path.
+   - Correlate left/right motor command, position/encoder, following error, current/torque, speed, alarm, limit, CAN state, layer-board skew, load, and stroke position.
+   - Measure frame squareness, rail parallelism, layer-board flatness, and dual-side height throughout travel.
+5. Resolve collision order and escalation.
+   - The source places robot impact after mechanical failure, but synchronized marks/logs are required to exclude collision-first or collision-amplified damage.
+   - Independently verify how a lift structural fault inhibits robot-zone occupancy, reservation, commands, and motion.
+6. Keep fracture mode open.
+   - Overload, fatigue, installation stress, corrosion, material defect, and secondary impact remain unresolved without preserved macro/micro evidence and load history.
 
 ### Evidence
 
-- Close-up photos of both auxiliary wheels, wheel bearings, axles, brackets, rail lips, rail ends, bolt rows, fracture surfaces, and impact/scrape marks.
-- Measurement of guide rail straightness, rail gap, wheel-to-rail engagement, bracket deformation, fastener torque, frame squareness, and layer-board flatness.
-- Lift controller/driver logs around `2026-05-29 22:02:05`: position, speed, encoder, current/torque, alarms, E-stop, and any limit/interlock state.
-- Robot/RMS/scheduler logs for the collision window: robot ID, command, path, occupancy/interlock state, collision/safety-stop event, and stop reason.
-- Maintenance and assembly history: prior adjustments, rail replacement, fastener witness marks, endurance/load test context, and known tolerance changes.
-- Controlled post-repair retest showing the auxiliary wheel stays captured under loaded and unloaded descending-end travel.
+- As-found close-ups of both wheel/guide interfaces, bearings, axles, brackets, rail lips/ends/supports, fasteners, separate pieces, fracture surfaces, debris, material transfer, scrape direction, and robot marks before cleanup.
+- Drawing/BOM/revision, dimensions, tolerances, rail straightness/parallelism, wheel engagement, side/vertical clearance, bearing play, bracket deformation, frame squareness, layer-board flatness, dual-side height/skew, and fastener torque.
+- Load and context: payload distribution, obstruction/debris, direction, speed, acceleration, stroke position, temperature, endurance cycles, assembly/maintenance history, supplier/lot, prior adjustment, and known-good comparison.
+- Synchronized lift traces around `2026-05-29 22:02:05`: both motor commands, position/encoder, speed, current/torque, following error, alarms, limits, interlocks, safety stop, and CAN state.
+- Robot/RMS/scheduler traces: robot ID, pose/path, command, occupancy/reservation, lift-safe state, collision/bumper event, stop reason, and inhibit timing.
+- Repair record and controlled full-stroke/load/endurance plus robot-zone interlock retest.
 
 ### Exclusions
 
-- Do not route first to scheduler traffic only because a robot collided; source names a mechanical derailment and guide-rail break before the robot impact.
-- Do not diagnose robot localization/path planning as root cause without robot/RMS logs proving the robot entered a healthy lift area incorrectly.
-- Do not diagnose motor, encoder, CAN, or lift software first unless current/torque/position/alarm logs align with the mechanical event.
-- Do not merge with the dust-cover-drop/noise branch; this case involves auxiliary-wheel derailment and guide-rail break, not only cover displacement/noise.
-- Do not call root cause confirmed from post-incident images/video alone; they prove damage context and inspection targets, not the initiating failure.
+- Do not call the held strip the broken guide rail or classify fracture/corrosion/fatigue from the JPEG alone.
+- Do not claim the MOV shows derailment, rail break, powered lift motion, a robot, collision, or shutdown.
+- Do not infer dimensional engagement, alignment, or clearance from oblique media without a fixed datum and measurements.
+- Do not route first to scheduler, localization, robot path, motor, encoder, CAN, or firmware without evidence that precedes mechanical containment loss.
+- Do not accept the source's event order as independently confirmed.
+- Do not merge with `problem-tracking-unknown-pt-0091`, which concerns cover displacement/noise after endurance.
+- Do not call the case repaired or resolved without a documented correction and controlled retest.
 
 ### Examples
 
-- None. `problem-tracking-unknown-pt-0093` confirms a reusable fault-localization pattern and inspection order, but not a final initiating root cause.
+- `problem-tracking-unknown-pt-0093`: current media confirms a post-incident wheel/guide/carriage-like inspection context and a separate held metal strip; it does not confirm the initiating sequence or root cause.
 
-- `problem-tracking-unknown-pt-0093`: `CS002` dual-motor test library reported descending-end lift shelf auxiliary-wheel derailment, guide-rail break, surrounding mechanical damage, and robot collision/stop. Local image and video support the post-incident mechanical area and guide/wheel inspection targets. Missing derailment-moment video, lift/robot logs, measurements, teardown findings, repair action, and retest keep root cause unresolved.
+- `problem-tracking-unknown-pt-0093`: source reports auxiliary-wheel derailment, guide/structure damage, robot collision, and shutdown in CS002. Missing as-found identity/fracture mapping, measurements, synchronized lift/robot traces, repair, and retest keep all causal branches unresolved.
 
-## Lift Module Dust Cover Drop With Noise After Endurance
+## Lift Module Cover-Shift Claim And Noise After Endurance
 
 Knowledge file: `docs/problem-tracking-unknown/knowledge/lift-module-dust-cover-drop-noise-after-endurance.md`
 
 ### First Checks
 
-1. Treat visible cover displacement as the first branch.
-   - A dropped cover can reduce clearance to the moving carriage, belt, roller, side guide, or adjacent frame.
-   - Look for rub marks, polished edges, metallic dust, and sound that appears at the same travel position.
-2. Inspect cover retention and mounting.
-   - Check fastener torque, slotted-hole movement, bracket deformation, side-guide alignment, and whether the cover can be restored to nominal height.
-   - Mark screw/witness positions before and after another endurance run.
-3. Separate endurance/load deformation from assembly looseness.
-   - Compare no-load and `8KG` loaded motion.
-   - Compare cold startup and warmed-up operation after continuous running.
-   - Check whether the cover drops gradually, suddenly, or only under vibration.
-4. Keep motor/electrical diagnosis secondary.
-   - Without driver alarms, current/torque data, audio, or motor-only isolation, visual mechanical displacement is stronger evidence than an electrical fault.
-5. Keep product identity open.
-   - Source product line and project are unknown.
-   - Do not route to Mini/M111 or M145 unless later evidence names that product or shows those case-specific mechanisms.
+1. Preserve the reported pair without assuming causation.
+   - Cover shift and sound change are co-reported after endurance.
+   - They may share one mechanical cause, or be independent/secondary symptoms.
+2. Inspect retention first.
+   - Loose or under-torqued fastener, slotted-mount slip, insufficient clamp, missing retention, or adjacent-joint movement.
+   - Preserve fasteners, slots, witness marks, debris, and as-found geometry before adjustment.
+3. Measure structural geometry.
+   - Bracket/sheet deformation, tolerance stack, thermal growth, or load-induced deflection may change position or dynamic clearance.
+   - Compare fixed-datum left/middle/right values across unloaded/`8KG`, cold/warm, and static/moving states.
+4. Test cover contact.
+   - Inspect carriage, belt, roller, guide, frame, cable, and cover edges through the complete travel envelope.
+   - Require repeatable position-aligned contact, polishing, debris, vibration, or sound evidence.
+5. Keep an independent-noise branch open.
+   - Bearing, roller, belt tracking/tension, guide, carriage, or another moving interface can create the changed sound without cover contact.
+6. Open drive/control branches only from aligned evidence.
+   - Motor, drive, encoder, command, or CAN branches require synchronized current, torque, speed, alarm, state, or trace evidence.
 
 ### Evidence
 
-- Audio or running video before and after the sound change, ideally with load/no-load comparison.
-- Ruler/feeler-gauge measurement of the cover drop at left, middle, and right positions.
-- Close-up photos of cover screws, slots, brackets, side guides, lower cover edge, belt/roller path, and possible rub marks.
-- Lift-module current/torque/speed, driver alarms, CAN/controller logs, and vibration trend around the noisy state.
-- Teardown or A/B test result: reposition/retighten cover, then rerun under `8KG` load and compare noise.
-- Product/project confirmation for the large-version lift module.
+- Full-travel audio/video before and after the sound change, with position, direction, speed, load, temperature, and repeatability.
+- Fixed-datum left/middle/right cover position and minimum-clearance measurements under unloaded/`8KG`, cold/warm, static/moving states.
+- As-found close-ups of fasteners, slots, brackets, witness marks, lower edge, guides, belt/roller/carriage path, polishing, debris, and deformation.
+- Assembly drawing, nominal datum/tolerance, BOM/revision, torque standard, calibrated tool record, maintenance history, and same-revision known-good comparison.
+- Synchronized current, torque, speed, vibration, driver alarm, controller, encoder, and CAN evidence if a drive/control branch is suspected.
+- Teardown result, corrective action, controlled A/B, loaded endurance rerun, and measurable post-repair acceptance evidence.
+- Product line and project identity.
 
 ### Exclusions
 
-- Do not confirm root cause from the annotated image alone; it proves visual displacement, not the sound source.
-- Do not diagnose lift motor, driver, CAN, or encoder first without aligned current, alarm, log, or motor-only isolation evidence.
-- Do not merge with `omnisort.m111.lift_belt_motor_noise_red_blink_no_load` unless `M111`, Xinliu motor red blinking, belt removal, or motor-only squeak evidence appears.
-- Do not merge with `omnisort.m145.throwing_baffle_drive_shaft_scrape` unless throwing mechanism, baffle, drive shaft/roller, or visible scrape marks are present.
-- Do not ignore missing audio/video/logs; keep them as evidence gaps when answering.
+- A red line, arrows, alt text, or unscaled oblique photo is not an independent displacement measurement.
+- Co-occurrence does not prove the cover caused the noise.
+- Improvement after retightening/repositioning does not distinguish vibration loosening, torque-process failure, deformation, or design weakness.
+- Do not diagnose motor, driver, encoder, CAN, or software first without synchronized evidence.
+- Do not merge with M111 lift-belt motor/no-load red-blink, M145 throwing-baffle scrape, Mantis gear/rack wear, or lift auxiliary-wheel derail/guide-rail break branches without their discriminating anchors.
+- Do not assign an official product line from `大版`.
 
 ### Examples
 
-- None. `problem-tracking-unknown-pt-0091` confirms a reusable symptom pattern and first-pass mechanical inspection order, but not final root cause.
+- None. The current image confirms only an annotated inspection region and visible scene geometry, not a measured cover shift or sound source.
 
-- `problem-tracking-unknown-pt-0091`: large-version lift module ran `163h` under `8KG`; sound became louder/changed and stainless dust cover dropped `2-3mm`. Local image supports the displacement annotation. Missing audio/running video, baseline measurement, close-up inspection, logs/current/torque, teardown, final fix, and retest.
+- `problem-tracking-unknown-pt-0091`: source reports `8KG/163h`, changed/louder sound, and `2-3mm` stainless-cover drop. One fully reviewed annotated JPEG lacks scale, baseline, joint/contact detail, and motion/audio. No diagnosis, fix, or retest exists.
 
-## Rail Power Alarm Flood After Power Cut
+## Rail Power Alarm Lifecycle After Power Cut Or Startup
 
 Knowledge file: `docs/problem-tracking-unknown/knowledge/rail-power-alarm-flood-after-power-cut.md`
 
 ### First Checks
 
-1. Confirm expected power state.
-   - If动力电源 is intentionally off for maintenance/test, raw rail-power status may be expected but should be gated or deduplicated.
-   - If rail power should be energized, treat as possible real rail power fault.
-2. Separate true rail fault from transient startup alarm.
-   - True fault: rail supply voltage/current/status remains abnormal after startup stabilization.
-   - Transient: startup sampling occurs before rail power/status debounce is stable, then self-clears.
-   - Alarm-policy defect: repeated polling creates a new event every `30S` during intentional power-off.
-3. Inspect alarm lifecycle.
-   - Check whether backend creates a new alarm row for every poll instead of updating an active alarm.
-   - Check clear/close timing, suppression windows, maintenance mode, and startup grace period.
-4. Verify product/site identity.
-   - Source says `M141-2`; screenshot shows `M123-SITE-2`. Resolve this before assigning project-specific root cause.
-5. Preserve safety behavior.
-   - Suppression/deduplication must not hide real rail power failures after power should be restored.
+1. **Identity and run correlation**
+   - Confirm site, device, controller instance, software revision, clock, and run before merging screenshots, statements, and logs.
+2. **Expected-state gate**
+   - Determine charge-complete, system-started, startup-ready, commanded rail state, operating mode, and intentional-maintenance state.
+3. **Physical rail and IO**
+   - Verify separate voltage/current telemetry and power controls for rail 1/2; localize real low voltage, delayed restoration, wiring, mapping, or hardware faults.
+4. **Trigger persistence**
+   - Check continuous threshold duration, timer reset, startup initialization, hysteresis, and monotonic time.
+5. **Active alarm lifecycle**
+   - Trace one stable alarm key through pending-on, active, acknowledged/dismissed, pending-off, and cleared.
+6. **Duplicate ownership**
+   - Find the first duplicate create across evaluator, concurrent workers, retries, event bus, database, API, and UI rendering.
+7. **Requirement/deployment skew**
+   - Compare field software and configured threshold/clear semantics with the approved requirement revision.
 
 ### Evidence
 
-- Backend alarm/event create/update/clear logs around `2026-06-08 13:44:41` and `2026-06-16 15:39:00`.
-- Rail power supply 1/2 voltage/current/status telemetry around power cut, startup, and self-clear.
-- Startup sequence timing and status debounce rules.
-- Requirement document `SORT设备操作界面新增需求` (`Dga2doPApopCULxHOeaczJpqn8g`).
-- Proof of the stated `30S` reporting interval in backend logs.
-- Product/site confirmation for `M141-2` versus `M123-SITE-2`.
-- Before/after verification showing intentional power-off alarms are deduplicated or gated while real faults still alarm.
+- One correlated site/device/run and authoritative source clock.
+- Rail 1/2 raw voltage/current with exact timestamps and threshold comparisons.
+- Charge-complete, system-started, ready, expected-on, commanded power, and maintenance/mode transitions.
+- Alarm evaluator logs containing timer start/reset, stable alarm key, event ID, and create/update/acknowledge/clear decisions.
+- Database/API rows, message IDs and retry headers, and frontend request/render evidence for the same key and window.
+- Deployed software/configuration and requirement revisions.
+- Before/after acceptance results for startup, real low rail, intentional off, threshold chatter, popup close, recovery, process restart, reconnect, and retry.
 
 ### Exclusions
 
-- Do not suppress alarms when rail power is expected to be energized and remains abnormal after a grace period.
-- Do not classify as confirmed hardware failure from the screenshot alone.
-- Do not diagnose scheduler queue, CAN, or network from the UI event text alone.
-- Do not treat `174085` as the count caused by this issue; it only proves the event table is large.
-- Do not assign to M141 or M123 project until source/screenshot identity conflict is resolved.
+- Repeated UI rows do not prove repeated physical faults or identify the producing layer.
+- An auto-cleared alarm does not prove a false alarm; the condition may have recovered.
+- Popup close is not alarm clear.
+- A large event-table total is not the count of one alarm type.
+- Do not interpret a persistence threshold as an emission cadence.
+- Do not merge evidence from different sites or runs without correlation.
+- Do not suppress a fault when the system authoritatively declares the rail expected-on.
+- Do not assign scheduler, network, embedded, hardware, database, or frontend ownership from alarm text alone.
 
 ### Examples
 
-- None yet. `problem-tracking-unknown-pt-0163` establishes the alarm lifecycle triage path, but root cause remains unresolved without backend alarm logs and rail telemetry.
+- A reviewed OmniSort requirement defines separate rail 1/2 telemetry, alarm trigger only after rail voltage remains `<=25V` for more than 30 seconds after charging completes and the system starts, popup close without direct alarm clear, continued operation after alarm, and automatic clear only after voltage remains normal for 30 seconds.
 
-- `problem-tracking-unknown-pt-0163`: source reports M141-2 probabilistically raises `导轨供电电源1、2异常` after动力电切断 and startup, then self-closes; screenshots show rail power 1/2 alarms and dense event rows. Missing backend logs, rail telemetry, requirement doc, and site identity resolution keep cause unconfirmed.
+- Field evidence can show simultaneous rail 1/2 rows and a later burst of multiple rows per second while the source describes a fixed interval. Without one correlated site/run, raw telemetry, alarm IDs, evaluator decisions, and deployed revision, this supports lifecycle and duplicate-ownership checks but not a hardware or software root cause.
 
-## RMS Robot Message Delay And Carrier-Loss Collision
+## RMS Status Visibility, Carrier Flap, And Ant Collision
 
 Knowledge file: `docs/problem-tracking-unknown/knowledge/rms-robot-message-delay-network-carrier-collision.md`
 
 ### First Checks
 
-1. Physical collision branch.
-   - Confirm collision from source report, video, position map, bumper, or E-stop evidence.
-   - In `pt-0105`, source reports `J37A78` collision followed by `J37A75` hitting `J37A72`.
-2. Robot safety-reaction branch.
-   - `MOVE_SAFETY_STOP#REAR_BUMPER` and `ESTOP_TRIGGERED` confirm a safety stop, but do not explain why the robot reached the conflict state.
-3. Scheduler/command-latency branch.
-   - Compare RMS command send time with robot `PROCESSING` and failure time.
-   - If the send-to-processing gap exceeds the expected move duration, treat stale/delayed command execution or delayed feedback as a primary branch.
-4. Shared communication branch.
-   - If several robots show `command leave time is too long`, widen from one robot to RMS processing, broker/transport, host NIC, switch/AP, and robot gateway.
-5. Network carrier branch.
-   - If `Lost carrier` / `Gained carrier` brackets the command-delay window, keep network-infra high priority until logs prove that link is unrelated.
-6. Path planning branch.
-   - Investigate reservations, locks, and geometry after latency evidence is accounted for; do not start with path tuning when the main anomaly is delayed command processing.
+1. Clock and identity branch.
+   - Normalize UTC payload, local UI, carrier, and video clocks.
+   - Require event-valid mapping between dynamic A-labels and physical J-labels.
+2. Physical collision branch.
+   - Establish initiator, orientation, contact side, final geometry, and whether contact is visible or only source-reported.
+   - Bumper/E-stop proves a safety reaction, not the initiating mechanism.
+3. Command/status lifecycle branch.
+   - Compare scheduler send, robot receive, physical movement, status publish, and consumer receive separately.
+   - Near-simultaneous `PROCESSING -> COMPLETE_FAILURE` may indicate late/coalesced visibility or immediate safety stop; it does not prove a complete move in that interval.
+4. Fleet scheduler/work-queue branch.
+   - For `leave time is too long`, inspect the preceding command, planned leave, actual leave, queue ownership, and reservation state.
+   - Multiple warned robots widen the scope but do not identify wire transit.
+5. Network path branch.
+   - Map the carrier-flapping interface to AP/switch/broker/RMS/robot paths.
+   - Correlate link state with ping, pcap, MQTT, broker, and consumer timestamps before assigning ownership.
+6. Traffic-safety branch.
+   - During stale or missing state, reservations should remain occupied and conflicting followers should be held.
+   - A network or status delay does not by itself explain why a physical conflict was admitted.
+7. Robot-local branch.
+   - Inspect command receive, motion/localization, bumper/E-stop, controller state, and status publish.
 
 ### Evidence
 
-- Full RMS/task logs for all involved robots from at least 30 s before to 60 s after collision.
-- Robot-side logs for command receive time, motion start, bumper, E-stop, localization, and cancellation state.
-- Network path logs for RMS host, robot AP/switch, broker, and robot gateway.
-- Position/traffic reservations around the named collision points.
-- Video or whiteboard export with readable robot IDs/positions.
-- Post-fix retest or network remediation record.
+Closure requires the event-time logs, topology, packet/consumer timestamps,
+identity mapping, synchronized media, and bounded post-remediation replay listed
+above. Until those artifacts are available, retain the causal and release gaps.
 
 ### Exclusions
 
-- Do not diagnose bumper hardware first when command delay and multi-robot leave-time warnings are visible.
-- Do not diagnose one robot controller first when several robots show command leave-time warnings in the same interval.
-- Do not diagnose path geometry first when the command is short and the main anomaly is delayed execution/feedback.
-- Do not infer robot IDs from unlabeled video frames.
-- Do not ignore `Lost carrier` as unrelated until network path evidence proves it is outside the command route or outside the delay window.
+- Do not call `leave time` a wire-latency metric without field semantics and packet/consumer timestamps.
+- Do not call C111 NIC, switch, AP, broker, or robot network the root cause from carrier overlap alone.
+- Do not present A3772 as J37A78 without mapping evidence.
+- Do not use a theoretical move duration as the measured normal duration of the full command/status lifecycle.
+- Do not infer collision order from unreadable or occluded monitoring frames.
+- Do not stop at a network explanation; verify scheduler reservation and follower-admission safety.
+- Do not claim remediation or release readiness when the source solution section and post-fix replay are absent.
 
 ### Examples
 
-- `problem-tracking-unknown-pt-0105`: RMS sends `A3772` from `(7000,12000)` to `(8000,12000)` at `14:27:34.767`; source says the 1000 mm move should take about `3.162s`. Robot status appears as `PROCESSING` around `14:27:43` and `COMPLETE_FAILURE` around `14:27:44` with rear-bumper safety stop and E-stop. Same-window screenshot shows multiple robots with `command leave time is too long`; host `C111` logs `enp2s0` carrier loss at `14:27:28`, DHCPv6 lease loss at `14:27:29`, and carrier recovery at `14:27:38`.
+In `problem-tracking-unknown-pt-0105`:
 
-- `problem-tracking-unknown-pt-0105`: no raw RMS bundle, robot-side A3772 motion/bumper logs, AP/switch/broker logs, whiteboard export, decoded position map, or post-fix retest is local. The exact component causing the delay remains unproven.
+- C111 `enp2s0` is source-recorded down at local `14:27:28`, loses its DHCPv6 lease at `14:27:29`, and regains carrier at `14:27:38`.
+- RMS sends A3772 command-label-1 at local `14:27:34.767`, during that carrier-down interval.
+- A3772 status payload is `PROCESSING` at `06:27:43.949Z` and `COMPLETE_FAILURE` at `06:27:43.980Z`, a 31ms status interval, with rear-bumper safety stop and E-stop.
+- Derived boundaries are exact: command send to `PROCESSING` visibility is `9.182s`; carrier regain to `PROCESSING` visibility is `5.949s`; `PROCESSING` to failure visibility is `0.031s` / `31ms`. The first two remain aggregate visibility/lifecycle intervals, not measured wire transit.
+- The reviewed video shows an unlabeled Ant starting toward the left foreground around local `14:27:42.8`; contact and identity are occluded.
+- Twelve event-window `leave time is too long` rows span A2055, A2046, A2044, and A3769, with about `2.286-11.856s` values.
+- A source-authored whiteboard labels the next-day photographed lineup left-to-right as J37A72, J37A75, and J37A78.
 
-## Startup Power Absent Delayed Prompt
+This proves temporal correlation and delayed/stale visibility risk. It does not distinguish command delivery, scheduler queueing, robot execution, or status-return delay, and it does not prove that C111 `enp2s0` is on the robot path.
+
+- The pt-0105 collision chain remains source-reported because contact and robot identities are occluded in the reviewed video.
+- The exact owner of the 9.182s send-to-`PROCESSING` visibility interval remains unresolved without robot, broker, and consumer timestamps.
+- The relevance of C111 `enp2s0` remains unresolved without event-time topology or packet-path evidence.
+- Root cause, remediation, replay behavior, and recurrence status remain unknown because the source solution section is empty.
+
+## OmniSort Startup Power Precondition And Delayed Feedback
 
 Knowledge file: `docs/problem-tracking-unknown/knowledge/startup-power-absent-delayed-prompt.md`
 
 ### First Checks
 
-1. Confirm power state before startup.
-   - In `problem-tracking-unknown-pt-0172`, screenshot time is `2026-06-12 15:15:53`.
-   - Sort Control System overview shows station `M137-SITE-1`, `动力电源` red, `启动` green, and command state `开机中`.
-2. Check whether invalid startup was accepted.
-   - If动力电源 is red, the startup button/API should block immediately or return a specific no-power response.
-   - Entering `开机中` means the command likely passed the first gate.
-3. Separate precondition failure from downstream timeout.
-   - A delayed `请检查机器人电源状态` message is late failure feedback.
-   - It does not prove the startup path handled the missing-power precondition correctly.
-4. Verify both UI and backend gates.
-   - Frontend button disabled state prevents accidental clicks, but backend startup API still needs the same power-state validation.
-5. Keep the source of power state explicit.
-   - Determine whether `动力电源` comes from IO, CAN/EasyBox/gateway, cached state, or frontend display state before assigning implementation root cause.
+1. **Define the startup contract.**
+   - Name every required predicate, authoritative producer, acceptable age,
+     unknown-state policy, blocker priority, response code/message, and timing
+     SLO.
+   - “Immediate” is a requirement intent until the product SLO is explicit.
+2. **Capture one state vector.**
+   - Record raw动力电源, rail voltage/current, controller, feeder, E-stop,
+     robot readiness, mode, sample timestamps/versions, quality, and expected
+     state on one clock.
+   - A red UI indicator is display evidence, not raw IO proof.
+3. **Trace the transaction.**
+   - Correlate UI intent, request ID, API receipt, authoritative snapshot,
+     guard evaluation, acceptance/rejection, state transition, side effects,
+     timeout/cancellation, terminal response, and rendered state.
+   - A screenshot of `开机中` does not prove clickability or backend
+     acceptance.
+4. **Separate UI and backend gates.**
+   - UI disabled state reduces operator error.
+   - The backend is authoritative and must reject direct, replayed, or stale
+     requests before entering STARTING or issuing effects when a required
+     predicate is absent/unknown.
+5. **Test freshness and TOCTOU.**
+   - Validate from one fresh/versioned snapshot rather than a previously
+     rendered value.
+   - Distinguish power absent before request from power lost after acceptance.
+     The latter requires a safe abort and a different terminal reason.
+6. **Test reason selection.**
+   - When power, E-stop, controller, feeder, or robot readiness are invalid
+     together, return a deterministic primary reason or complete blocker set.
+   - Do not allow a downstream generic timeout to mask an already-known
+     precondition.
+7. **Localize state incoherence.**
+   - Red动力电源 together with nonzero rail V/I or green controller/feeder may
+     represent different power domains, stale samples, mapping defects, or
+     valid independent signals.
+   - Prove topology, source, sample time, and consumer before assigning
+     frontend, backend, cache, gateway, PLC/EasyBox, wiring, or hardware cause.
+8. **Close with a matrix, not one happy path.**
+   - Prove fail-fast rejection, safe mid-start abort, restored-power startup,
+     repeatability, idempotency, and rendered/backend convergence.
 
 ### Evidence
 
-- Frontend event trace around button click and disabled-state calculation.
-- Backend startup API request/response and state-machine logs.
-- Power-status source trace: IO/CAN/EasyBox/gateway/raw telemetry and cache age.
-- Alarm/event table row for the delayed final error.
-- Post-fix retest showing immediate failure when动力电源 is absent and normal startup when power is restored.
+- UI event/disabled-state trace with click time, request ID, rendered state, and
+  source build.
+- Startup API request/response and backend guard/state-machine logs.
+- Raw动力电源 and related PLC/EasyBox/IO/CAN/gateway samples with timestamp,
+  version, quality, cache age, and topology.
+- Orchestrator timer, cancellation, side-effect, terminal-reason, and
+  idempotency records.
+- Event/popup record for the reported generic message.
+- Product requirement for predicates, reason priority, exact response, and
+  latency SLO.
+- Code diff, deployed identity, configuration, and repeated acceptance results.
 
 ### Exclusions
 
-- Exclude repeated rail-power alarm lifecycle unless `导轨供电电源1/2异常` event floods are present.
-- Exclude robot discovery/MQTT root cause unless startup failure is dominated by missing robot discovery or heartbeat logs.
-- Exclude hardware fault as the main issue when the test deliberately cut power and the product expectation is immediate no-power feedback.
-- Do not finalize product/project assignment from Sort Control System screenshot alone.
+- Do not claim the control was clicked/clickable or the API accepted from a
+  screenshot alone.
+- Do not claim a 606-second click or error delay from page time and
+  `开始时间` alone.
+- Do not treat a red indicator as raw IO or identify implementation ownership
+  from color.
+- Do not treat nonzero rail V/I as proof that the required动力电源 predicate
+  was valid; first map the domains.
+- Do not diagnose intentional power absence as a spontaneous hardware failure.
+- Do not exclude signal-acquisition hardware, wiring, PLC/EasyBox, or gateway
+  until raw samples and topology are available.
+- Keep repeated rail-power alarm lifecycle, pause/reboot readiness, door-lock
+  E-stop divergence, and shutdown completion gates on separate routes.
+- Do not claim a fix without deployed identity and the full acceptance matrix.
 
 ### Examples
 
-- `problem-tracking-unknown-pt-0172`: source says startup can be clicked while动力电源 is cut off and only tens of seconds later reports `请检查机器人电源状态`. Screenshot shows `动力电源` red and `开机中` on Sort Control System at `2026-06-12 15:15:53`, station `M137-SITE-1`.
+- **pt-0172:** current source says startup remained clickable after an
+  intentional动力电源 cut and later produced a generic power-state message.
+  The M137 Sort Control System frame at `15:15:53` shows red动力电源,
+  green `启动`, `开机中`, displayed `开始时间 15:05:47`,
+  `57.71V/4.9A`, and four gray/`初始化` robots.
 
-- `problem-tracking-unknown-pt-0172`: exact implementation root cause is unknown because no frontend/backend logs, startup API trace, power-source telemetry, delayed error screenshot, code diff, or post-fix retest is local.
+- **pt-0172:** the click/API path, exact timing, `开始时间` semantics, raw
+  power signal, state freshness, power-domain mapping, side effects, blocker
+  priority, implementation, repair, and retest are unavailable.
 
-## System Pause Manual Robot Reboot Heartbeat Gate
+## Pause/Power-Cycle/Resume Robot Readiness Gate
 
 Knowledge file: `docs/problem-tracking-unknown/knowledge/system-pause-manual-robot-reboot-heartbeat-gate.md`
 
 ### First Checks
 
-1. Confirm the pause/manual-reboot precondition.
-   - Manual robot power cycle occurs while the system is paused.
-   - Resume happens after the robot indicator light turns green.
-   - Do not treat this as an unexplained reboot until logs contradict the operator step.
-2. Confirm late command timeout.
-   - Screenshot shows robot `K16A36MN`.
-   - Error is `END CMD TIMEOUT ERROR`.
-   - Message includes `seq: 148033` and `timeout: 600s`.
-   - Occurrence time is `2026-06-11 11:37:09`, about five minutes after the reported event window.
-3. Inspect heartbeat/offline detection.
-   - Source solution uses robot `HEALTH_EVENT` as heartbeat.
-   - Expected heartbeat cadence: every 3 seconds.
-   - Loss threshold: no heartbeat within 9 seconds means heartbeat lost.
-   - Operator should receive a popup and acknowledge it.
-4. Inspect startup/resume gates.
-   - Final startup procedure: check heartbeat, check voltage, remove robot reboot step, release emergency stop, check state `IDLE`.
-   - Green light alone is not sufficient readiness proof.
-5. Decide reconnect policy.
-   - Source follow-up says robot reconnection is intentionally not developed for this scenario.
-   - Operational recovery is reboot or contact development if this unsupported operation causes failure.
+1. Establish the intentional operation timeline.
+   - Record pause, robot power-off/on, green indication, resume, package arrival, command creation, and first alarm.
+   - Do not relabel an intentional power cycle as an unexplained reboot.
+2. Prove robot runtime readiness beyond LED color.
+   - Require boot completion, acceptable voltage, fresh heartbeat, `IDLE`, session/command-channel readiness, and scheduler-online state.
+3. Trace heartbeat end to end.
+   - Align robot-emitted `HEALTH_EVENT`, network/session transport, scheduler last-seen state, offline transition, and UI alert.
+   - Verify configured cadence and loss threshold instead of inferring them from documentation.
+4. Inspect pause/resume gating.
+   - Determine whether power cycling invalidates stale online/readiness state.
+   - Block queued and new package commands until fresh post-reboot readiness checks pass.
+5. Trace the command lifecycle.
+   - Preserve command ID, type, target layer, create/dispatch/ack/end times, timeout configuration, and final error.
+   - Resolve narrative elapsed time separately from displayed timeout configuration.
+6. Verify alert and recovery behavior.
+   - Check detection time, operator notification, acknowledgement, task suppression, recovery action, and state after recovery.
+7. Separate transport/process alternatives.
+   - Robot boot/process, power, AP/network/MQTT, scheduler session, stale cache/state, and command-channel loss can all suppress heartbeat or readiness.
+8. Verify policy and regression closure.
+   - Exercise normal, pause-only, power-cycle-only, combined pause/power-cycle/resume, restart, and repeated-cycle paths under the supported reconnect policy.
 
 ### Evidence
 
-- Robot heartbeat history before pause, during manual power cycle, after reboot, and after resume.
-- Scheduler command logs for `seq: 148033`, including creation time, command type, target layer, and timeout path.
-- Robot NXP/system logs proving reboot/reconnect lifecycle.
-- UI event logs showing whether pre-fix heartbeat/offline warning was absent.
-- Post-fix retest showing the heartbeat-lost popup appears within the 9-second threshold.
+- Exact pause, power-off/on, green-indicator, resume, package-arrival, command-create, and first-alarm timestamps.
+- Raw `HEALTH_EVENT` send/receive history, scheduler last-seen state, offline transition, configured cadence, and threshold implementation.
+- Robot boot/NXP logs, voltage, `IDLE`, session/reconnect, MQTT/network, and command-channel state.
+- Scheduler records for the affected command: type, target, create/dispatch/ack/end times and timeout calculation.
+- UI event history before and after the change, including alert details, acknowledgement, task suppression, and recovery.
+- Post-change reproduction across normal, pause-only, power-cycle-only, combined, restart, and repeated-cycle paths.
 
 ### Exclusions
 
-- Do not diagnose physical receiving failure before proving the robot is online, heartbeating, powered, and `IDLE` after resume.
-- Do not treat green indicator light as equivalent to scheduler command readiness.
-- Do not diagnose unexplained robot reboot/power instability when the operator intentionally power-cycled the robot.
-- Do not route to `QUEUE RESET` unless logs show queue reset or task lock failure; this case's visible symptom is robot heartbeat/offline and command timeout.
-- Do not assume automatic reconnect is expected; this case's final decision explicitly does not develop robot reconnect for this unsupported operation.
+- Do not treat intentional power cycling as spontaneous reboot or power instability.
+- Do not equate green indication with heartbeat, scheduler-online, `IDLE`, or command readiness.
+- Do not diagnose physical receiving mechanics before proving online/readiness and command dispatch.
+- Do not call heartbeat loss the confirmed command-timeout root cause without aligned robot, transport, scheduler, and command logs.
+- Do not route to network/AP/MQTT first without transport or multi-robot evidence.
+- Do not infer actual elapsed time from `timeout: 600s`; correlate command creation and timeout semantics.
+- Do not claim the 3s/9s gate, task block, acknowledgement, or post-change success from a heartbeat-loss summary row alone.
+- Do not assume automatic reconnect is required when the recorded product decision excludes it.
+- Read timestamps from original pixels; generated descriptions may confuse popup occurrence and screenshot-header times.
 
 ### Examples
 
-- `problem-tracking-unknown-pt-0153`: during system pause, an operator manually powered a robot off for about 3 seconds and powered it on again. After the robot indicator became green and the system was resumed, the UI initially had no error. When a parcel reached the affected layer, the robot did not receive it; screenshot later shows `END CMD TIMEOUT ERROR` for `K16A36MN`, `seq: 148033`, `timeout: 600s`. Final solution adds `HEALTH_EVENT` heartbeat detection with a 3-second cadence and 9-second missing-heartbeat threshold.
+- A later popup records `END CMD TIMEOUT ERROR` for `K16A36MN`, `seq: 148033`, `timeout: 600s`, occurrence `11:37:09`. A separate later UI row records robot offline due to heartbeat loss. Together they justify readiness/heartbeat gating as the first diagnostic path, but do not establish causal linkage or post-change success.
 
-- `problem-tracking-unknown-pt-0153`: no raw heartbeat logs, scheduler command logs, robot reboot logs, exact target layer, or post-fix retest logs are local.
+- Exact operation and command timestamps, heartbeat samples, threshold enforcement, robot/session state, command lifecycle, product identity, reconnect requirement, and post-change reproduction remain unknown.
 
 ## System Reset Queue Lock Race Produces QUEUE RESET
 
@@ -638,150 +836,178 @@ Knowledge file: `docs/problem-tracking-unknown/knowledge/system-reset-queue-lock
 
 ### First Checks
 
-1. Treat as reset-vs-queue-lock timing first.
-   - `problem-tracking-unknown-pt-0176`: mains power was manually disconnected at about `15:54`, then reconnected.
-   - Source analysis says system reset clears queue data.
-   - If a task is being pushed into the queue for lock operation during reset, lock failure can report `QUEUE RESET`.
-2. Separate test-task alarm policy from production behavior.
-   - Source resolution: suppress alarm information for test tasks to avoid misunderstanding.
-   - This is valid only when the task is confirmed as a test task and the reset/power-cut action is intentional.
-3. Production branch remains actionable.
-   - If `QUEUE RESET` appears without a deliberate reset/power-cut window, investigate queue persistence, task lifecycle, scheduler restart, duplicate lock attempts, and order-state recovery.
-4. Exclude unrelated domains.
-   - This evidence is not a CAN failure by itself.
-   - Do not route to network/AP merely because generic text contains `impact` or UI context.
+1. Intentional reset overlaps a test-order enqueue/lock.
+   - Source claims queue clear interrupts the in-flight lock.
+   - UI shows a queue-reset alarm and test-order retry action.
+2. Recovery succeeds but alarm policy is not test-aware.
+   - A deliberate test may require cancellation/retry rather than a production
+     exception popup.
+3. Recovery is incomplete.
+   - Orphan locks, duplicate tasks, stale rows, missing work, or non-idempotent
+     retry can remain after restart.
+4. Production queue failure.
+   - Without intentional reset evidence, inspect persistence, scheduler restart,
+     lifecycle races, duplicate locks, and cross-service state.
+5. Unrelated domains.
+   - CAN and network faults need aligned protocol or connectivity evidence.
 
 ### Evidence
 
-- Reset/power-cut timestamp and system startup/reset log.
-- Queue clear event and task enqueue/lock attempt log around the same window.
-- Task/order ID and whether it is a test task or production task.
-- UI alarm screenshot or frontend log with exact `QUEUE RESET` timestamp.
-- Post-change verification showing only confirmed test-task reset alarms are suppressed/downgraded.
+- Same-window reset, queue, task, lock, scheduler, and persistence logs.
+- Stable task/order ID plus authoritative test/production classification.
+- Before/after queue and lock snapshots and retry result.
+- Alarm-policy implementation diff and retained audit event.
+- Controlled validation for intentional test reset and production failure paths.
 
 ### Exclusions
 
-- Do not diagnose CAN fault without heartbeat, SDO, NMT, or bus-error evidence in the same timestamp window.
-- Do not diagnose network/AP fault without real disconnect, MQTT, ping, AP roaming, or service-communication evidence.
-- Do not suppress production `QUEUE RESET` without proving intentional reset and test-task context.
-- Do not use the screenshot alone to prove backend queue clear or lock timing; require logs for confirmation.
-- Do not treat every reset-recovered queue alarm as harmless; repeated production alarms need scheduler/queue recovery analysis.
+- Do not use the screenshot alone to prove queue clear, lock overlap, or root cause.
+- Do not globally suppress `QUEUE RESET` by message string.
+- Do not use `RETRY CREATE TEST ORDER` as proof of backend task classification.
+- Do not call recovery complete without queue/lock/task reconciliation.
+- Do not treat the 31m58s event-to-header difference as reset duration.
+- Do not diagnose CAN without heartbeat, SDO, NMT, or bus-error evidence.
+- Do not diagnose network/AP without disconnect, MQTT, ping, roaming, or
+  service-communication evidence.
+- Do not assign a product line or project from the visible `M141` marker alone.
 
 ### Examples
 
-- `problem-tracking-unknown-pt-0176`: during shuttle-mode self-run, incoming mains power was manually disconnected at about `15:54` and later reconnected. UI showed `异常：QUEUE RESET`, timestamp `2026-06-17 15:54:06`. Source analysis says reset clears queue data; when task queue locking is in progress, reset-caused lock failure reports this error. Resolution is to suppress alarm information for test tasks.
+- `problem-tracking-unknown-pt-0176`: revision 91 and its original screenshot
+  confirm a `QUEUE RESET` event at `15:54:06` with a test-order retry action after
+  the source-described deliberate mains cut. They do not confirm backend queue
+  clear, lock overlap, or recovery consistency.
 
-- `problem-tracking-unknown-pt-0176`: missing backend queue logs, reset logs, exact task/order ID, product/project confirmation, and post-change validation.
+- `problem-tracking-unknown-pt-0176`: reset/queue/lock logs, task identity/type,
+  recovery reconciliation, implementation diff, production-path validation,
+  product line, and project remain unavailable.
 
-## WCS Offline Update Wrong Frontend And Missing Git Info
+## OmniSort WCS Offline Update Artifact Identity And Version Metadata
 
 Knowledge file: `docs/problem-tracking-unknown/knowledge/wcs-offline-update-wrong-frontend-git-info-missing.md`
 
 ### First Checks
 
-1. Validate artifact/project identity before trusting update success.
-   - In `problem-tracking-unknown-pt-0054`, source analysis says the update
-     script judged the project incorrectly and updated RCS frontend instead of
-     WCS frontend.
-   - Video evidence shows Jenkins `Azure_OmniSortWCSFrontend`, but the terminal
-     copies `release-v2-d2eb5fd5-rcs-frontend.update.run` to
-     `deployer@10.0.64.108`.
-2. Compare visible version with deployment provenance.
-   - Jenkins console shows `release-v2` and commit/package `d2eb5fd5`.
-   - Sort-WCS service-status frame shows version
-     `refs/tags/v12.0.0-31-ga37dcc4d`.
-   - A mismatch should route to artifact selection, package metadata, and
-     deployment target checks before UI-only debugging.
-3. Diagnose service-status blank page separately.
-   - Source resolution says WCS backend update lacked `git_info.json`, causing
-     the `服务状态` API to error and the page to fail.
-   - Video shows `/pda` can load while `/server-status` becomes blank, so this
-     is not necessarily a whole frontend unreachable problem.
-4. Preserve product ownership uncertainty.
-   - Source metadata says OmniFlow, while inspected artifacts say Sort-WCS /
-     Azure_OmniSort WCS.
-   - Keep this branch in `problem-tracking-unknown` until product/project
-     ownership is confirmed.
+1. **Requested identity is ambiguous or lost.**
+   - Capture product, project, component, layer, repository, branch/tag, commit,
+     package type, target host, and deployment directory as one intended tuple.
+   - In the reviewed case, the CI context is OmniSort WCS frontend:
+     `Azure_OmniSortWCSFrontend`, repository
+     `OmniSortApplication/_git/wcs-frontend`, `APP_NAME=hc_sort_wcs`, branch
+     `release-v2`, commit `d2eb5fd5`, and `OFFLINE=yes`.
+2. **Build output belongs to the wrong component.**
+   - The same WCS frontend workspace emits
+     `release-v2-d2eb5fd5-rcs-frontend.update.run` and the corresponding tarball.
+   - This is a confirmed identity mismatch before transfer or activation.
+3. **Deployment succeeds for the wrong artifact.**
+   - The reviewed target receives and executes the RCS frontend package, then
+     prints `前端更新完成: rcs-frontend d2eb5fd5`.
+   - The success line proves that script path completed; it does not prove the
+     requested WCS frontend was updated.
+4. **Version comparison mixes component ownership.**
+   - Sort-WCS `/server-status` displays
+     `refs/tags/v12.0.0-31-ga37dcc4d` after the wrong frontend deployment.
+   - Establish whether a displayed value belongs to frontend, backend, API, or
+     package metadata before comparing it with a build commit. A frontend commit
+     and a backend-owned version field are not a valid like-for-like check.
+5. **Service-status metadata pipeline fails.**
+   - A second recording proves `/pda` loads and `/server-status` remains blank.
+   - The source says the WCS backend package omitted `git_info.json`, making the
+     service-status API fail. That causal explanation is a source claim because
+     no package listing, deployed file check, API response, browser console, or
+     backend log is available.
+6. **Verification reports closure without proving both failures are fixed.**
+   - Validate intended artifact identity and service-status behavior separately.
+   - A healthy route, green CI job, or source statement that verification passed
+     cannot substitute for component-specific package and endpoint checks.
 
 ### Evidence
 
-- Jenkins job configuration and full console log for the failed update.
-- Offline update script source or patch showing the project-selection bug.
-- Package directory listing before deployment proving which artifact was copied.
-- Browser console/network trace and backend API log for `/server-status`.
-- Deployed filesystem evidence showing `git_info.json` missing before the fix
-  and present after the fix.
-- Post-fix verification log/video showing the intended WCS package and healthy
-  service-status page.
+- Intended deployment tuple and owner for every field.
+- Jenkins job configuration, build parameters, and raw console output.
+- Offline-update script source plus the exact WCS/RCS selection fix.
+- Generated package manifest, hashes, and unpacked before/after contents.
+- Target-side received hash, extracted payload, running identity, and rollback
+  state.
+- Version-field ownership contract and component-specific provenance.
+- Browser network/console output and backend service-status API logs.
+- Independent post-fix package, route, API, and version verification.
 
 ### Exclusions
 
-- Exclude generic browser cache as primary cause while package/project mismatch
-  evidence exists.
-- Exclude whole-site frontend failure when pages such as `/pda` load and only
-  `/server-status` is blank.
-- Exclude robot/device/network root causes unless service reachability, ping,
-  backend availability, or device logs independently point there.
-- Exclude product-line reassignment from metadata alone; preserve
-  problem-tracking-unknown when source metadata and inspected Sort-WCS evidence
-  disagree.
+- Do not start with browser cache while the build/deploy chain contains a
+  confirmed WCS-to-RCS artifact mismatch.
+- Do not infer a whole-site or network outage when `/pda` loads in the same
+  application session.
+- Do not compare a frontend commit with a backend-owned version field unless the
+  ownership contract proves they should match.
+- Do not use `git_info.json` visible in a frontend CI workspace as proof that a
+  backend package or deployed backend contains it.
+- Do not treat Jenkins green, `scp` success, executable permission, or a generic
+  update-success line as proof of the requested component.
+- Do not call the repair verified without the script diff, package/deployment
+  evidence, endpoint result, and component-specific version check.
 
 ### Examples
 
-- `problem-tracking-unknown-pt-0054`: CS003/WCS offline update showed page
-  version mismatch. Source analysis says the script updated RCS frontend
-  instead of WCS frontend; video shows Jenkins WCS frontend context but terminal
-  copy of `rcs-frontend.update.run`. After a later update, `/server-status`
-  became blank; source resolution says WCS backend package lacked
-  `git_info.json`, causing service-status API failure.
+- `problem-tracking-unknown-pt-0054`: an OmniSort WCS frontend job with
+  `APP_NAME=hc_sort_wcs`, `release-v2`, and `d2eb5fd5` generated, transferred,
+  executed, and reported success for `rcs-frontend`; a later recording shows
+  `/pda` working and `/server-status` blank.
 
-- `problem-tracking-unknown-pt-0054`: no Jenkins configuration, script diff,
-  backend API error log, deployed package listing, or post-fix verification
-  artifact is local.
+- `problem-tracking-unknown-pt-0054`: the exact project-selection code defect,
+  version-field ownership, backend `git_info.json` omission, API failure, final
+  fixes, and post-fix verification remain unavailable.
 
-## WMS mult-led Color Override Ignored
+## WMS mult-led Color Accepted But Not Applied
 
 Knowledge file: `docs/problem-tracking-unknown/knowledge/wms-mult-led-color-override-ignored.md`
 
 ### First Checks
 
-1. Confirm request success is not command correctness.
-   - Video frame shows a successful response for `/wms/common/mult-led`.
-   - HTTP 200 only proves request handling, not the final light command color.
-2. Confirm physical symptom.
-   - Video frames show multiple wall light strips lit green after the request; only a small segment appears red/non-green.
-   - This is wrong-color behavior, not total light-strip outage.
-3. Inspect version/config context.
-   - Source says M123 installed M131 version.
-   - Check whether the version changes WMS color constants, wall layout, actuator mode, or full-box override behavior.
-4. Inspect actuator color resolution code.
-   - Screenshot shows the relevant branch under `businessInstance.isActuator && !throwFail`.
-   - It sets `twinkle = isTwinkleByWms`.
-   - The visible color path includes `isColorByWms || colorInfo.DOWN`.
-   - Full-box override can set color to `colorInfo.FULL`.
-5. Confirm generated device command.
-   - Compare request `color`, resolved runtime `color` / `_color_`, and actual payload sent to WLED/HLED controller.
+1. Resolve request identity and target semantics.
+   - Record actual `systemId`, `wallId`, `index`, color enum, `isTwinkle`, and target physical segment.
+   - Do not use unresolved client templates as final request evidence.
+2. Separate API acceptance from output correctness.
+   - HTTP 200 and `success: true` show handler acceptance only.
+   - Continue through runtime resolution, command generation, controller acknowledgement, and physical output.
+3. Compare input and parallel color-state fields.
+   - Capture request `color`, `isColorByWms`, resolved `color`, and `_color_`, including type and value.
+   - Identify which field the downstream WLED/HLED command actually consumes.
+4. Traverse every actuator override branch.
+   - Inspect `businessInstance.isActuator`, `throwFail`, `colorInfo.DOWN`, `isFull`, `isCoverFullBoxColorWhenActuatorMode`, and `colorInfo.FULL`.
+   - Confirm `color` and `_color_` remain equal after each applicable branch.
+5. Verify emitted command and target mapping.
+   - Capture the exact WLED/HLED payload, controller acknowledgement, index-to-segment mapping, and observed target color in one window.
+6. Bound version and configuration differences.
+   - Compare exact M123/M131 build identity, color constants, feature flags, wall layout, and actuator/full-box settings.
+7. Close with a regression matrix.
+   - Exercise colors `1` and `4`, multiple indices, default/down/full-box conditions, normal operation, and restart/reload boundaries.
 
 ### Evidence
 
-- WMS/WCS logs around request parsing and light command generation.
-- Runtime variable dump or debug logs for the color resolution block.
-- Device-side WLED/HLED command payload and acknowledgement.
-- Full source diff and test case for `/wms/common/mult-led` color override.
-- Post-fix video showing requested color changes all intended wall cells.
+- Backend logs covering request resolution, color-state assignments, branch conditions, and command generation.
+- Runtime values and types for `isColorByWms`, `color`, `_color_`, `colorInfo.DOWN`, `colorInfo.FULL`, `isFull`, `isCoverFullBoxColorWhenActuatorMode`, `businessInstance.isActuator`, and `throwFail`.
+- Actual `systemId`, `wallId`, `index`, color-enum mapping, and target-segment mapping.
+- Exact emitted WLED/HLED payload, controller acknowledgement, and device-side log.
+- Repository/commit/full diff, deployed build identity, and automated tests for all assignment branches.
+- Post-fix physical retest for colors `1` and `4`, multiple indices, full-box/default paths, normal path, and restart/reload.
 
 ### Exclusions
 
-- Do not diagnose robot `ALLCAN-LED` firmware/state mapping unless the evidence is robot body lights and robot runtime states.
-- Do not diagnose workstation WLED reboot/power loss when the lights stay illuminated and only color selection is wrong.
-- Do not diagnose network/API transport when `/wms/common/mult-led` returns success; continue into command payload/color mapping.
-- Do not close on UI/API success without comparing requested color, generated command color, and physical light output.
+- Do not route wall/workstation light strips to robot-body `ALLCAN-LED` state-color diagnosis.
+- Do not diagnose total WLED/HLED power loss while the strips remain illuminated.
+- Do not call default/full-box overwrite confirmed from the presence of those expressions alone.
+- Do not assume `_color_` is the downstream command field without runtime or source context.
+- Do not treat a persistent red segment as proof that either requested color worked until target mapping is known.
+- Do not replace hardware until a correct payload is proven to reach the intended controller/segment without expected output.
+- Do not close on the supplied code image or source `修改代码` statement without deployed-code and post-fix evidence.
 
 ### Examples
 
-- `problem-tracking-unknown-pt-0026`: M123 installed M131 version. `/wms/common/mult-led` `color` does not take effect; after changing to another color, wall grid lights remain green. Source analysis says code bug, action/resolution says modify code, and the screenshot points to actuator color assignment around `isColorByWms || colorInfo.DOWN`.
+- An accepted batch-light request used `index: 4` with `color: 4`, then `color: 1`; both physical checks remained predominantly green. The supplied code image synchronized `_color_` with `color` in two actuator branches, making parallel state divergence the first code-level check while leaving root cause and repair unconfirmed.
 
-- `problem-tracking-unknown-pt-0026`: no raw logs, runtime variable dump, device command payload, full source diff, or post-fix retest is local.
+- The actual target IDs, enum mapping, target segment, runtime values, downstream consumer, emitted payload, exact build/commit, and post-fix result remain unknown.
 
 ## Wormhole Low-temperature Reboot LAN Unreachable
 
@@ -793,11 +1019,12 @@ Knowledge file: `docs/problem-tracking-unknown/knowledge/wormhole-low-temp-reboo
    - If CAN command send succeeds before the wait period, do not diagnose CAN first.
    - Focus on the post-reboot LAN bring-up window.
 2. Confirm expected network target.
-   - Verify whether `192.168.40.1` is still the expected LAN bridge or management IP after the tested firmware/config.
-   - Check static IP, bridge name, interface names, DSA port names, and management network route.
+   - The reviewed candidate image's S21 `hc_firstint` explicitly sets `network.lan.ipaddr=192.168.40.1`, `/24`, and DSA ports `lan1` through `lan5` on first boot.
+   - This proves image intent, not failed-device runtime state. Check active UCI, bridge, interface, DSA port, and management route before accepting or rejecting the target.
 3. Inspect firmware/config migration risk.
    - For OpenWrt images, inspect metadata before testing.
    - If the image reports `image 1.1, device 1.0` or `Config cannot be migrated from swconfig to DSA`, wipe/rebuild config or explicitly verify the migrated network config.
+   - Check `/etc/config/first_boot_flag`: in the reviewed image an existing flag makes `hc_firstint` skip `set_network`, so a retained stale overlay can prevent the intended DSA/IP setup from being regenerated. Treat this as a branch until the failed device proves it.
 4. Compare successful and failed cold boots.
    - Capture serial console, kernel `dmesg`, `logread`, netifd, PHY/link, and DSA switch logs from a successful cycle and a failed cycle.
    - Find the first divergence before deciding hardware or software root cause.
@@ -811,6 +1038,7 @@ Knowledge file: `docs/problem-tracking-unknown/knowledge/wormhole-low-temp-reboo
 - Reboot cycle number, command sent, wait time, and exact connectivity-check timestamps.
 - Serial console logs from successful and failed cycles.
 - OpenWrt `dmesg`, `logread`, netifd, `/etc/config/network`, `ip addr`, `bridge link`, `ethtool` or equivalent PHY/link status.
+- Installed-image identity, `/etc/config/first_boot_flag`, `ubus call system board`, active UCI, `hc_firstint` output, overlay-preservation decision, and whether the DSA network initializer completed.
 - ARP/ping/packet capture from the test PC side.
 - Firmware image metadata and whether config was wiped or migrated.
 - Power rail, reset, and clock measurements under low temperature if logs point to hardware boot instability.
@@ -820,6 +1048,8 @@ Knowledge file: `docs/problem-tracking-unknown/knowledge/wormhole-low-temp-reboo
 - Do not classify as CAN bus failure when the visible test shows CAN command success and the failure is in LAN connectivity.
 - Do not claim hardware low-temperature defect without failed-cycle boot/link/power evidence.
 - Do not claim OpenWrt firmware defect from image metadata alone; treat it as a high-priority branch requiring config and boot-log verification.
+- Do not equate package intent with runtime fact: `192.168.40.1`, DSA ports, and `hc_firstint` in the image do not prove the failed board applied them.
+- Do not promote a retained `first_boot_flag` to root cause without the failed device's overlay, active UCI, and boot evidence.
 - Do not accept a single successful ping before the next reboot as proof that failed cycles have no issue.
 - Do not keep using `192.168.40.1` as target without confirming expected IP after firmware/config changes.
 
@@ -832,6 +1062,8 @@ Knowledge file: `docs/problem-tracking-unknown/knowledge/wormhole-low-temp-reboo
   - Screenshot at `2026-05-20 16:48:13` starts checking `192.168.40.1`; three failures occur by `16:48:28`, then the script terminates.
   - Screenshot at `2026-05-21 15:29:03` starts checking `192.168.40.1`; three failures occur by `15:29:18`, then the script terminates.
   - Attached firmware is `u-boot legacy uImage, MIPS OpenWrt Linux-6.12.74`, OpenWrt `25.12.2`, target `ramips/mt7621`, board `wormhole_mt7621`.
+  - Header and kernel-payload CRCs are valid; the image contains SquashFS 4.0 with 2,853 inodes and Wormhole version `v2.0.0-rc1-1-g68f2658-local`.
   - Firmware metadata warns `image 1.1, device 1.0`, force/wipe required, and config cannot migrate from `swconfig` to `DSA`.
+  - S21 `hc_firstint` sets `192.168.40.1/24` and DSA ports `lan1` through `lan5` only when `/etc/config/first_boot_flag` is absent; current evidence does not show the failed board's marker or applied config.
 
-- `problem-tracking-unknown-pt-0090` lacks failed-cycle serial logs, OpenWrt logs, netifd/DSA/PHY status, device config, PC-side packet capture, chamber telemetry, and hardware measurements. Use it as a diagnostic pattern, not a confirmed root cause.
+- `problem-tracking-unknown-pt-0090` lacks failed-cycle serial logs, installed-image proof, active UCI/first-boot marker, netifd/DSA/PHY status, PC-side packet capture, chamber telemetry, and hardware measurements. Use it as a diagnostic pattern, not a confirmed root cause.

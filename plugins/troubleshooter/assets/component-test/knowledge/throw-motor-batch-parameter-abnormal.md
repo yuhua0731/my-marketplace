@@ -1,94 +1,117 @@
-# Throw Motor Batch Parameter Abnormality And Damage
+# Throw Motor Multi-Context Fault Isolation
 
 source_set: `component-test-pt-0041`
-case_count: 1 batch/multi-context Flowser/Xinliu throw-motor abnormality case
-status: runtime routing rules for multiple throw/lift stepper motors with short-circuit, stall, no-load abnormal noise, and suspected abnormal configuration parameters
+case_count: 1
+status: runtime guidance for multiple throw-motor short-circuit, stall, and no-load-noise reports across different device contexts
+
+## Scope And Routing
+
+- Stable runtime area: `omnisort.component_test.throw_motor_batch_parameter_abnormal`.
+- The area name is a retrieval identifier; it does not prove a common batch, parameter defect, or shared root cause.
+- Use when one record combines multiple throw-motor abnormalities across lift, Mini, or baffle contexts and exact unit attribution is incomplete.
+- Specialists: `vision-media`, `mechanical-structure`, `hardware`, `embedded-software`.
+- Add `can-bus` only when a mapped drive/CAN alarm, heartbeat, statusword, or communication trace exists.
 
 ## Symptoms
 
-- Three Flowser/Xinliu stepper throw motors are damaged or abnormal in the same problem record.
-- M111 lift-module throw motor: short-circuit alarm during operation and abnormal noise under no load.
-- M111 Mini robot throw motor: stall alarm.
-- CS002 baffle robot throw motor: stall alarm; source notes abnormal rotor shaft protrusion, possibly caused by synchronous pulley disassembly.
-- Supplier explicitly says the motor configuration parameters are abnormal and need separate investigation.
-- Source action: send motors back to the vendor for inspection.
+- Different units are described with `短路`, `堵转`, or abnormal noise without load.
+- One unit may have a bare shaft after pulley handling while others retain timing pulleys.
+- A supplier or manufacturer says configuration parameters are abnormal but provides no exact export or corrected result.
+- Several units appear in one report, creating pressure to call a batch issue before model, lot, profile, or failure-signature commonality is established.
+
+## Evidence Boundary
+
+- The seed photo directly confirms three physically present motors and field labels for baffle-robot stall, Mini-robot stall, and lift-module abnormal/short-circuit.
+- The photo is post-removal and cannot prove serial/model commonality, shaft tolerance, internal damage, parameter mismatch, alarm semantics, or a shared cause.
+- Short-circuit, both stalls, no-load noise, abnormal shaft protrusion, suspected pulley-removal damage, abnormal configuration, and the return-to-manufacturer plan are source claims.
+- The source image description conflicts with original labels by calling all three motors M111 Mini units; original pixels take precedence for visible identity.
 
 ## Fault Tree
 
-1. Treat as a batch/configuration/mechanical-handling investigation first.
-   - Multiple motors across lift, Mini, and baffle contexts point beyond a single robot runtime state.
-   - Preserve motor labels, serial/batch IDs, driver versions, and parameter exports before replacement.
-2. Split the symptom branches.
-   - `短路`: phase short, insulation failure, driver overcurrent, wiring/connector fault, or wrong current/drive parameters.
-   - `堵转`: mechanical jam, pulley/bearing/shaft damage, wrong acceleration/current limit, or load path resistance.
-   - `无负载异响`: bearing/rotor rub, shaft/pulley damage, bad commutation/drive parameter, or internal mechanical defect.
-3. Inspect the mechanical evidence.
-   - Photo labels identify one `sort挡板机器人抛物电机，堵转`, one `迷你机器人抛物电机，堵转`, and one `提升模组抛物电机运行异常（短路）`.
-   - Left motor has a long exposed shaft and no pulley installed; center/right motors have synchronous pulleys installed.
-   - The source note about abnormal rotor shaft protrusion makes pulley removal/press-fit/bearing damage a required branch.
-4. Inspect the parameter branch.
-   - Supplier comment about abnormal configuration parameters is high-value but not final proof.
-   - Require exact parameter names, old/new values, target motor model, driver firmware, and controller profile mapping.
-5. Inspect the electrical branch.
-   - For short-circuit alarms, measure phase resistance, insulation, cable/connector continuity, and current waveform.
-   - Correlate with drive statusword/error code and alarm timestamp if logs are available.
-6. Verify after correction.
-   - After parameter correction or replacement, run no-load sound/current, loaded throw, repeated cycle, and stall/short alarm checks.
+1. Build a per-unit identity ledger.
+   - Record serial, model, supplier lot, project/device, driver, firmware, wiring, pulley, parameter profile, exact alarm, timestamp, load, and handling history.
+   - Do not merge units identified only by a workbench label.
+2. Apply a commonality gate.
+   - Compare model, lot, supplier, parameter template, driver, harness, commissioning, and pulley-removal process.
+   - Elevate a common cause only when a shared attribute and matching failure signature are demonstrated.
+3. Decode each alarm independently.
+   - `短路`: separate motor winding, cable/connector, driver power-stage protection, current/threshold configuration, and external short branches.
+   - `堵转`: separate mechanism resistance, shaft/bearing/pulley damage, phase loss, insufficient drive current, motion profile, and stall-detection threshold branches.
+   - No-load abnormal noise: separate bearing/rotor rub, pulley imbalance/fit, drive excitation/profile, wiring, and internal motor branches.
+4. Preserve and compare configuration.
+   - Export the as-found profile before editing or return.
+   - Compare against the exact motor, driver, firmware, and application profile; preserve parameter names, old/new values, units, and vendor semantics.
+5. Inspect electrical boundaries.
+   - Measure phase-to-phase resistance, phase-to-frame insulation, cable/connector continuity, driver output/current waveform, temperature, and controlled substitutions.
+6. Inspect mechanical and application boundaries.
+   - Measure shaft extension, axial/radial play, runout, bearing/rotor drag, pulley fit/alignment, removal method/force, and mechanism resistance.
+   - Compare no-load and representative loaded behavior under unchanged settings.
+7. Close per unit, then decide containment scope.
+   - Require exact cause/correction and repeated no-load plus loaded retest for each unit.
+   - Apply fleet, batch, profile, or process containment only after the common attribute is proven.
 
 ## Evidence Needed
 
-- Vendor teardown/return report for all three motors.
-- Motor serial number, batch/lot, model, firmware/driver version, and controller parameter export.
-- Exact abnormal parameters and corrected values.
-- Drive/controller logs around short-circuit, stall, and no-load noise.
-- Phase resistance, insulation, winding/connector continuity, current waveform, and no-load current.
-- Pulley removal/installation history, shaft protrusion measurement, bearing/preload inspection, and photos before/after pulley removal.
-- Post-correction or post-replacement retest evidence.
+- Per-unit serial/model/lot, project/device, driver/firmware, harness, pulley, profile, alarm, timestamp, load, and handling ledger.
+- Raw alarm definition and surrounding drive/controller logs for each `短路`, `堵转`, and noise report.
+- Pre-change and corrected parameter exports with exact names, values, units, profile mapping, and vendor rationale.
+- Phase resistance, insulation, continuity, current waveform, driver output, temperature, and known-good substitution results.
+- Shaft extension, axial/radial play, runout, bearing/rotor drag, pulley fit/alignment, removal method/force, drawing tolerance, and known-good comparison.
+- Manufacturer intake and teardown report with chain of custody, unit-specific finding, correction, and returned parts.
+- Repeated no-load current/noise and representative loaded-cycle evidence after correction.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/component-test/0041-AVHQw796yieI5sktwGtcdSKIn3d-2026-04-08-心流步进电机损坏3台.md`.
-- Image: `assets/component-test-pt-0041/001-image-f1b24f109e93.jpg`.
-  - Shows three suspect motors on a workbench.
-  - Label evidence: `sort挡板机器人抛物电机，堵转`, `迷你机器人抛物电机，堵转`, `提升模组抛物电机运行异常（短路）`.
-  - Left motor has exposed shaft/no pulley; center and right motors have synchronous pulleys.
-- Review crops: `/tmp/component-test-pt-0041-crops/left-motor-shaft-label.jpg`, `center-motor-pulley-label.jpg`, `right-motor-pulley-label.jpg`.
-- Search terms: `component-test-pt-0041`, `心流步进电机损坏3台`, `抛物电机`, `短路`, `堵转`, `无负载运行时异响`, `电机配置参数异常`, `电机转子轴伸出量明显异常`, `拆卸同步带轮`, `寄回厂家`.
+- Unit inventory sheet linking field label to serial/model/lot and physical motor.
+- Drive/controller alarm export with exact code, definition, timestamp, state, current, velocity, position, command, and protection status.
+- Motor/driver configuration exports before and after any change.
+- Electrical measurement sheet naming endpoints, instrument mode, temperature, cable state, and known-good comparison.
+- Mechanical measurement sheet for shaft, bearing, pulley, runout, fit, alignment, removal/installation history, and application drag.
+- Manufacturer return/teardown report and post-correction no-load/loaded regression record.
 
 ## Likely Causes
 
-- Incorrect motor/driver configuration parameters shared across related throw-motor applications.
-- Motor batch/vendor defect requiring teardown to confirm.
-- Mechanical damage from pulley removal or press-fit, causing shaft protrusion, bearing preload change, rotor rub, or stall.
-- Electrical damage in winding, cable, connector, or driver power stage.
-- Application overload or misalignment that presents as stall but is not an internal motor defect.
+- Unit-specific motor, cable/connector, driver, parameter, shaft/bearing/pulley, or application-load fault.
+- A shared parameter template, model/lot, supplier process, driver/harness, or maintenance process only if the per-unit ledger demonstrates commonality.
+- Multiple different mechanisms grouped into one report remains equally plausible until unit-level evidence is available.
+- These are test branches, not confirmed causes for the seed case.
 
 ## Diagnostic Rules
 
-- Multiple throw motors with short/stall/no-load noise should trigger a shared batch/configuration review before treating each as isolated.
-- Supplier comments about abnormal parameters are leads; require parameter export/diff before final root cause.
-- For `堵转` after pulley handling, inspect shaft protrusion, bearing, pulley press-fit, and alignment before CAN/software branches.
-- For `短路`, require electrical measurements before declaring motor winding damage.
-- Treat returned-motor photos as identification evidence, not teardown proof.
+- Decompose every multi-unit report into unit-specific identity, symptom, context, change, and evidence before common-cause reasoning.
+- Treat `短路` and `堵转` as protection/diagnostic outputs, not physical root causes, until their definitions and measured failed boundaries are known.
+- Repetition triggers a commonality screen; it does not prove batch or configuration causation.
+- Capture parameters, wiring, alarms, dimensions, and as-found mechanical state before return, replacement, pulley work, or editing.
+- Swap motor, cable, driver, profile, and mechanism/load one variable at a time and record whether the fault follows the unit or installation.
+- Suspected pulley-removal damage requires method/force history, shaft dimension/runout/play, bearing/rotor drag, and drawing or known-good comparison.
+- Close each unit with exact cause/correction and repeated no-load plus representative loaded operation; scope containment from proven commonality.
 
 ## Exclusion Checks
 
-- Do not route to emergency-stop overvoltage without E-stop, descending load, DC-bus voltage, or regenerative braking evidence.
-- Do not route to CAN heartbeat loss without heartbeat timeout, stale telemetry, or failed direct CAN communication.
-- Do not route to baffle drop / wheel jam without physical jam, encoder abnormality, collision, or dropped baffle evidence.
-- Do not close from vendor return request alone; final closure needs vendor report, corrected parameters, or retest evidence.
+- Do not infer a batch or shared cause from multiple motors appearing in one report or photograph.
+- Do not promote a supplier parameter comment without exact exports, mapping, correction, and A/B result.
+- Do not infer abnormal shaft length, internal damage, common model, or causality from a post-removal workbench photo.
+- Do not equate a short-circuit alarm with confirmed winding short before motor, cable, connector, driver, and configuration branches are separated.
+- Do not equate a stall alarm with confirmed mechanical jam; electrical, profile, threshold, and load branches remain open.
+- Do not prioritize CAN without mapped drive/CAN evidence.
+- Do not treat manufacturer return, replacement recovery, or vendor opinion alone as root-cause or recurrence-prevention proof.
 
 ## Confirmed Examples
 
-- `component-test-pt-0041`: three suspect throw motors are photographed and labeled: baffle robot throw motor stall, Mini robot throw motor stall, and lift-module throw motor short-circuit. Source text also reports no-load abnormal noise and supplier-identified abnormal configuration parameters.
+- `component-test-pt-0041`: original pixels confirm three differently labeled motors and pulley states. This supports a per-unit inventory and fault-isolation workflow, not a shared-cause conclusion.
 
 ## Unresolved Examples
 
-- `component-test-pt-0041`: exact parameter names/values, drive logs, measurements, vendor teardown, and retest evidence are missing.
+- `component-test-pt-0041`: unit identity/model/lot, alarm semantics, parameter exports, electrical/mechanical measurements, commonality, manufacturer findings, and retest results are absent.
+
+## Search Terms
+
+`心流步进电机损坏3台`, `抛物电机`, `短路`, `堵转`, `无负载异响`, `电机配置参数异常`, `转子轴伸出量`, `拆卸同步带轮`, `寄回厂家`, `参数导出`, `相间电阻`, `绝缘`, `轴向间隙`, `径向跳动`, `故障跟随`, `共因门槛`.
 
 ## Specialist Routing
 
-- Start with `vision-media` for returned motor labels, shaft/pulley condition, and visible mechanical clues.
-- Add `embedded-software` for controller/driver parameter export and firmware/profile mapping.
-- Add `can-bus` only when drive/CAN statusword, heartbeat, or telemetry evidence is present.
-- Add `hardware` for phase resistance, insulation, winding, bearing, shaft, pulley, and teardown evidence.
+- `vision-media`: read original labels and visible shaft/pulley state; state what the post-removal photo cannot prove.
+- `mechanical-structure`: measure shaft, bearing, pulley, fit, runout, alignment, handling method, and application drag.
+- `hardware`: isolate winding, insulation, cable/connector, driver output/protection, current, and thermal branches.
+- `embedded-software`: preserve and map alarm semantics, driver/controller profiles, firmware, motion settings, and protection thresholds.
+- `can-bus`: conditional only after mapped CAN/drive traces are present; it is not a default first branch.

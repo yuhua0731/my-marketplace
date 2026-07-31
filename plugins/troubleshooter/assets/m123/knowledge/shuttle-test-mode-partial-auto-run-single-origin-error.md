@@ -1,92 +1,181 @@
-# M123 Shuttle Test Mode Partial Auto-run With Single-origin Empty-loop Skip
+# M123 Shuttle Test Mode Partial Auto-run: Error Visibility And Config-gated Fake Load
 
 source_set: `m123-pt-0151`
-case_count: 1 M123 Mini Pro shuttle test-mode partial auto-run case
-status: runtime routing rules for shuttle test mode where all shuttles pass startup health/homing, but continuous test missions only run on part of the fleet because station errors trigger single-origin empty-loop skip behavior
+case_count: 1 reviewed M123 Mini Pro shuttle test-mode startup case
+status: runtime diagnostic rules for per-station first-arrival fan-out, station-error visibility, single-origin fallback, and effective configuration provenance
 
 ## Symptoms
 
-- M123 / Mini Pro is started in `穿梭车测试模式`.
-- Operator starts the system at `06-08 17:52:18`.
-- There are 7 shuttles in the robot list, but only 2 are observed to run automatically.
-- Robot list/status appears normal and startup has no visible alarm.
-- Screenshot may show multiple shuttle IDs present in the test-mode layout while only some tracks/cells are active.
+- M123 / Mini Pro starts in `穿梭车测试模式`.
+- Seven shuttles appear normal and startup reports no visible error, but only a
+  subset continuously runs automatic test missions.
+- The symptom may begin after force reset/start even when health and homing pass.
+- Source may attribute the behavior to `isUpLiftDamperWithLoad`, fake loading,
+  or an M123-only configuration difference.
+
+The discriminating question is not whether robot labels are visible. It is
+where each shuttle first diverges across startup, station error visibility,
+test-order creation, fake/real load, mission completion, and next arrival.
+
+## Reviewed Evidence Pattern
+
+- Relevant run:
+  - force reset at `2026-06-08 17:52:10.042 +08:00`;
+  - system start at `17:52:18.917`, HTTP 200 at `17:52:18.928`;
+  - all seven online/idle and none offline at `17:53:28.566`;
+  - all seven start and complete homing; system reaches running at `17:53:34.621`.
+- Post-start mission counts through `18:49:34`:
+  - `K02A11MN`: 491 pre-arrivals, mission creates, and mission sets;
+  - `J42A58MN`: 487 pre-arrivals, mission creates, and mission sets;
+  - `J42A67MN`: two pre-arrivals and one successful mission;
+  - `K02A17MN`, `K02A19MN`, `J42A60MN`, `J42A59MN`: one pre-arrival and no mission.
+- Site-2 ordering:
+  - error set at `17:53:34.674`;
+  - K02A11MN creates a mission at `.675`;
+  - service receives the error at `.679`;
+  - K02A17MN sees it and skips at `.755`.
+- Site-1 ordering:
+  - error set and J42A58MN mission create at `.767`;
+  - J42A67MN creates a mission at `.783`;
+  - service receives the error at `.785`;
+  - K02A19MN, J42A60MN, and J42A59MN see the error and skip at
+    `.841`, `.851`, and `.904`;
+  - J42A67MN completes its one mission at `17:53:39.957`, then sees the error
+    and skips on its next arrival at `17:53:41.057`.
+- Every stopped branch records
+  `site has errors: ["FORCE_CLEAR_WHEN_SYSTEM_START_SUCCESS"], try empty loop`,
+  then `has single origin point, skip send empty loop`, then an empty
+  `shuttle errorReturn`.
+- A pre-reset control window shows all seven shuttles creating and completing
+  fake load/unload mission cycles before all seven later hit the same error/skip.
+  This excludes static robot or track capability as the primary differentiator.
+
+## Configuration Evidence Boundary
+
+- Current source says `isUpLiftDamperWithLoad=false` is required to pretend
+  loading and estimates M123 had been changed to `true` for testing.
+- A later UI image directly shows `M123-SITE-1`, timestamp
+  `2026-06-22 20:01:57`, key `isUpLiftDamperWithLoad`, value `是`, and a notice
+  that system parameters can only be edited while shut down.
+- The incident log contains zero occurrences of the key. It does contain fake
+  load/unload messages, but no code/build proves which predicate produced them.
+- Therefore the June 22 value, source estimate, and fake-load log text must not
+  be combined into a confirmed June 8 config root cause or verified fix.
 
 ## Fault Tree
 
-1. Exclude robot offline, low voltage, and startup health failure first.
-   - In `m123-pt-0151`, `2026-06-08T17:53:28.566` logs all seven shuttles online and `STATE_IDLE`; `offlineShuttles` is empty.
-   - All seven shuttles enter `handleHomingStart` from `2026-06-08T17:53:28.619` to `17:53:28.623`.
-2. Confirm homing and test-mode transition before diagnosing dispatch.
-   - HT2 has `K02A11MN` and `J42A60MN`.
-   - HT0 has `K02A17MN` and `J42A67MN`.
-   - HT1 has `K02A19MN` and `J42A59MN`.
-   - HT3 has `J42A58MN`.
-   - System reaches `running` at `2026-06-08T17:53:34`.
-3. Check whether mission generation is concentrated on a subset of shuttles/tracks.
-   - From `17:53:34` to `18:49:34`, continuous `auto create mission` appears for `K02A11MN` 491 times and `J42A58MN` 487 times.
-   - `J42A67MN` gets only 1 generated mission; `K02A17MN`, `K02A19MN`, `J42A60MN`, and `J42A59MN` do not enter continuous mission generation.
-4. Inspect site/conveyor error state at first load-point arrival.
-   - `M123-SITE-2-CONVEYOR` and `M123-SITE-1-CONVEYOR` set/receive `FORCE_CLEAR_WHEN_SYSTEM_START_SUCCESS` at `17:53:34`.
-   - Non-continuous shuttles hit `dispatchingShuttleOnShuttleArrive, site has errors: ["FORCE_CLEAR_WHEN_SYSTEM_START_SUCCESS"], try empty loop`.
-   - The next line is `has single origin point, skip send empty loop`, followed by `shuttle errorReturn: , data: {}`.
-5. Treat the UI "robot list normal, no startup alarm" as compatible with a dispatch/test-order branch.
-   - Health and homing can be successful while station error recovery/test-mode empty-loop logic prevents some shuttles from receiving new missions.
+1. **Incident identity**
+   - Join reset, start, site, robot, mission, config, process/build, and UI time.
+2. **Robot availability**
+   - Online/idle, offline list, registration, heartbeat, voltage, and command path.
+3. **Startup and homing**
+   - Homing start/success by track and transition to running.
+4. **Initial mission fan-out**
+   - First arrival and mission create/set/finish by robot, track, and site.
+5. **Station error publication/visibility**
+   - Error generation/set, service receipt, state commit, and guard evaluation
+     are separate edges.
+6. **Single-origin fallback**
+   - Empty-loop eligibility, reason-coded rejection, terminal state, wake, and retry.
+7. **Config-gated load policy**
+   - Effective value, site scope, source, consumer process/build, shutdown/reload,
+     and exact predicate.
+8. **Recovery and release closure**
+   - Error clear, all-shuttle mission cycles, arrival-order permutations,
+     exact build/config, and repeated no-recurrence tests.
 
 ## Diagnostic Rules
 
-- For `穿梭车测试模式` where only part of the shuttles auto-run, do not stop at robot list status. Compare per-shuttle mission-generation counts after startup.
-- Search the startup window for `system/start`, `reset-system-force`, `health check success`, `handleHomingStart`, `System transitioned to state: "running"`, and `checkAllTargetWallBound`.
-- After the system reaches running, count `auto create mission`, `set mission successfully`, `finish mission with result`, and `pre_arrive_load_point` by shuttle ID and track.
-- If the non-running shuttles show `site has errors` plus `has single origin point, skip send empty loop`, route to station error recovery and test-mode dispatch logic before replacing robot hardware.
-- Treat `FORCE_CLEAR_WHEN_SYSTEM_START_SUCCESS` on `M123-SITE-1-CONVEYOR` / `M123-SITE-2-CONVEYOR` as a high-value clue when it appears at the same second as first load-point arrival.
-- In broad M123 test-mode triage, distinguish "no mission generated for the shuttle" from "mission generated but robot failed to execute".
+- Compare every shuttle across `online -> homed -> first arrival -> station
+  error visible -> mission created -> mission set -> load -> mission finish ->
+  next arrival`. Fleet-level health cannot prove mission-loop participation.
+- Preserve millisecond ordering between conveyor error `set`, upstream/service
+  `receive`, and each arrival guard. Producer state is not automatically
+  consumer-visible state.
+- A shuttle that gets exactly one mission between error set and receipt is a
+  race/control witness, not an exception to ignore.
+- If one shuttle per site continuously runs, test site-local first-arrival and
+  state ownership before robot hardware, track, network, or random selection.
+- `single origin` fallback must return a named outcome and bounded recovery. It
+  must not silently remove the shuttle from future test missions.
+- Record error owner, scope, reason, creation, receipt, clear condition,
+  terminal result, and wake/retry behavior.
+- For `isUpLiftDamperWithLoad` or any behavior-changing config, record the
+  effective value at event time for every site, config source, read time,
+  process/build, mutability, restart/reload, and consuming predicate.
+- Do not infer config value from `fake load success` text or a later UI image.
+  Require exact code/build mapping plus effective config and before/after run.
+- Close with per-shuttle counts after repeated force-reset/start tests under
+  relevant config values and arrival-order permutations.
 
 ## Evidence Needed
 
-- Raw RCS/scheduler logs around the exact startup and first load-point arrivals.
-- Per-shuttle mission-generation counts over the test window.
-- Station/conveyor error lifecycle for `FORCE_CLEAR_WHEN_SYSTEM_START_SUCCESS`, including whether the error is expected after force clear and when it should be destroyed.
-- Configuration/source code for shuttle test-mode random order generation, `single origin point` empty-loop handling, and site error gating.
-- Post-fix or workaround retest proving all expected shuttles/tracks enter continuous automatic missions.
+- Complete per-shuttle startup and mission lifecycle counters.
+- Station error set/receive/commit/clear timeline with stable site and operation IDs.
+- Exact `single origin` empty-loop predicate, result contract, and retry path.
+- Incident-time effective config dump for both sites and every consuming process.
+- Config schema, source precedence, edit audit, shutdown/restart evidence, code
+  predicate, commit, package/image hash, and deployment identity.
+- Repeated all-seven-shuttle tests before and after the claimed change.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/needs-assets/m123/0151-NJfwwcJgIiE3djkRaqUchVbKn7f-2026-06-09-M123-迷你播Pro-穿梭车测试模式-部分机器人没有自动运行.md`.
-- Local image: `assets/m123-pt-0151/retry-image-001-AIqZbDfxmobryYx0ylucJIP8nXd.jpg`.
-  - 2360 x 1314 JPEG.
-  - UI timestamp `2026-06-09 08:45:28`.
-  - Shows M123 shuttle test-mode layout, legend states, visible shuttle IDs including `J42A58MN`, `J42A60MN`, `K02A11MN`, `J42A59MN`, `K02A19MN`, `J42A67MN`, and `K02A17MN`.
-- Local log bundle: `assets/m123-pt-0151/retry-source-I0cKbUEGKopurIxfgB9c35Y3nBf.gz`.
-  - Gzip uncompressed size 31,457,389 bytes, 196,533 lines.
-  - Relevant timestamp window starts at `2026-06-08T17:52:18.917` for `POST /api//system/start`.
-- Search terms: `m123-pt-0151`, `穿梭车测试模式`, `部分机器人没有自动运行`, `7台机器人只有2台`, `机器人列表状态正常`, `开机无报错`, `reset-system-force`, `system/start`, `health check success`, `handleHomingStart`, `checkAllTargetWallBound`, `auto create mission`, `set mission successfully`, `finish mission with result`, `pre_arrive_load_point`, `FORCE_CLEAR_WHEN_SYSTEM_START_SUCCESS`, `has single origin point`, `skip send empty loop`, `site has errors`.
+- Startup: `reset-system-force`, `system/start`, `health check success`,
+  `offlineShuttles`, `handleHomingStart`, `handleHomingSuccess`,
+  `isAllShuttleHomingSuccess`, `System transitioned to state: "running"`.
+- Fan-out: `pre_arrive_load_point`, `auto create mission`,
+  `set mission successfully`, `finish mission with result`, robot ID, track,
+  site, mission ID, and first/last occurrence.
+- Error lifecycle: `FORCE_CLEAR_WHEN_SYSTEM_START_SUCCESS`,
+  `set errorCode by server`, `receive-conveyor-error`, `site has errors`,
+  `has single origin point`, `skip send empty loop`, `shuttle errorReturn`.
+- Config/load: `isUpLiftDamperWithLoad`, `fake load success`,
+  `fake send load success command`, `effective config`, config source, process,
+  build, shutdown, restart, and reload.
 
 ## Likely Causes
 
-- Test-mode mission generation and station error recovery interact badly after forced system reset/start.
-- Site/conveyor error `FORCE_CLEAR_WHEN_SYSTEM_START_SUCCESS` remains active when several shuttles arrive at the load point.
-- The recovery path attempts an empty loop, but the shuttle has a single origin point, so the empty-loop command is skipped and that shuttle does not enter the continuous automatic test loop.
-- Continuous test-order generation therefore concentrates on the tracks/shuttles that avoid the skip path.
+- A startup force-clear station error becomes visible after initial arrivals,
+  splitting otherwise healthy shuttles by site-local ordering.
+- The error branch attempts an empty loop, then single-origin eligibility rejects
+  it without a path that returns the shuttle to automatic mission generation.
+- A config-gated fake-load policy may alter this branch, but its incident-time
+  value and causal predicate remain unconfirmed.
+
+These are separate layers. The runtime starvation mechanism is directly
+evidenced; the upstream configuration cause is not.
 
 ## Exclusion Checks
 
-- Do not diagnose robot offline or power failure if health check shows all seven shuttles online, `STATE_IDLE`, and `offlineShuttles: []`.
-- Do not diagnose homing failure if all track pairs trigger same-floor homing success before `running`.
-- Do not diagnose generic network disconnect without `END CMD TIMEOUT`, ping loss, wormhole disconnect, or command timeout evidence.
-- Do not merge with forced-discharge helper dispatch: this case is test-mode automatic mission generation after startup, not feeder abnormal forced discharge.
-- Do not close from screenshot alone; require log counts proving which shuttles received missions and which hit the empty-loop skip.
+- Do not diagnose offline/registration when all expected robots are online/idle
+  and the offline list is empty.
+- Do not diagnose homing when every track aligns origin and running is reached.
+- Do not infer continuous operation from static UI label colors.
+- Do not use a later `isUpLiftDamperWithLoad=是` screenshot as incident config.
+- Do not infer config `false` from a fake-load message without code/build mapping.
+- Do not call the source proposal applied or fixed without an edit/restart and retest.
+- Do not collapse error set, receipt, guard, fallback, and recovery into one event.
+- Do not start with network, CAN, motor, or power when a within-log control shows
+  all the same shuttles executing missions.
+- Keep separate from far-end homing gates, forced-discharge helper dispatch, and
+  loaded-shuttle-not-leaving branches.
 
 ## Confirmed Examples
 
-- `m123-pt-0151`: At `2026-06-08T17:52:18.917`, M123 was started in shuttle test mode after `reset-system-force`. At `17:53:28.566`, all seven shuttles were online and idle; all entered homing. From `17:53:34` to `18:49:34`, `K02A11MN` and `J42A58MN` dominated continuous auto mission generation, while `K02A17MN`, `K02A19MN`, `J42A60MN`, `J42A59MN`, and later `J42A67MN` hit `FORCE_CLEAR_WHEN_SYSTEM_START_SUCCESS` plus `has single origin point, skip send empty loop`.
+- `m123-pt-0151`: all seven shuttles pass health/homing. K02A11MN and
+  J42A58MN continuously run; J42A67MN slips through once before station-error
+  receipt; four others immediately hit the error plus single-origin skip.
 
 ## Unresolved Examples
 
-- `m123-pt-0151`: local evidence lacks final fix, source/code/config diff, station error lifecycle design intent, and post-fix retest. The screenshot timestamp is `2026-06-09 08:45:28`, while the attached log evidence covers the reported `2026-06-08 17:52` startup.
+- `m123-pt-0151`: incident config, exact consumer code/build, intended startup
+  error lifecycle, applied config change, restart, and all-seven retest are absent.
 
 ## Specialist Routing
 
-- Start with `scheduler-traffic` for test-order generation, shuttle candidate selection, track coverage, and mission loop continuation.
-- Add `embedded-software` for station/conveyor error lifecycle and `FORCE_CLEAR_WHEN_SYSTEM_START_SUCCESS` handling.
-- Add `vision-media` for screenshot confirmation of test-mode UI state and visible shuttle IDs.
+- Start with `scheduler-traffic` for startup fan-out, station error visibility,
+  mission counters, single-origin fallback, and retry/wake behavior.
+- Add `embedded-software` for effective config, process/build identity, config
+  consumption, restart/reload, and station state-machine transitions.
+- Add `vision-media` to preserve exact UI timestamps/values while preventing
+  later screenshots and label colors from becoming incident-state proof.

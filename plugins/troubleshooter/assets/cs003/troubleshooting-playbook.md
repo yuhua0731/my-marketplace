@@ -25,42 +25,36 @@ Use this as the human-readable entrypoint before specialist routing.
 
 ## CS003 Lift-entry Mileage Track-switch Deviation
 
-Knowledge file: `docs/cs003/knowledge/lift-entry-mileage-track-switch-deviation.md`
+Knowledge file: `knowledge/lift-entry-mileage-track-switch-deviation.md`
 
 ### First Checks
 
-1. Confirm this is CEnd lift status `12` with destination-mileage deviation.
-   - UI screenshot and all-log both report `I39B67S 到达目的时里程异常偏差，停止运行!`.
-2. Inspect the robot trace around the lift-entry timestamp.
-   - `17:14:11.116`: `HT0@488.4`.
-   - `17:14:11.166`: `HT1@-6.19`.
-   - `17:14:12.072`: `HT1@30.63`.
-   - `17:15:03`: `HT1@30.52` with CEnd status `12`.
-3. Correlate with dispatch target and site.
-   - The target was `HT0@147.1`, grid `CS003-WALL-A-1-3-2`, after leaving `CS003-SITE-1`.
-   - The position map has `horizontalTrackLength: 488.4`, site `HT0@339.8`, and vertical track length `418.8`.
-4. Prioritize map/boundary conversion and scheduler path interpretation.
-   - A track switch at the horizontal endpoint with negative/non-zero lift offset is stronger evidence than a generic lift hardware fault.
-5. Verify fix by retesting the same path and proving the lift-entry coordinate stays near `HT1@0` and CEnd status remains normal.
+1. Confirm CEnd status `12`, exact robot, exact error text, and component timestamps.
+2. Split first fault, recovery, reset/homing, reproduction, and UI capture into separate epochs.
+3. For each epoch retain route target, last HT0 endpoint, first HT1 samples, settled offset, marker state, timeout, and alarm transition.
+4. Compare the sequence with the active map and running boundary-conversion/arrival-validation logic.
+5. Correlate physical marker and PLC/CAN IO over the same window before opening a lift-hardware branch.
+6. Decode raw transport only with device/frame semantics and a known-good traversal.
+7. Verify a named fix with repeated same-path runs through the previous timeout window.
 
 ### Evidence
 
-- Raw position-map export or diff for CS003 before/after the stable dispatcher update.
-- Dispatcher source diff or release note proving the lift-entry coordinate conversion change.
-- Post-fix retest trace for `I39B67S` or the same path showing `HT0@488.4 -> HT1@0` and no CEnd status 12.
-- Lift PLC/CAN IO timeline at `17:14:11` to `17:15:04` to exclude secondary sensor or actuator effects.
-- Any calibration record for lift marker, track boundary, and site `CS003-SITE-1`.
+- Active position-map export and coordinate contract for HT0/HT1 lift entry.
+- Dispatcher/state-machine source diff, build ID, and deployment receipt.
+- Same-path before/after traces retaining the whole alarm-timeout window.
+- Lift marker, alignment, limit, light-curtain, and actuator PLC/CAN IO timeline.
+- Known-good decoded transport trace if communication remains a candidate.
 
 ### Exclusions
 
 - Do not replace lift hardware from status `12` alone; confirm the robot track/offset first.
 - Do not route to generic sensor/light-curtain faults unless same-window IO evidence precedes the coordinate mismatch.
 - Do not route to CAN or embedded power faults unless there are same-window motor, CANopen, reboot, or voltage alarms.
-- Do not treat the later `17:25:31` `HT0` display as the root timestamp without checking the `17:14:11` trace.
-- Do not rely on the UI screenshot alone; pair it with raw shuttle/debug log lines.
+- Do not merge the `17:14` transition with the `17:25` post-homing reproduction.
+- Do not treat mixed raw response percentages as packet-loss proof; similar values occur in long pre-incident baselines.
+- Do not universalize the source's `HT1@0` expectation without the project coordinate specification.
+- Do not accept `更新调度stable尝试解决问题` as closure without diff, deployment, and retest.
 
 ### Examples
 
-- `cs003-pt-0094`: CS003 self-test mode, robot `I39B67S`, CEnd lift status `12`. The raw trace shows `HT0@488.4` at `17:14:11.116`, then `HT1@-6.19` at `17:14:11.166`, then `HT1@30.63` at `17:14:12.072`; UI/debug state later shows `HT1@30.518750000000011` with `CEnd.status:"12"` and the destination-mileage deviation error.
-
-- `cs003-pt-0094`: missing stable dispatcher diff, position-map diff, post-fix retest, and lift PLC/CAN IO timeline.
+- `cs003-pt-0094`: first epoch shows `HT0@488.4 -> HT1@-6.19 -> HT1@30.63`, with delayed CEnd status `12`; a second post-homing epoch reproduces the same error at the endpoint. This confirms the boundary-state symptom, not the exact defect or fix.

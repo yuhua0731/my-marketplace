@@ -1,81 +1,181 @@
 # Baffle Light-Curtain Bracket Wear Inspection
 
 source_set: `cs002-pt-0063`
-case_count: 1 CS002 long-runtime baffle/light-curtain bracket wear inspection case
-status: runtime routing rules for CS002 baffle robot light-curtain aluminum bracket wear and baffle fixed-bracket impact marks after long operation
+case_count: 1 CS002 baffle/light-curtain bracket endurance inspection
+status: runtime rules for distinguishing visual baseline, contact evidence,
+clearance loss, safety impact, and durable closure
 
 ## Symptoms
 
-- CS002 / OmniFlow baffle robots have accumulated about `1600` operating hours.
-- Light-curtain aluminum brackets show severe wear marks on one or both sides.
-- Baffle fixed bracket may show impact marks.
-- Multiple robot IDs are involved, including `I39B62S`, `I39B67S`, and `I39B45S`; `I39B71S` is comparison/uncertain because source note says no abnormality despite visible image descriptions.
+- A CS002 / OmniFlow baffle robot is reported to have light-curtain aluminum
+  bracket wear or baffle fixed-bracket impact marks after extended operation.
+- Still images show scuffing, polishing, transfer/debris, or colored edge lines
+  around the silver light-curtain profile and black slotted/fixed bracket.
+- The distribution can differ by robot and side.
+
+## Evidence Boundary
+
+- A source table can classify a side as `严重磨损` or `无异常`; that is a
+  field claim, not a quantified wear measurement or root cause.
+- Generated image alt text is not visual evidence. Reconcile robot ID, table
+  side, original pixels, and captions.
+- A regular orange/red inner-edge line also appears on the source-labeled
+  no-abnormal `I39B71S` comparator. Color alone therefore cannot prove wear,
+  impact, exposed substrate, or material transfer.
+- A still can locate scuffing or polishing but cannot establish dynamic
+  clearance, contact phase, force, progression, or severity without scale and
+  comparison.
+- `1600` accumulated hours is exposure duration. It does not prove normal
+  aging, design life, acceptable wear, or a causal mechanism.
+
+## First Response
+
+1. Preserve original-resolution as-found images, debris, complementary marks,
+   bracket datum, fastener witness positions, robot ID, side, and operating
+   history before cleaning or adjustment.
+2. Build a same-view comparison matrix across left/right, reported/unreported
+   sides, and a known-good or source-labeled normal unit.
+3. Classify each mark as regular design baseline/coating/liner,
+   contamination, fresh transfer/debris, progressive surface wear, or
+   structural damage.
+4. Stop repeated motion if a safety sensor, cable, sharp edge, or structural
+   part may be damaged; follow the approved isolation procedure.
 
 ## Fault Tree
 
-1. Confirm wear location.
-   - Distinguish light-curtain aluminum bracket, baffle fixed bracket, throwing mechanism fixed holes, and unrelated shell scratches.
-   - In `cs002-pt-0063`, source table names light-curtain aluminum bracket wear and baffle fixed-bracket impact marks.
-2. Compare side and robot distribution.
-   - `I39B62S`: left/right light-curtain bracket wear plus baffle fixed bracket impact marks.
-   - `I39B67S`: right light-curtain bracket severe wear.
-   - `I39B45S`: left light-curtain bracket severe wear.
-   - Side-specific repetition points to clearance/tolerance or travel-path contact.
-3. Inspect contact path.
-   - Check baffle travel, bracket location, light-curtain mounting, fasteners, deformation, powder, rub direction, and witness marks.
-   - Measure static and dynamic clearance across the full motion path.
-4. Relate to fatigue-fracture branch.
-   - If wear progresses to fastener looseness or bracket/fold cracking, use `throwing-mechanism-fastener-fatigue-fracture`.
-   - If this remains wear without fracture, treat it as maintenance/inspection and clearance correction.
-5. Verify correction.
-   - Adjust bracket or add clearance/protection, recheck light-curtain alignment/safety function, then run repeated cycles and inspect for fresh wear.
-
-## Evidence Needed
-
-- Original close-up images for every robot/side, not only alt text.
-- Clearance measurements between light-curtain bracket, baffle fixed bracket, moving baffle, and nearby robot body.
-- Full-cycle video showing baffle motion and possible contact path.
-- Bracket drawing/installation standard, torque record, fastener condition, and any bracket deformation measurement.
-- Post-adjustment cycle test with no new wear or powder.
-
-## Logs And Files To Inspect
-
-- Case body: `cases/needs-assets/cs002/0063-X76VwNdx4igsikkGJF4crVw2n0f-2026-04-29-CS002挡板机器人挡板支架及光幕固定支架磨损情况.md`.
-- Missing original image assets listed in the case body asset requests:
-  - `img_v3_02117_1bf9049b-1f4e-4dff-97b5-a8740f18b87g.jpg`
-  - `img_v3_02117_75c3c4b5-918e-4e91-986b-3a2885a107fg.jpg`
-  - `img_v3_02117_7f5ce271-17c9-4665-b7ef-556968dc441g.jpg`
-  - `img_v3_02117_80138f22-795f-4d6e-b495-66d4ca30771g.jpg`
-  - `img_v3_02117_a18ec4fb-cbff-45fb-af40-dc0357e3e61g.jpg`
-  - `img_v3_02117_ab39ef7f-477b-416a-8310-cc2739fea1dg.jpg`
-  - `img_v3_02117_ad93d9b1-b538-4cfc-b598-e537aafe2beg.jpg`
-  - `img_v3_02117_c56e4f6b-383f-40da-990e-cdeee4c2e7cg.jpg`
-- Search terms: `CS002挡板机器人`, `设备累计运行1600小时`, `光幕铝型支架`, `挡板固定支架`, `严重磨损`, `被撞击痕迹`, `I39B62S`, `I39B67S`, `I39B45S`.
+1. **Visual baseline versus abnormal wear**
+   - Do not use color alone.
+   - Prioritize irregular or asymmetric polishing, directional scratches,
+     localized debris, fresh transfer, complementary witness marks, depth, and
+     progression relative to the comparator.
+2. **Wrong contact pair**
+   - Check the silver light-curtain profile, black slotted/fixed bracket,
+     moving baffle, adjacent frame, fasteners, guides, and cable surfaces.
+   - Require complementary marks and motion-phase alignment before naming the
+     pair.
+3. **Insufficient dynamic clearance**
+   - Measure minimum separation through the complete motion path at normal and
+     worst permitted load, speed, acceleration, runout, deflection, thermal
+     state, and vibration.
+4. **Why clearance changed**
+   - Separate initial datum/orientation/tolerance error, fastener retention
+     loss, impact/deformation, baffle runout, bracket deflection, and structural
+     vibration.
+   - Repeated side or fleet distribution prioritizes these checks but does not
+     prove a common cause.
+5. **Light-curtain functional impact**
+   - After any bracket movement, separately verify optical alignment,
+     protected-field coverage, obstruction response, electrical input state,
+     and reset behavior.
+6. **Durable closure**
+   - Meet the approved measured clearance criterion over the worst-case dynamic
+     envelope.
+   - Run documented repeated cycles and require retained geometry plus no new
+     transfer, debris, polishing, heat, noise, or alignment drift.
 
 ## Likely Causes
 
-- Insufficient clearance between light-curtain bracket / baffle bracket and moving baffle or adjacent body structure.
-- Bracket or fastener looseness/deformation after long operation.
-- Vibration or repeated small contact from baffle motion or robot travel path.
-- Installation tolerance stack-up causing side-specific contact.
+- Initial mounting datum, orientation, slot, spacer, or tolerance stack leaves
+  insufficient dynamic clearance.
+- Fastener retention loss, impact, or bracket deformation shifts an initially
+  acceptable interface.
+- Baffle runout, structural deflection, vibration, load, or thermal state
+  closes the gap during only part of the motion.
+- A nearby guide, frame, fastener, cable, or contaminant creates the marks
+  while appearing to implicate the named bracket pair.
+
+## Diagnostic Rules
+
+- Use source-labeled normal and unreported sides as comparators, but verify that
+  camera angle, part revision, cleaning state, lighting, and service history are
+  comparable.
+- Treat `严重磨损` and `被撞击痕迹` as source claims until scale,
+  progression, complementary marks, or geometry supports severity and
+  mechanism.
+- Preserve as-found evidence before cleaning, deburring, tightening, or
+  repositioning.
+- Measure dynamic clearance; visual separation at one stop is weak evidence.
+- Do not promote a field value such as `>1mm` to a universal specification
+  without the approved drawing, tolerance analysis, and light-curtain
+  requirement.
+- A successful static adjustment localizes functional involvement but does not
+  prove why clearance was lost or that the correction is durable.
+- Moving a safety-sensor bracket always requires independent mechanical and
+  safety-function acceptance.
+
+## Evidence Needed
+
+- Original-resolution same-view photos with robot ID, side, scale, part
+  revision, and before/progression state.
+- Full-cycle fixed-view video synchronized to direction, position, load, speed,
+  and the suspected contact window.
+- Complementary marks and debris/material comparison for both candidate
+  surfaces.
+- Minimum gap versus position, baffle runout, bracket deflection, alignment,
+  thermal/vibration state, and comparison-unit measurements.
+- Drawing/revision, sensor installation requirement, tolerance analysis,
+  mounting datum/orientation, slot/spacer stack, fastener specification, torque,
+  retention, and impact/deformation record.
+- Before/after geometry, repeated-cycle count, no-new-wear inspection,
+  recurrence duration, and light-curtain alignment/coverage/input/reset result.
+
+## Logs And Files To Inspect
+
+- Original-resolution left/right images with robot ID, side, scale, revision,
+  and known-good comparator.
+- Full-cycle fixed-view motion video plus position, direction, load, speed, and
+  suspected contact-window timing.
+- Gap-versus-position, runout, deflection, alignment, temperature, vibration,
+  fastener torque/retention, and comparison-unit measurements.
+- Drawings, BOM/revision, tolerance analysis, installation work instruction,
+  sensor requirement, repair record, cycle report, and recurrence record.
+- Light-curtain alignment, protected-field, obstruction, electrical input, and
+  reset results after any mechanical adjustment.
 
 ## Exclusion Checks
 
-- Do not diagnose light-curtain electronics unless signal or alignment faults are present.
-- Do not treat wear as normal aging without original photos and clearance measurements.
-- Do not route directly to throwing-mechanism fracture unless source/photos show fixed-hole fracture, folded sheet-metal cracks, or loosened fasteners causing structural failure.
-- Do not close the issue from visual replacement alone; revalidate dynamic clearance and light-curtain safety function after bracket adjustment.
+- Do not diagnose light-curtain electronics from wear marks without abnormal
+  power, wiring, optical alignment, input, or state evidence.
+- Do not route to throwing-mechanism fracture without a crack, separation,
+  pull-through, or structural joint failure.
+- Do not call the orange/red line wear solely from color.
+- Do not call extended runtime normal aging or root cause.
+- Do not identify the baffle fixed bracket as the contact surface from source
+  wording or an occluded still alone.
+- Do not close after inspection or repositioning without measurement,
+  retention, repeated cycles, safety-function verification, and recurrence
+  evidence.
 
 ## Confirmed Examples
 
-- `cs002-pt-0063`: source table records CS002 baffle robot long-run bracket wear after about 1600 hours. `I39B62S` has left/right light-curtain aluminum bracket wear and baffle fixed bracket impact marks; `I39B67S` has right light-curtain bracket severe wear; `I39B45S` has left light-curtain bracket severe wear. Original images are not local, so the training evidence is limited to visible source text and image alt descriptions.
+- `cs002-pt-0063`: current revision and all eight original images confirm a
+  multi-robot, left/right inspection set around the light-curtain/bracket
+  interface. Irregular scuffing or transfer is visible on reported sides, while
+  the regular orange/red inner-edge line also appears on `I39B71S`, labeled
+  `无异常`. The source reports `1600` hours and severity by side but contains no
+  causal analysis or solution.
 
 ## Unresolved Examples
 
-- `cs002-pt-0063`: original images, clearance measurements, full-cycle video, bracket drawing, repair action, and retest evidence are missing locally. `I39B71S` should remain uncertain because image alt text mentions wear but the source table note says no abnormality.
+- `cs002-pt-0063`: the exact contact pair, edge material, wear depth,
+  progression, dynamic gap, datum/tolerance, retention, deformation, root
+  cause, repair, safety impact, cycle result, and recurrence remain unknown.
+
+## Search Terms
+
+`CS002挡板机器人`, `光幕铝型支架`, `光幕固定支架`, `挡板固定支架`,
+`严重磨损`, `被撞击痕迹`, `橙红色边线`, `无异常对照`, `不对称抛光`,
+`擦痕转移`, `磨屑`, `动态间隙`, `I39B62S`, `I39B71S`, `I39B67S`,
+`I39B45S`, `light curtain bracket`, `baffle bracket`, `witness mark`,
+`dynamic clearance`, `comparison unit`.
 
 ## Specialist Routing
 
-- Start with `vision-media` for photo inspection of wear marks, impact marks, powder, rub direction, and side distribution.
-- Add `mantis-handling` / mechanical handling review for baffle bracket, light-curtain bracket, clearance, fasteners, and bracket adjustment.
-- Add `embedded-software` only after mechanical clearance is corrected and a light-curtain signal/alignment issue remains.
+- Start with `mechanical-structure` for contact-pair localization, mounting
+  geometry, retention, dynamic envelope, tolerance, and endurance acceptance.
+- Use `vision-media` for original-image observations, side/unit comparison,
+  evidence boundaries, and synchronized contact-window review.
+- Add `hardware` only for abnormal light-curtain power, wiring, optical
+  alignment, or electrical input evidence.
+- Add `embedded-software` only for abnormal safety-input interpretation, state
+  handling, or reset behavior after the mechanical interface is proven safe.

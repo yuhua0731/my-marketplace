@@ -1,74 +1,83 @@
-# Boost Module Passive Balance No-Action And Low-Cell Drain
+# Passive Balance No-Action, Low-Cell Drain, And Idle Shutdown
+
+source_set: `boost-module-pt-0096`
+status: runtime diagnosis for independent boost-module passive-balance bench tests
 
 ## Symptoms
 
-- Boost module 1.1 passive balancing appears inactive during idle testing.
-- Two cell groups show a visible voltage delta, for example battery 1 around `2.1V` and battery 2 around `2.5V`.
-- After connecting the pack to the boost module and leaving it powered on for about half an hour, cell voltages do not visibly change.
-- After overnight powered idle, the boost board can self-shutdown while the low cell drops further, for example to about `1.8V`.
+- Two battery/cell groups have a visible voltage delta but no observable convergence during powered idle.
+- Both groups may fall during overnight idle while the lower group approaches an unsafe or unspecified low-voltage region.
+- The board may self-shut down, followed by later unloaded voltage rebound.
 
 ## Fault Tree
 
-1. Confirm the measurement setup before classifying the board.
-   - Measure both cell groups at the cell terminals and at the board sense/input terminals.
-   - Confirm meter range/calibration, probe contact, polarity, and whether the board is actually powered.
-2. Decide whether passive balancing should be enabled.
-   - Need design spec: balance-enable voltage, delta threshold, minimum cell voltage, UVLO threshold, thermal limits, and firmware state.
-   - A `0.4V` delta is a strong field signal, but the case is still blocked if the enable thresholds are unknown.
-3. Check whether the balancing path is acting.
-   - Measure balancing resistor/MOS voltage drop, resistor temperature, and board input/standby current.
-   - If the balancing path has no voltage drop/current while the firmware says enabled, suspect hardware path failure.
-   - If firmware says disabled, inspect thresholds, low-cell protection, and state-machine gating.
-4. Separate balance no-action from overnight cell drain.
-   - If both cells drop while balancing does not change their delta, inspect board standby load and shutdown thresholds.
-   - If the low cell drops near `1.8V`, prioritize under-voltage protection risk before extended balance tests.
-5. Compare with a known-good module under the same cells, wiring, voltage delta, duration, and firmware version.
+1. Establish measurement context.
+   - Record chemistry/source type, capacity, meter model/calibration/range, sign, probe endpoints, wiring, board power, load, and rest time.
+   - A negative reading can be reversed probe polarity; preserve sign and endpoints before comparing magnitude.
+2. Decide whether balancing should be enabled.
+   - Obtain balance-enable voltage/delta thresholds, low-cell inhibit, thermal/state gates, firmware version, and sampled ADC values.
+   - A large delta does not override a low-cell safety inhibit unless the specification says so.
+3. Determine whether expected change is detectable.
+   - Passive shunt balancing removes energy from the higher group; it does not charge the lower group.
+   - Compare `I_balance * test_time`, source capacity/OCV slope, concurrent load, and meter resolution before interpreting a short no-change test.
+4. Prove command and hardware path together.
+   - Correlate balance command/duty cycle with MOS gate, resistor voltage drop/current, temperature, and high-group voltage trend.
+   - Command on plus no path current points toward hardware/wiring; command off points toward threshold/state logic.
+5. Separate balancing from standby/parasitic drain.
+   - Continuously capture both group voltages and board input/quiescent current.
+   - Both groups falling, especially with a widening delta, requires control/sense-load and tap-asymmetry analysis.
+6. Capture the shutdown transition.
+   - Log exact group voltages, pack/board current, firmware state, fault reason, and time at cutoff.
+   - A later post-shutdown reading cannot establish the cutoff threshold.
+7. Control relaxation and source behavior.
+   - Record connected/disconnected, loaded/unloaded, charging state, temperature, and elapsed rest.
+   - Open-circuit rebound is not proof of charging, recovery, or successful balancing.
 
 ## Evidence Needed
 
-- Board firmware version and balancing strategy thresholds.
-- Schematic or test spec for passive-balance enable, UVLO, and shutdown behavior.
-- Cell voltage at cell terminals and board terminals before, during, and after test.
-- Balancing resistor/MOS voltage drop, temperature, and current.
-- Board standby/input current while powered idle.
-- CAN/serial/debug logs or ADC telemetry showing sampled cell voltages and balance command state.
-- Known-good board comparison with the same battery pack.
+- Battery/source chemistry, capacity, internal resistance, health, and OCV relation.
+- Firmware version and balance-enable, delta, low-cell, temperature, and UVLO thresholds.
+- Synchronized per-group voltage, ADC, balance command, MOS gate, shunt current/voltage drop, resistor temperature, board current, and cutoff state.
+- Named probe endpoints, wiring diagram, meter calibration, and automated or repeatable measurement setup.
+- Known-good module comparison and independent board/source cross-swap.
+- Repeated post-fix test with safe low-voltage limits and explicit acceptance criteria.
 
 ## Logs And Files To Inspect
 
-- `cases/needs-assets/boost-module/0096-IfDtw7Ovyi5koJkqX3OcsSG5naf-2026-05-28-升压模块1.1被动平衡功能异常.md`
-- `assets/boost-module-pt-0096/001-source-Obnabx4BaoF1UkxobxAcWYT8nCd.mov`
-- `assets/boost-module-pt-0096/002-source-BeUwb6m1coEqCvxABXvc5k2vnRg.mov`
-- `assets/boost-module-pt-0096/003-source-Cg3ObvXmdoWbvaxxtbqcezCCnTb.MOV`
-- Search terms: `被动平衡`, `静置半小时`, `电压无变化`, `升压板自行关机`, `A2-11`, `2.1V`, `2.5V`, `1.8V`, `2.3V`, `0.4V`.
+- Search fields: per-group ADC voltage, balance enable/duty, low-cell inhibit, UVLO/fault code, MOS command, board current, reset/shutdown marker, and firmware version.
+- Search bench terms: `passive balancing`, `bleed current`, `balance resistor`, `standby current`, `quiescent drain`, `low-cell cutoff`, `open-circuit rebound`, and `I_balance * time`.
+- For meter videos, preserve polarity, exact probe endpoints, stable-contact windows, connection/load state, and whether board indicators prove the claimed state.
 
 ## Likely Causes
 
-- Passive balancing was not enabled because of firmware thresholds, low-cell guard conditions, thermal/idle state gating, or missing enable command.
-- Balancing current is too small to produce an observable voltage change over the tested half-hour.
-- Balancing resistor/MOS or sense path is open, misassembled, or not driven.
-- Board standby load drains the cells during long powered idle, and shutdown occurs only after the low cell has dropped further.
-- Measurement point or wiring setup does not reflect the intended balance path.
+- Balancing is intentionally inhibited by low-cell, temperature, voltage, delta, or operating-state gates.
+- The shunt is active but its expected effect is below test-duration or meter detectability.
+- Resistor, MOS, gate drive, sense path, or wiring does not carry commanded balance current.
+- Board control/sense loads discharge one or both groups faster than balancing changes their delta.
+- UVLO, fault latch, firmware state, thermal protection, or source collapse causes shutdown.
+- Source internal resistance, load sag, temperature, and open-circuit rebound distort endpoint comparison.
 
 ## Exclusion Checks
 
-- Do not route independent boost-module bench tests to Ant/C134 robot reboot branches just because the word `关机` appears.
-- Do not conclude hardware failure until balancing enable thresholds and current path are measured.
-- Do not conclude firmware failure until hardware balance path and sense wiring are verified.
-- Do not treat a self-shutdown as normal without the exact shutdown threshold and cell voltage at the transition.
-- Do not continue overnight tests on a low cell near `2.1V` without UVLO and discharge-current monitoring.
+- Do not call hardware failure from a short endpoint-only no-change test without enable and current evidence.
+- Do not attribute a rising low-group voltage to passive shunt balancing.
+- Do not call self-shutdown correct UVLO behavior without transition voltage and state evidence.
+- Do not infer balance or standby current from sparse voltage delta without capacity, OCV, load, and elapsed-time data.
+- Do not treat post-shutdown voltage rebound as recovery or balancing proof.
+- Do not continue prolonged powered-idle tests until chemistry-specific low-voltage limits and cutoff behavior are known.
+- Do not route an independent boost-module bench packet to Ant or C134 robot branches.
 
 ## Confirmed Examples
 
-- `boost-module-pt-0096`: A2-11 started around battery 1 = `2.1V`, battery 2 = `2.5V`, delta `0.4V`. After connecting to the boost module and idling for half an hour, visible text and video frames show no meaningful voltage change. After overnight power-on, the boost board self-shut down and the cells were reported around `1.8V` and `2.3V`; the table later records `2026/05/29 13:30` as `1.87/2.34` and `16:50` as `2.07/2.39`.
+- `boost-module-pt-0096`: current-source videos support endpoint magnitudes near `2.1/2.5 V` before and after a reported half-hour powered idle, then about `1.8/2.3 V` after reported overnight shutdown. The connected half-hour video shows `-2.1 V` from reversed probe polarity. The videos do not supply continuous telemetry or visible shutdown proof. Later table values rise from `1.87/2.34 V` to `2.07/2.39 V`, but connection/load/charge/rest conditions are absent, so rebound or recovery cannot be assigned.
 
 ## Unresolved Examples
 
-- `boost-module-pt-0096`: root cause remains blocked by missing firmware thresholds, balance-path current/voltage-drop measurements, standby-current data, UVLO transition timing, and known-good board comparison.
+- `boost-module-pt-0096`: expected balancing state, actual shunt current, standby-drain path, cutoff cause/threshold, source chemistry/capacity, later measurement conditions, and post-fix result remain unknown.
 
 ## Specialist Routing
 
-- `boost-module`: primary branch for passive balancing, UVLO, standby drain, board-level measurements, and known-good comparison.
-- `embedded-software`: firmware state, ADC telemetry, balance-enable logic, and shutdown thresholds.
-- `can-bus`: only if the boost module exposes CAN telemetry or state frames for voltage/current/balance commands.
-- `vision-media`: inspect meter videos, wiring, probe contact, board setup, and visible measurements.
+- `boost-module`: own test safety, passive-balance direction/detectability, current-path proof, standby drain, cutoff capture, relaxation control, and known-good cross-swap.
+- `embedded-software`: own ADC, enable/inhibit logic, duty cycle, fault state, UVLO reason, and firmware thresholds.
+- `vision-media`: verify meter polarity, endpoints, stable-contact windows, wiring, board state visibility, and sampling limitations.
+- `can-bus`: inspect balance/voltage/fault telemetry only when this independent module exposes it.

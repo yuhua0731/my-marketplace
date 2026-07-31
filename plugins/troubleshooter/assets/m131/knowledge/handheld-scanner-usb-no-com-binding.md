@@ -1,90 +1,106 @@
-# M131 Handheld Scanner USB Device Cannot Be Bound As COM Port
+# M131 Multi-Scanner USB/COM Interface And Station Binding
 
 source_set: `m131-pt-0139`
-case_count: 1 M131 scanner interface selection / station binding case
-status: runtime routing rules for OmniSort projects where a handheld scanner enumerates as USB/HID instead of a serial COM device, so RCS cannot bind scan input to the correct feeder/workstation side
+case_count: 1 M131 handheld/fixed scanner interface, source-identity, and station-binding case
+status: runtime rules for OmniSort workstations where scanner input may decode successfully but cannot be mapped persistently to the correct feeder side
 
 ## Symptoms
 
-- M131 uses Honeywell `OH4503` handheld scanners for QR-code capable feeding/scanning.
-- After shipment to site, the scanner cannot be configured as COM/serial mode.
-- The computer sees the scanner as a USB device, not a serial port.
-- RCS cannot receive COM scanner data and cannot bind the scanner to the correct workstation/feeder station.
-- The site cannot use that handheld scanner to scan product barcodes for delivery.
+- A handheld scanner is reported as USB rather than serial/COM, so RCS cannot bind it to the intended feeder/workstation side.
+- Multiple fixed and handheld scanners share one RCS PC; scans can reach the UI but the physical source or left/right ownership is uncertain.
+- A scan-mode change, reconnect, reboot, or connection-order change may alter which operation pane receives a handheld scan.
+- FAT passed with substitute scanners even though the shipped exact variants/topology were not installed and exercised.
 
 ## Fault Tree
 
-1. Confirm the scanner model and interface variant.
-   - In `m131-pt-0139`, the local label photo shows Honeywell `OH4503-1-1USB`, product name `Barcode Scanner`, input `5V DC`.
-   - The source specifically names Honeywell `OH4503` and says it cannot be set to COM mode after arriving on site.
-2. Separate scanner read quality from interface enumeration.
-   - The issue is not that a barcode cannot be decoded.
-   - The failure is that RCS receives no COM information because the scanner is not exposed as a serial COM device.
-3. Check station-binding topology.
-   - Mini Pro uses two feeders on one all-in-one PC.
-   - Two handheld scanners and two fixed scanner heads are connected to the same PC.
-   - RCS needs COM binding to identify whether scan input belongs to the left or right feeder station.
-4. Check project requirement drift.
-   - Project definition started as one feeder with one all-in-one PC and QR-code scanning requirement.
-   - Later the actual setup became one PC running customer system and one PC running RCS frontend, with multiple scanners connected to one RCS PC.
-   - Field/FAT testing did not install the matched scanner and fixed head; self-provided scanners masked the issue until after shipment.
-5. Treat the durable fix as selection/provisioning plus acceptance-test coverage.
-   - Source resolution: ship a reselected handheld scanner or ask the supplier/agent to provide one, complete on-site installation/test checklist, and output a scanner COM-port configuration document.
+1. Establish source and physical device identity.
+   - Record exact model, PN, suffix, serial, shipped BOM, cable/interface, USB port, and source revision.
+   - `m131-pt-0139` A01 reads `OH4503-1-1USB`, PN `OH4503-1-1USB`, serial `2550BA38830`; that proves photographed variant identity, not supported USB profiles.
+2. Separate barcode decode from source attribution.
+   - Give each physical scanner a unique test barcode.
+   - Record physical trigger, accepted-scan event, barcode value, and UI pane in one timeline.
+   - In the M131 video, both operation panes show barcode values and `扫码成功`; a separate `暂无数据` field does not mean no scan data arrived.
+3. Identify transport profile and OS enumeration.
+   - Capture VID/PID, interface number, PnP identity, USB class, driver, COM port, serial string, and physical USB path.
+   - Distinguish keyboard wedge/HID, CDC or vendor virtual COM, native serial, and vendor-specific USB. `USB` alone names none of these.
+4. Verify the RCS input adapter.
+   - Confirm that RCS supports the enumerated transport and retains the source-device identity instead of consuming an anonymous keyboard stream.
+   - Preserve the effective scanner adapter/config, build, load time, and reload/restart requirement.
+5. Verify stable station binding.
+   - For one PC with multiple scanners, map physical device -> OS identity/port -> RCS input -> feeder side.
+   - Repeat after unplug/replug, reboot, reversed connection order, and UI scan-mode changes.
+   - M131 video narration distinguishes configured fixed scanners from a handheld whose data may be sent to the wrong side; the clip does not expose the OS binding table.
+6. Audit topology and acceptance coverage.
+   - Test the shipped exact variants, drivers, full scanner count, USB topology, RCS build/config, and left/right business flow.
+   - A family previously used elsewhere or FAT with self-provided scanners does not validate the shipped path.
+7. Close with persistent end-to-end proof.
+   - Record exact replacement/config change and supported-interface evidence.
+   - Alternate unique scans from every physical scanner and prove side-correct behavior across reconnect, reboot, and connection-order permutations.
 
 ## Diagnostic Rules
 
-- For scanner cases where RCS cannot bind station side, first check whether the device appears as COM/serial, USB-HID keyboard wedge, or another USB class.
-- Do not debug barcode format, focus, or frontend scan result until the OS exposes a stable COM port or the RCS input adapter explicitly supports the scanner's USB mode.
-- Preserve exact model suffixes such as `OH4503-1-1USB`; suffixes can indicate interface variant and are more important than the marketing model family alone.
-- In multi-feeder single-PC layouts, require a unique and stable scanner-to-station binding mechanism before FAT/site shipment.
-- Add scanner and fixed-head installation to FAT/field checklist; testing with self-provided scanners is not evidence that shipped devices support the required interface mode.
-- Require a scanner COM-port setup document or supplier confirmation for each approved scanner model/interface variant.
+- Trace the full chain: decode -> transport profile -> OS enumeration -> application adapter -> stable source identity -> station binding -> business action.
+- `扫码成功` or a visible barcode proves decode and gross ingestion only. It does not prove which scanner produced the event or which station owns it.
+- Identify the semantic owner of `暂无数据`; an empty monitoring field can coexist with accepted scan data elsewhere on the page.
+- Preserve exact model, PN, suffix, serial, VID/PID, interface, driver, USB path, and COM number. Family name and label suffix are not capability proof.
+- Never translate `USB` directly to `HID-only`, `no serial`, or `no virtual COM`; require OS descriptors plus the exact manual/configuration barcode or supplier confirmation.
+- In a multi-scanner PC, use a different barcode per physical scanner and correlate physical trigger to OS device, RCS event, and station pane.
+- Treat a one-time COM number as provisional. Verify persistence after replug, reboot, port/order permutation, and UI configuration changes.
+- FAT must use shipped scanner variants and the deployed device count/topology. Substitute devices validate only their own interface path.
+- Replacement/reselection is not closed until exact replacement identity, applied config, and repeated side-correct retest are recorded.
 
 ## Evidence Needed
 
-- Windows Device Manager or OS device-class screenshot showing whether the scanner enumerates as COM/serial or USB/HID.
-- Scanner configuration barcode/manual page or supplier confirmation proving whether `OH4503-1-1USB` supports serial COM mode.
-- RCS scanner input configuration showing how station side is bound to COM ports.
-- FAT/site checklist showing whether the shipped scanner and fixed scanner head were installed and tested.
-- Retest proof with the replacement scanner: OS COM port visible, RCS receives scan data, and left/right station binding is correct.
+- Current-source body/revision and complete source-visible asset inventory.
+- Original scanner-label images and shipped BOM/serial/USB-port map.
+- Windows Device Manager/PnP or equivalent output with VID/PID, class/interface, driver, serial/path, and COM assignment.
+- Exact model manual/configuration barcode or supplier confirmation for supported transport profiles and drivers.
+- RCS scanner adapter/config, effective build, station-binding table, and reload/restart behavior.
+- Synchronized unique-barcode trace: physical scanner -> OS identity -> RCS input event -> operation side.
+- Replug, reboot, reversed connection-order, UI-mode-change, and full four-device FAT/retest results.
+- Exact replacement model/config and before/after closure evidence.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/m131/0139-APc5wgiYZi9b4rk0yCncfqixnuc-2026-05-15-M131新选购的扫码枪不能设置COM串口模式.md`.
-- Local image: `assets/m131-pt-0139/retry-image-001-GmgXb2PXBo9eKmxFzErcDrj2nVO.jpg`.
-  - 720 x 1280 JPEG.
-  - Shows Honeywell label `Model/型号: OH4503-1-1USB`, `Product Name: Barcode Scanner`, `Input: 5V DC`, `MADE IN CHINA`, serial label `2550BA38830`.
-- Local video: `assets/m131-pt-0139/retry-source-HiHfbTboHoZ7EfxSwQvcEA9Cnxb.mp4`.
-  - 87.8165 seconds, 960 x 540 by macOS metadata.
-  - QuickLook representative frame shows a handheld scanner connected near the feeder/workstation hardware and a frontend page with `暂无数据`, consistent with connected hardware but unavailable scanner data in the UI.
-- Search terms: `m131-pt-0139`, `M131`, `霍尼韦尔OH4503`, `OH4503-1-1USB`, `Honeywell`, `LS2208`, `Honeywell 3320G`, `扫码枪不能设置COM串口模式`, `COM口`, `串口`, `USB设备`, `RCS接收不到扫码枪的COM信息`, `绑定不到对应的工作台站点`, `一台一体机插4个扫码器`, `扫码器COM口配置文档`.
+- Windows PnP/USB/serial inventory, driver events, COM-port changes, and USB topology/path.
+- RCS scanner input logs with physical identity, interface/port, barcode, station, and timestamps.
+- Scanner setup exports or configuration barcodes; approved model/interface matrix and shipped BOM.
+- M131 A01: 574,313-byte 720 x 1280 JPEG, SHA-256 `f0d4859cee9d3c9133944b9c54cbdc1f0a77e95fd9bb46e0aa9d5a11d940d8b2`; label reads `OH4503-1-1USB`, PN `OH4503-1-1USB`, serial `2550BA38830`.
+- M131 A02: 87.8165-second 960 x 540 MP4, SHA-256 `d11233a59c839d307aae29bf686c2024a2704bac9f6497c66fab9d211dabab60`; full-duration 1 fps review plus dense `18-24`, `33-38`, `44-49`, `53-71`, and `71-87.816` second windows and complete local audio transcription.
+- Search terms: `OH4503-1-1USB`, `Honeywell 3320G`, `LS2208`, `USB设备`, `HID`, `virtual COM`, `COM口`, `RCS扫码器绑定`, `扫码成功`, `操作台1`, `操作台2`, `供包台1`, `供包台2`, `信息传错`, `扫到另一边`, `一台一体机插4个扫码器`, `FAT自备扫码器`.
 
 ## Likely Causes
 
-- The selected handheld scanner variant exposes USB/HID mode rather than a serial COM interface required by the current RCS station-binding design.
-- Requirement/topology changed from one feeder per all-in-one PC to multiple scanners on one all-in-one PC, increasing the need for explicit COM-to-station binding.
-- FAT/field validation used different self-provided scanners, so the shipped model/interface variant was not verified before shipment.
-- No scanner COM-port configuration document or model/interface approval checklist existed for this project setup.
+- The deployed device/driver profile did not expose the stable source identity required by the current RCS binding design.
+- RCS consumed a transport that delivers barcode text but not a durable physical-device identity, or its station mapping changed with UI/device enumeration state.
+- The actual one-PC/four-scanner topology was not captured in interface selection and acceptance criteria.
+- Shipped-device validation was skipped because internal/FAT testing used substitutes.
+
+These are branches, not a confirmed model defect. `m131-pt-0139` lacks incident-time OS enumeration, exact interface capability documentation, RCS config, and post-fix proof.
 
 ## Exclusion Checks
 
-- Do not route this as scanner focus or barcode quality if the symptom is missing COM device/station binding rather than failed decode.
-- Do not route this as frontend scan-result mapping unless raw scanner data reaches RCS and the station mapping is still wrong.
-- Do not route this as conveyor or feeder hardware failure; the feeder is blocked operationally because scan input cannot be associated with the station.
-- Do not approve a replacement scanner from model family alone; verify the exact interface suffix and OS device class.
-- Do not treat successful FAT with substitute scanners as proof for the shipped scanner model.
+- Do not start with focus, illumination, or barcode quality when accepted scans and barcode values are visible.
+- Do not call `暂无数据` a no-scan result until the field's data source is identified.
+- Do not route as frontend result hiding when the barcode is visible and physical-source/station attribution is the disputed layer.
+- Do not blame feeder/conveyor mechanics for scanner input attribution.
+- Do not infer `HID-only` or `no COM support` from `OH4503-1-1USB`; require OS and supplier/manual evidence.
+- Do not identify the handheld in the M131 video as the photographed OH4503 without a readable model/serial.
+- Do not accept a visible COM port as stable station binding without reconnect/boot/order tests.
+- Do not treat a planned replacement, checklist, or document as a verified fix.
 
 ## Confirmed Examples
 
-- `m131-pt-0139`: M131 selected Honeywell `OH4503` handheld scanners for QR-code support. After shipment, the site found the handheld scanner could not be configured to COM mode; RCS therefore could not receive scanner COM information or bind it to the workstation/feeder station. The local label photo shows `OH4503-1-1USB`. Source resolution is to reselect/ship a compatible scanner, improve installation/test checklist, and output scanner COM-port configuration documentation.
+- `m131-pt-0139`: source reports one RCS PC serving two feeders with two handheld and two fixed scanners. The local label identifies `OH4503-1-1USB`. Deep video review shows successful scans while narration/visible UI behavior distinguishes stable fixed-scanner assignment from uncertain handheld side attribution. This confirms the reusable scanner-source/station-binding failure pattern and invalidates the prior “暂无数据 means no scanner data” interpretation.
 
 ## Unresolved Examples
 
-- `m131-pt-0139`: local evidence lacks Windows Device Manager screenshot, scanner manual/config barcode page, supplier confirmation of `OH4503-1-1USB` interface modes, RCS scanner config, and post-replacement retest proof.
+- `m131-pt-0139`: whether the incident OH4503 lacked virtual-COM capability, needed a driver/configuration profile, or was compatible but unsupported/misbound in RCS remains unresolved. No Device Manager capture, exact manual/supplier proof, RCS binding table, shipped topology record, replacement identity, or persistent retest is available.
 
 ## Specialist Routing
 
-- Start with `embedded-software` for scanner input adapter, COM-port binding, and RCS scan-device configuration.
-- Add `workstation` for station/feeder-side binding and on-site installation checklist.
-- Add `vision-media` for scanner label, physical installation, and video/UI evidence.
-- Add `scheduler-traffic` only after scanner input reaches RCS but station/task binding is still wrong.
+- Start with `scanner-integration` for transport profile, OS enumeration, source identity, and end-to-end station mapping.
+- Add `workstation` for feeder-side ownership, UI scan mode, operator flow, and deployed topology.
+- Add `embedded-software` for RCS adapter/config/build behavior and source-identity preservation.
+- Add `vision-media` for exact label identity, physical port/device continuity, UI-side transitions, and audio/video boundaries.
+- Add `scheduler-traffic` only after source-to-station mapping is proven and the wrong task/business object still receives the scan.

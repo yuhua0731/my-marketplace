@@ -3,7 +3,12 @@
 ## OmniSort Registration And Map Bounds
 
 - `omnisort.m002.register_offset_out_of_track_bounds_bad_map`
-  - Symptom: M002L/M002R registration offset is outside track bounds and the gear/map data is wrong.
+  - Symptom: one shuttle stays in initialization because its raw and serialized
+    registration position exceeds the effective track bound; a wrong tooth/map
+    entry is one branch until the deployed map and coordinate provenance prove it.
+  - Evidence boundary: compare raw position, transformed/rounded request,
+    event-time bound, response and per-robot status. Global startup success or a
+    later in-range registration does not prove root-cause correction.
   - Knowledge: `knowledge/register-offset-out-of-track-bounds.md`.
 
 ## OmniFlow ALLCAN Node Response Loss

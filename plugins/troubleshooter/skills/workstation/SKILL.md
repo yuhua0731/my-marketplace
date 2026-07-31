@@ -12,6 +12,7 @@ description: Use when diagnosis involves WS, WLED, HLED, workstation light strip
 - workstation sensor behavior
 - workstation task state
 - operator/process sequence
+- scanner-to-feeder-side ownership and UI scan mode
 
 ## Guardrails
 
@@ -24,6 +25,8 @@ description: Use when diagnosis involves WS, WLED, HLED, workstation light strip
 - Distinguish workstation equipment failure from robot behavior at a workstation point.
 - Inspect workstation controller/logs when light-strip symptoms are primary.
 - Inspect WAS/task state when operator completion or workstation task flow is primary.
+- For multiple scanners on one station PC, preserve the physical scanner, UI operation side, unique test barcode, and operator setting change in one timeline. Use `scanner-integration` for USB/COM identity and application binding.
+- A visible `扫码成功` proves input, not that the correct workstation side received it; identify the data source of nearby `暂无数据` fields separately.
 - Route back to Ant/Mantis specialists if robot motion, lift, or network evidence is primary.
 
 ## Output

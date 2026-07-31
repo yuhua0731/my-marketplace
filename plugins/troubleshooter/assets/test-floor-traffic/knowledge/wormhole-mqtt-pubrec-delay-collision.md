@@ -2,72 +2,93 @@
 
 ## Symptoms
 
-- Second-floor OmniFlow Ant traffic test has a collision after one robot appears to execute a command "too slowly".
-- Robot-side motion log shows `Trajectory_completed` elapsed time close to planned time, but RMS/Kafka command status is delayed by tens of seconds.
-- NXP/Wormhole log contains `timeout or error during PUBREC wait`, `failed to mqtt publish. qos: 2`, and retry count on a command completion/status path.
-- NXP external timestamp and internal bracket timestamp diverge during the event, suggesting communication-side load, time-reporting stall, or Wormhole processing delay.
+- An OmniFlow Ant appears to execute a command too slowly before a traffic collision, while robot-side MOVE trajectories still match planned duration.
+- Local command completion is generated, but RMS/RCS visibility is delayed and the next command set arrives late.
+- Wormhole/NXP output contains `timeout or error during PUBREC wait`, failed QoS2 publish attempts, increasing retries, or a later burst of PUBCOMP work items.
+- Physical contact may occur while upstream still shows stale `PROCESSING`; this is a collision-risk pattern, not proof that MQTT delay alone caused the collision.
 
 ## Fault Tree
 
 1. Separate physical motion from control-plane visibility.
-   - Compare RMS/Kafka command timestamps with robot-side `PROCESSING`, `COMPLETE_SUCCESS`, and `Trajectory_completed`.
-   - If `elapsed_minus_planned` is near zero, do not treat the primary fault as slow drive execution.
-2. Confirm the delayed completion/status publish.
-   - Look for `timeout or error during PUBREC wait`, `failed to mqtt publish. qos: 2`, `ret: -1`, and increasing `retries`.
-   - Check whether the delayed publish is for the completion of the prior command that gates the next command set.
-3. Check Wormhole/NXP load or time drift.
-   - A frozen external timestamp while internal log time advances is evidence of logging/time-reporting stall.
-   - Prioritize Wormhole CPU/load, MQTT client work queue, broker path, QoS2 inflight/ack handling, and pcap/broker logs.
+   - Align RMS creation, robot receipt, `Trajectory_completed`, local terminal generation, QoS2 acknowledgement, broker/RCS visibility, scheduler occupancy, and video.
+   - If MOVE `elapsed_minus_planned` is near zero, reject slow drive execution as the primary explanation for a long upstream status interval.
+   - Identify every command in the set. A later SPIN or handling action may gate completion even when the first MOVE is normal.
+2. Confirm the delayed QoS2 completion path.
+   - Search the exact terminal payload for PUBLISH, PUBREC, PUBREL, PUBCOMP, message IDs, retry count, inflight queue, and acknowledgement bursts.
+   - `PUBREC wait` timeout plus increasing retries proves completion-visibility risk, but does not by itself identify broker, network, client queue, or CPU ownership.
+   - A later PUBCOMP burst is queue/ack-backlog evidence; correlate each ID with broker pcap before assigning root cause.
+3. Check Wormhole processing and clock behavior.
+   - Compare outer/Wormhole timestamp, UPTIME, and NXP internal bracket timestamp across the exact wait.
+   - Cross-clock divergence with continuing heartbeat and position logs prioritizes communication work queue, logging, scheduling, and time-source checks rather than motion tuning.
+   - Require measured CPU/load/thread/queue evidence before calling high CPU confirmed.
 4. Check scheduler stale-state safety.
-   - Delayed completion replies can leave upstream systems with stale occupancy or processing state.
-   - Verify reservation hold/release policy when command completion is late and whether following robots were routed based on optimistic theoretical execution time.
-5. Exclude robot-local initiating faults.
-   - DM/barcode link loss needs `DM LOST`, `gvsp/gvcp poll timeout`, `FUTURE_STATE_NOT_MATCH`, or `lan1` evidence before the event.
-   - Reboot needs UPTIME reset, boot banner, reset reason, or `failureReason: Rebooted`.
-   - Power/CAN needs voltage, boost, CANopen, or heartbeat evidence.
+   - Delayed terminal status can leave upstream occupancy unknown while the robot is physically in or near a conflict segment.
+   - Retain reservation/occupancy and block conflicting admission until trusted completion and physical clearance are confirmed.
+   - Verify whether a follower was admitted from actual reservation state, optimistic theoretical timing, stale status, or another independent fault.
+5. Align physical contact and identity.
+   - Use video for visible contact and timing, and whiteboards/photos for post-event geometry only.
+   - Require readable dynamic labels or an independently verified dynamic-to-physical serial map before assigning participants or first-contact order.
+6. Separate post-impact consequences from initiating faults.
+   - Expected-state mismatch, orientation displacement, or NoRead beginning after visible contact is downstream state/recovery evidence.
+   - Search the remaining log for explicit episode recovery; do not promote a post-contact localization symptom into the initiating DM branch.
 
 ## Evidence Needed
 
-- Robot NXP/Wormhole log covering command receive, motion completion, status publish, MQTT retries, and next command receive.
-- RMS/Kafka command-status screenshots or exported records for the same command labels.
-- MQTT broker log or pcap for QoS2 `PUBLISH/PUBREC/PUBREL/PUBCOMP` timing.
-- Wormhole CPU/load/work-queue metrics if available.
-- Scheduler/RCS reservation and route logs for the follower robot during the stale-state window.
-- Monitoring video or photos for physical collision timing; do not use them alone to identify robot IDs.
+- Robot NXP/Wormhole log spanning command receipt, each action, local terminal generation, QoS2 retries/acks, next command receipt, and post-event state.
+- RMS/Kafka/RCS exported status records for the same command labels, with payload and processing timestamps.
+- Raw pcap and broker/client logs for exact QoS2 PUBLISH/PUBREC/PUBREL/PUBCOMP message IDs.
+- Wormhole CPU/load/thread scheduling, MQTT work-queue, inflight, queued, and dropped-message metrics.
+- Scheduler/RCS/SAS reservation, occupancy, conflict-zone, route-release, and follower-admission trace.
+- Both robots' command/pose logs, dynamic-to-physical identity mapping, and synchronized monitoring video.
+- Post-event pose/barcode recovery, corrective action, loaded traffic rerun, and recurrence result.
 
 ## Logs And Files To Inspect
 
-- Search terms: `PUBREC`, `failed to mqtt publish`, `qos: 2`, `retries:`, `Trajectory_completed`, `elapsed_minus_planned`, `robotCommandLabel`, `PROCESSING`, `COMPLETE_SUCCESS`.
-- Compare NXP external timestamp (`[2026-...]`) with internal bracket timestamp (`[21:14:...]`) across the suspected delay.
-- In pcap, filter MQTT QoS2 packets by robot command-status topic, command label, broker IP, and robot/Wormhole IP.
-- In scheduler logs, inspect reservation release/hold, command timeout, and stale robot-state handling for the follower robot.
+- Search terms: `PUBREC`, `failed to mqtt publish`, `qos: 2`, `retries:`, `pubcomp work item`, `Trajectory_completed`, `elapsed_minus_planned`, `robotCommandLabel`, `PROCESSING`, `COMPLETE_SUCCESS`, `EXPECTED_STATE_NOT_MATCH`, and `NoRead status recovered`.
+- Preserve QoS2 message IDs across timeout, retry, delayed acknowledgement, and broker-side records.
+- Compare local motion completion with upstream payload time and RCS processing time; do not treat the whole `PROCESSING -> COMPLETE_*` interval as physical movement.
+- In scheduler logs, inspect reservation retention/release, stale robot state, conflict admission, and fallback behavior when terminal status is late or unknown.
 
 ## Likely Causes
 
-- Wormhole or MQTT client work queue high load delays QoS2 publish acknowledgement handling.
-- Broker/network path delays `PUBREC` for command completion/status messages.
-- Scheduler relies on theoretical action duration or stale status and allows a follower into a conflict segment before the first robot is safely cleared.
-- Time-reporting/logging stall hides the true local duration unless internal timestamps are compared.
+- MQTT client acknowledgement/work-queue processing stalls while robot motion and heartbeat handling continue.
+- Broker or network path delays PUBREC/PUBCOMP progress for QoS2 terminal messages.
+- Wormhole scheduling, logging, or time-source behavior delays completion visibility; high CPU is only one unverified sub-branch.
+- Scheduler handles late/unknown completion non-conservatively and permits a conflicting approach before trusted clearance.
+- An independent follower, localization, or route fault remains possible until both robots and scheduler reservations are aligned.
+
+## Diagnostic Rules
+
+- A normal local trajectory plus delayed upstream terminal status routes first to MQTT visibility and scheduler stale-state safety, not drive tuning.
+- A QoS2 PUBREC timeout is direct client-side handshake evidence, not direct proof of high CPU, broker overload, packet loss, or scheduler fault.
+- Multiple delayed PUBCOMP work items arriving together increase suspicion of acknowledgement/work-queue backlog; ownership remains open without broker/client metrics.
+- Keep the robot's conflict occupancy conservative while terminal state is delayed or unknown.
+- Video contact does not prove participant labels or the causal route decision.
+- Post-contact expected-state mismatch and persistent NoRead constrain recovery; they do not establish the initial collision cause.
 
 ## Exclusion Checks
 
-- Do not classify as motion slowness if robot-side trajectory elapsed time matches planned time.
-- Do not classify as DM camera/link loss without local DM/GVSP/GVCP/future-state evidence before the collision.
-- Do not classify as AP topology cascade unless multi-device outage, topology change, or rollback evidence exists.
-- Do not prove collision order from video alone when robot labels are not visible.
-- Do not call Wormhole CPU high load confirmed unless CPU/load metrics exist; without metrics, keep it as likely communication-side load/stall.
+- Do not classify as motion slowness when reviewed MOVE elapsed time matches plan.
+- Do not call Wormhole CPU high load confirmed without CPU/load metrics.
+- Do not name broker, network, or MQTT client as root cause from client-side PUBREC timeout alone.
+- Do not call scheduler fault confirmed without reservation/admission evidence.
+- Do not identify collision participants or order from unreadable video or an unmapped post-event whiteboard.
+- Do not classify initiating DM-camera/link loss from NoRead or state mismatch that starts after physical contact.
+- Do not claim recovery from MQTT acknowledgement alone; require valid pose/localization, end-to-end timing, traffic-safety validation, and recurrence-free replay.
 
 ## Confirmed Examples
 
-- `test-floor-traffic-pt-0106`: A3771 command set `A3771-S54981-2026-04-22T00:27:51.612Z` in the 2F test environment. Local NXP log shows `command-label-1` trajectory completed in `3.170s` vs planned `3.162s`, then `command-label-2` completion/status hit two MQTT QoS2 PUBREC waits with retries `1` and `2`. `command-label-3` was received only after the retry window. Source text says A3766 hit A3771 because A3771's command completion was too late. Video frames confirm the scene and abnormal adjacent robots around camera time `08:29:09` to `08:29:14`, but do not label the robots.
+- `test-floor-traffic-pt-0106`: A3771 label-1 and label-3 MOVE each complete locally in `3.170s` versus `3.162s`. Label-2 is a SPIN and completes in `2.110s` versus `2.000s`, then two QoS2 PUBREC waits fail for message IDs `39896` and `47964` with retries one/two.
+- `test-floor-traffic-pt-0106`: PUBCOMP work items for the timed-out IDs and three additional IDs arrive in a burst at internal `21:14:51.198-51.289`; label-3 is parsed later. Upstream label-3 remains incomplete until `00:29:10.511Z`, while video shows unlabeled physical contact around camera `08:29:05`.
+- `test-floor-traffic-pt-0106`: after the contact window, A3771 reports expected-orientation mismatch and the same NoRead episode continues to log end at `220250` occurrences without recovery.
 
 ## Unresolved Examples
 
-- `test-floor-traffic-pt-0106`: no A3766 scheduler/reservation log, no broker-side pcap/log, and no Wormhole CPU metric are local. The reusable conclusion is a PUBREC/status visibility-lag collision pattern, not a confirmed hardware CPU root cause.
+- `test-floor-traffic-pt-0106`: no A3766 command/pose log, scheduler reservation/admission trace, raw pcap, broker log, MQTT queue metric, CPU/load metric, or dynamic identity map is available. The proven result is QoS2 completion-visibility lag plus physical contact in the same window; end-to-end collision causation and component ownership remain unconfirmed.
 
 ## Specialist Routing
 
-- `network-infra`: MQTT QoS2 handshake, broker path, Wormhole load, pcap, command-status latency.
-- `scheduler-traffic`: stale command completion, reservation hold/release, follower route admission.
-- `embedded-software`: NXP/Wormhole log timing, work queues, timestamp drift.
-- `vision-media`: physical scene timing and collision context.
+- `network-infra`: MQTT QoS2 handshake, message IDs, broker/client path, inflight queues, pcap, and status latency.
+- `scheduler-traffic`: stale terminal state, reservation retention/release, conflict admission, and fail-safe occupancy.
+- `embedded-software`: NXP/Wormhole command lifecycle, work queues, clock divergence, and post-event state.
+- `vision-media`: physical contact timing, post-event geometry, identity limits, and clock alignment.

@@ -105,86 +105,88 @@ Knowledge file: `docs/component-test/knowledge/allcan-dm-flash-power-cycle-reset
 
 ### First Checks
 
-1. Start with power/reset stability during the update window.
-   - `component-test-pt-0056`: source says whole-Mantis power-on triggers secondary power-on from the power baseboard.
-   - DM restarts during that event.
-   - If the SD-card update has already started, the restart can interrupt the update state.
-2. Verify whether the update was done under isolated DM power.
-   - Workaround A: use an external 24V power supply to power DM independently.
-   - Workaround B: send power-on / power-off commands to the power baseboard to control DM power timing.
-3. Treat as field-update process risk.
-   - Source says both solutions are cumbersome and temporarily cannot completely solve the problem.
-   - A release-ready fix should reduce the field sequence to a reliable, documented, low-step procedure.
-4. Keep runtime ALLCAN-DM branches separate.
-   - This case is about update-time reset/power sequencing.
-   - It does not contain `DM code lost`, scan-rate, floor-code, or navigation failure evidence.
+1. **DM rail or reset instability during the update window**
+   - Measure rail dropout/dip, current transient, reset assertion, and boot reason.
+2. **Baseboard power-command/state sequencing overlaps the update**
+   - Align whole-machine power-on, autonomous secondary event, explicit commands, settle time, and update stages.
+3. **Watchdog, bootloader, or application restart without rail loss**
+   - A source-reported restart does not identify the electrical or software reset path.
+4. **Firmware package, SD card, or stage-specific update failure**
+   - Compare package/card hashes and stage markers only after power/reset is proven stable.
+5. **Interrupted-update recovery**
+   - Use supported recovery, clean rewrite, verify/readback, cold boot, and runtime acceptance.
 
 ### Evidence
 
-- DM power rail and reset timing during whole-Mantis power-on and the baseboard secondary power-on.
-- DM boot/update log or SD-card update progress/failure code.
-- Power-baseboard command log showing power-on/power-off timing.
-- Exact firmware/update package version and SD-card update steps.
-- Confirmation that external 24V or controlled baseboard command sequence lets the same update complete.
-- Final validated field procedure or design change; current source says it is not fully solved.
+- DM rail/current/reset waveform and reset/boot reason across the secondary power event.
+- DM bootloader/update log with exact stage, progress, failure code, and readback result.
+- Power-baseboard command/state trace and guaranteed update settle window.
+- Board revision, firmware package/image hash, SD-card identity, and procedure revision.
+- External-supply wiring record proving baseboard-feed isolation, polarity, current limit, reference, and no backfeed.
+- Same-unit A/B test, interrupted-update recovery, cold-boot/runtime acceptance, and repeated-update result.
 
 ### Exclusions
 
-- Do not blame firmware image, SD-card contents, or update tool first until DM power/reset stability is proven.
-- Do not route to ALLCAN-DM dirty floor-code/no-read diagnostics without runtime navigation evidence.
-- Do not route to ALLCAN-LED/J-Link flashing diagnostics; this is an ALLCAN-DM SD-card update and power sequencing issue.
-- Do not diagnose CAN bus communication failure without CAN logs, heartbeat/SDO errors, or bus captures around the update.
-- Do not claim full resolution while the only known methods remain external 24V supply or manual baseboard power commands.
+- Do not route to ALLCAN-DM floor-code/no-read diagnostics without navigation evidence.
+- Do not route to ALLCAN-LED J-Link/DLL/verify diagnostics; this is DM SD-card update and power/reset sequencing.
+- Do not diagnose CAN from the intake label alone; require bus-specific command or communication evidence.
+- Do not call external 24V safe without feed isolation and backfeed checks.
+- Do not call either workaround effective, the image corrupted, or the case fixed without direct evidence.
 
 ### Examples
 
-- `component-test-pt-0056`: G楼螳螂3.0 and C144 螳螂3.0 need SD-card insertion when updating ALLCAN-DM. After whole-Mantis power-on, the power baseboard performs secondary power-on, DM restarts, and update/flashing becomes abnormal. Current workarounds are external 24V independent DM power or explicit power-baseboard up/down commands to control DM power timing.
+- `component-test-pt-0056`: current Feishu revision `146` names G楼 and C144 Mantis 3.0, ALLCAN-DM SD-card update, a source-reported baseboard secondary power-on/DM restart, two cumbersome workaround descriptions, and `暂时无法完全解决`. These are source claims, not measured electrical findings.
 
-- `component-test-pt-0056`: missing power/reset waveform, DM update log, power-baseboard command log, firmware package version, post-workaround success evidence, and final simplified field procedure.
+- `component-test-pt-0056`: no source-visible assets; missing electrical capture, update/reset logs, package/card identity, safe external-supply wiring proof, workaround A/B result, recovery acceptance, and permanent fix.
 
-## ALLCAN-LED ESP Flash Tool Crash
+## ALLCAN-LED ESP Flash Tool Native Crash
 
 Knowledge file: `docs/component-test/knowledge/allcan-led-esp-flash-tool-crash.md`
 
 ### First Checks
 
-1. First split: GUI/tool crash versus actual ESP flashing failure.
-   - `component-test-pt-0011`: source says the flash tool directly exits and cannot flash ALLCAN-LED `esp` firmware.
-   - Video frames show `嵌入式烧录助手` with `Wled-esp8266`, `COM13`, `921600`, address `0x00000000`, device name `ESP8266`, and selected `wled.bin`.
-   - Later representative frame no longer shows the GUI and shows the app folder containing `flash_tool.exe`.
-2. If direct `esptool.exe` succeeds, prioritize wrapper/runtime.
-   - Video background PowerShell shows `esptool.exe --chip esp8266 --port COM13 --baud 460800 write_flash -z 0x0 .\wled.bin`.
-   - Visible output includes `Connected to ESP8266 on COM13`, `Hash of data verified`, and `Hard resetting via RTS pin...`.
-   - This points away from target hardware as the first branch and toward GUI subprocess handling, argument construction, packaged runtime, or exception handling.
-3. Check parameter mismatch.
-   - GUI shows baud `921600`, while the visible CLI command uses `--baud 460800`.
-   - Confirm which baud the GUI actually passes to `esptool.exe`.
-4. Keep J-Link/STM failures separate.
-   - ESP8266/WLED flashing uses serial bootloader + `esptool.exe`.
-   - J-Link/STM ALLCAN-LED flashing uses SWD/J-Link and has different DLL/verify failure branches.
+1. Preserve the process boundary before interpreting the last esptool line.
+   - Windows NTSTATUS `0xC0000374` is `STATUS_HEAP_CORRUPTION`, so the wrapper or a loaded native component has failed; it is not a normal esptool connection result.
+   - The last visible child-tool line identifies the trigger window, not the corrupting module or root cause.
+2. Separate wrapper integrity from ESP serial communication.
+   - If a same-context direct esptool run reaches write, hash verification, and reset, deprioritize a blanket dead-port, dead-image, dead-device, or cable failure.
+   - Preserve exact unit/session equivalence; a successful run on another board or boot state is not a complete exclusion.
+3. Control GUI/CLI differences one variable at a time.
+   - Compare esptool version, baud, host, board, port, image hash, address, reset mode, process architecture, working directory, and packaged versus unpackaged execution.
+   - Version or baud differences are test variables, not causes until an A/B result reproduces and removes the crash.
+4. Localize native heap corruption.
+   - Capture Windows Application/WER evidence and a full LocalDumps or ProcDump dump.
+   - Inspect the dump with WinDbg `!analyze -v`, faulting module/thread/stack and heap state; reproduce with Application Verifier/PageHeap when appropriate.
+   - Do not name PyInstaller, a serial driver, GUI framework, CRT, `JLink_x64.dll`, or another DLL without module/stack evidence.
+5. Close all stages independently.
+   - Make the wrapper retain the exact child command/environment, stdout/stderr, child exit and failure UI.
+   - After the native crash is fixed, require repeat GUI write/verify/reset plus firmware identity and target behavior.
 
 ### Evidence
 
-- Flash-tool stdout/stderr, crash traceback, Windows Event Viewer entry, or dump file.
-- Exact GUI action sequence and click-to-crash timestamp.
-- Flash tool version, package contents, Python/PyInstaller or GUI framework runtime details.
-- Actual command line launched by the GUI, including port, baud, address, and firmware path.
-- Direct `esptool.exe` run result from the same machine/board/COM port.
-- Target board photo, boot-mode wiring, USB-UART adapter, power source, and post-flash firmware behavior.
+- Exact signed/unsigned/hex process status and the last completed flash stage.
+- Windows Application Error/WER event, full crash dump, WinDbg analysis, faulting module, stack, exception context, and heap-instrumentation result.
+- GUI source/build ID, executable and DLL hashes, package manifest, Python/PyInstaller/pyserial/esptool versions, process architecture, Windows build, and antivirus record.
+- Exact GUI-spawned command, environment, current directory, reset/control-line behavior, stdout/stderr, and child/parent process model.
+- Same-board one-variable matrix: packaged GUI versus unpackaged source, esptool versions, and GUI/CLI baud values.
+- Firmware hash/version, board identity, boot state, adapter/cable/power evidence, and post-reset behavior.
+- Implemented repair and repeated controlled post-fix test.
 
 ### Exclusions
 
-- Do not classify as board/ESP failure if direct `esptool.exe` writes and verifies data on the same port.
-- Do not classify as CAN failure; ESP flashing is serial bootloader work.
-- Do not reuse J-Link DLL/verify rules unless the failing path is STM/J-Link/SWD.
-- Do not accept GUI disappearance alone as root cause; require crash logs for final fix.
-- Do not declare success without post-flash firmware behavior, even if esptool reports verified data.
+- Do not classify `0xC0000374` as an ordinary esptool connection failure; it is native heap-corruption status.
+- Do not blame firmware, COM port, cable, or every ESP target when a controlled direct write/hash/reset succeeds.
+- Do not call a different baud or esptool version the root cause without a one-variable A/B test.
+- Do not blame `JLink_x64.dll` or another visible file without a faulting-module stack.
+- Do not classify the serial flash path as CAN failure because the product name contains ALLCAN.
+- Do not claim the GUI is fixed because CLI flashing works.
+- Do not claim firmware success without identity/build and post-reset functional checks.
 
 ### Examples
 
-- `component-test-pt-0011`: source reports ALLCAN-LED ESP firmware flash tool exits directly. Video frames show the GUI configured for `Wled-esp8266`, `COM13`, `921600`, address `0x00000000`, `ESP8266`, and `wled.bin`; background PowerShell shows direct `esptool.exe` flashing on `COM13` with `--baud 460800`, `Hash of data verified`, and `Hard resetting via RTS pin...`.
+- `component-test-pt-0011`: the GUI uses `Wled-esp8266`, `COM13`, `921600`, `wled.bin`, and esptool.py v4.8.1; it exits during a chip-detection retry. The PyInstaller parent records `-1073740940` / `0xC0000374`. Visible direct esptool v5.1.0 runs at 460800 write 871,744 bytes, verify the hash, and reset, so process integrity and serial flashing must be diagnosed separately.
 
-- `component-test-pt-0011`: missing crash log, exact GUI-launched command, post-flash target verification, board/adapter photo, and tool version/source.
+- `component-test-pt-0011`: no dump, faulting module/stack, package/version hashes, exact GUI command, controlled same-board matrix, firmware identity, implemented fix, or post-fix GUI retest exists. Root cause and closure remain unknown.
 
 ## ALLCAN-LED Flash Tool J-Link And Verify Failures
 
@@ -192,43 +194,40 @@ Knowledge file: `docs/component-test/knowledge/allcan-led-flash-tool-jlink-verif
 
 ### First Checks
 
-- Branch A: host/J-Link runtime environment failure before programming.
-  - Source says flashing P2575-A3 LED STM firmware through J-Link reported `Failed to connect to JLink: Expected to be given a valid DLL`.
-  - Local screenshot shows flash tool device type `ALLCAN-led`, device names `STM32L431RC` and `M32L4xx_QSPI`, and file/address rows `bootloader.bin` at `0x08000000`, `zephyr.signed.bin` at `0x0800A000`, and `config.bin` at `0x90000000`.
-  - The same screenshot background shows PyInstaller loader debug lines and `JLink_x64.dll already exists`, so inspect packaged DLL loading/path first.
-- Branch B: programmed data verify failure after write.
-  - Source says J02A20MN repeatedly reported `Error while verifying programmed data`.
-  - Source says after power-cycling the robot, LED color changes indicated the STM program had actually been burned successfully.
-  - Source later says repeated flashing of J02A20MN still reported verify failure.
-- Likely hardware/noise branch for verify failure.
-  - Source analysis says multiple ALLCAN-LED boards were tested: some flashed successfully, some always reported failure.
-  - Source conclusion: actually burned successfully, but content verification failed; current judgment is board-level interference.
-- Blocked branch: exact electrical interference and verify-read path.
-  - No raw J-Link log, SWD waveform, power rail capture, board revision, or full verify dump is present.
+- Host/package DLL branch: resolve the actual J-Link DLL path, architecture, API/runtime version, package extraction directory, permissions, and target discovery before board diagnosis.
+- External-memory layout/loader branch: map the verify address to the exact image and memory region; check image length/hash, erase range, loader algorithm, and expected/actual readback.
+- Signal/power/fixture branch: compare SWD speed, cable, contact, ground, reset, power rails, QSPI signals, temperature, and board revision.
+- Image/package skew branch: compare tool/package version, addresses, and image hashes; `zephyr.signed.bin` versus `app.bin` naming may indicate different packages and is not causal by itself.
+- Functional-boot boundary: an internal application can run while external QSPI contents still fail verification.
+- CAN runtime branch: out of scope unless post-flash CAN frames, node state, heartbeat, or communication failure is supplied.
 
 ### Evidence
 
-- Raw flash-tool log including J-Link DLL path, J-Link serial, J-Link software version, flash package path, and command line.
-- Raw J-Link/JLinkExe log for connect, erase, program, reset, and verify phases.
-- Board ID, hardware revision, power source, cable length, connector orientation, and grounding setup for both passing and failing boards.
-- Verify-read address range and first mismatch address/data.
-- Power rail and reset/SWD signal capture during verify phase.
-- Post-flash functional proof: LED behavior, reported firmware version, or successful application boot after power cycle.
-- Missing original screenshot for the first DLL error branch if deeper UI details are needed.
+- Full flash-tool/PyInstaller/J-Link logs from DLL load through connect, erase, program, verify, reset, and boot.
+- Resolved DLL path/version/architecture, J-Link serial/firmware, flash-tool/package version, command line, and image hashes.
+- Verify address/range, expected and actual bytes, full readback hash, image size, erase range, and external-memory loader configuration.
+- Same-board controlled matrix across host, J-Link, package, cable, fixture, power, and SWD speed, changing one variable at a time.
+- Passing/failing board serial, revision, lot, power, temperature, ground, fixture/contact, SWD/reset/QSPI waveform, and rail captures.
+- Post-flash firmware version/build ID, application self-test, and QSPI/config readback; LED color alone is insufficient.
+- Implemented fix, deployment proof, and controlled post-fix retest.
 
 ### Exclusions
 
-- Do not treat `Expected to be given a valid DLL` as board hardware failure; it occurs before a valid J-Link connection/program sequence.
-- Do not treat verify failure as total programming failure if post-power-cycle LED behavior or version check proves the firmware booted.
-- Do not declare success only from LED color; require firmware version or application behavior when available.
-- Do not blame only the PC/J-Link if some boards consistently fail verify while others succeed under the same host and tool.
-- Do not replace boards without checking SWD connection, power stability, ground, fixture contact, cable length, board revision, and verify mismatch address range.
+- Do not merge a pre-connect DLL failure with a post-program verify failure.
+- Do not route to CAN merely because the module is named `ALLCAN-LED`.
+- Do not classify ALLCAN-LED as workstation WLED/HLED without explicit workstation evidence.
+- Do not call verify failure complete programming failure when the application demonstrably runs.
+- Do not call LED color change bit-exact programming success or proof of correct QSPI contents.
+- Do not confirm board interference without controlled board/host/fixture comparison and electrical evidence.
+- Do not isolate the PC from success on a different unit.
+- Do not blame firmware/package content without hashes, versions, and pass/fail comparison.
+- Do not claim closure without a fix and controlled post-fix retest.
 
 ### Examples
 
-- `component-test-pt-0078`: P2575-A3/ALLCAN-LED flashing reported `Failed to connect to JLink: Expected to be given a valid DLL`; changing computer, running flash tool as administrator, changing J-Link hardware, uninstalling J-Link software, restarting software, and repeated flashing did not resolve initially. Later another computer successfully flashed J02A11MN LED. J02A20MN repeatedly reported `Error while verifying programmed data`; after robot power cycle, LED color change suggested STM firmware had actually been flashed. Source analysis says some ALLCAN-LED boards flash successfully while others keep reporting failure, likely because board interference causes verify failure.
+- `component-test-pt-0078` contains two distinct branches. A P2575-A3/ALLCAN-LED attempt reports `Expected to be given a valid DLL` in a packaged PyInstaller tool. J02A20MN reports `Error while verifying programmed data`; the recovered screenshot repeats `Failed to verify @ address 0x90020000`, while the UI maps `config.bin` to external QSPI at `0x90000000`. A 31.74-second video shows the verify-error UI and later off/on plus multiple LED colors; operator audio says color changed after restart and the same result occurred twice. Source suspects board interference, but raw logs, readback, electrical evidence, and a fix are absent.
 
-- `component-test-pt-0078`: raw J-Link logs, verify mismatch address/data, board revision comparison, power/SWD captures, missing first screenshot asset, and final hardware fix are not present.
+- `component-test-pt-0078`: the DLL root cause is not isolated; the QSPI verify mismatch bytes/range and loader configuration are unknown; board interference is unconfirmed; firmware identity, QSPI correctness, implemented fix, and post-fix retest remain open.
 
 ## ALLCAN-S CAN Transceiver Failure
 
@@ -338,49 +337,53 @@ Knowledge file: `docs/component-test/knowledge/baffle-drop-wheel-jam-encoder-sho
 
 - `component-test-pt-0135`: physical obstruction and collision order are not independently visible; the two logs are not mapped to named robots; statusword/EMCY semantics, repair action, and representative-load retest remain unknown. The source-supported mechanical-jam branch is operationally useful but not a fully proven root cause or durable fix.
 
-## Baffle Light-Curtain Bracket Clearance Wear
+## Baffle And Light-Curtain Bracket Clearance Wear
 
 Knowledge file: `docs/component-test/knowledge/baffle-light-curtain-bracket-clearance-wear.md`
 
 ### First Checks
 
-1. Confirm physical wear.
-   - Inspect video or photos for powder/debris, rub marks, and bracket/baffle contact path.
-   - Treat powder along the bracket edge as mechanical contact evidence until excluded.
-2. Identify the interfering pair.
-   - Moving part: lifting baffle / baffle edge.
-   - Static part: Keyence light-curtain bracket or nearby sensor mounting structure.
-3. Measure clearance across full travel.
-   - Required source fix: leave `>1mm` between light-curtain bracket and lifting baffle.
-   - Check not only the stop position, but the whole lift/lower path, including flex and tolerance stack-up.
-4. Reposition and verify.
-   - Move the bracket to restore clearance.
-   - Run repeated cycles and inspect for new powder or fresh scratches.
-   - Recheck light-curtain alignment/safety function after bracket movement.
-5. Preserve installation standard.
-   - Record before/after clearance, bracket position, fastener condition, and sensor alignment so the same installation error is not repeated.
+1. **Wrong contact pair or debris source**
+   - Compare debris color/material with each candidate surface.
+   - Map complementary witness marks on both sides and check whether marks align in the same motion phase.
+   - Check nearby guides, covers, cable paths, fasteners, and contamination before assigning bracket-to-baffle contact.
+2. **Insufficient dynamic clearance**
+   - Measure minimum separation through the complete lift/lower path, not one static stop.
+   - Include normal and worst permitted load, speed, acceleration, baffle wobble, bracket deflection, tolerance stack, thermal state, and vibration.
+3. **Mounting or retention error**
+   - Check bracket datum, orientation, slots/spacers, fastener torque/retention, deformation, impact marks, and comparison-unit geometry.
+   - Separate initial misinstallation from later loosening, displacement, deformation, or design/tolerance insufficiency.
+4. **Light-curtain functional impact**
+   - After any bracket movement, verify optical alignment, protected-field coverage, obstruction response, electrical input state, and reset behavior under the approved safety procedure.
+   - Open hardware or embedded-software branches only when signal, supply, alignment, input, or state evidence is abnormal.
+5. **Durable closure**
+   - Meet the approved measured clearance criterion over the worst-case dynamic envelope.
+   - Run documented repeated cycles and require no new debris, witness marks, heat, noise, deflection, loosening, or alignment drift.
+   - Record the light-curtain safety-function result separately from the no-contact mechanical result.
 
 ### Evidence
 
-- Before/after clearance photos or feeler-gauge measurement showing `>1mm`.
-- Bracket drawing or installation standard for the Keyence light curtain.
-- Video covering a full lift/lower cycle after bracket adjustment.
-- Photos of rub marks, powder location, bracket edge, baffle edge, and fasteners.
-- Confirmation that light-curtain signal/alignment still works after relocation.
-- Cycle count after repair with no new powder.
+- Original-resolution as-found photos/video with motion direction and a scale or known reference dimension.
+- Complementary wear marks, debris location/material, and the exact suspected contact surfaces.
+- Minimum gap measurements by position over full travel, including worst permitted load and speed.
+- Bracket drawing/revision, sensor model and installation requirement, tolerance analysis, datum/orientation, slots/spacers, fastener specification, torque, and witness marks.
+- Baffle runout/wobble, bracket deflection, vibration, thermal state, and comparison-unit measurements.
+- Before/after bracket position and clearance, repeated-cycle count, no-new-debris inspection, and recurrence duration.
+- Light-curtain optical alignment, protected coverage, obstruction response, electrical input trace, and approved safety acceptance.
 
 ### Exclusions
 
-- Do not diagnose Keyence light-curtain electronics without signal faults or alignment errors.
-- Do not diagnose baffle motor/drive fault without current, encoder, command, or drive alarm evidence.
-- Do not diagnose CAN communication loss without logs showing CAN/heartbeat/telemetry errors.
-- Do not claim closure without post-adjustment motion test and no-new-powder inspection.
+- Do not diagnose light-curtain electronics from powder alone; require signal, alignment, supply, wiring, or input-state evidence.
+- Do not diagnose motor, drive, CAN, or state-machine faults without command, current, encoder, alarm, communication, timing, or state evidence.
+- Do not claim the exact contact line or gap from an occluded or unscaled view.
+- Do not call initial misinstallation the sole cause until looseness, deformation, tolerance, deflection, impact, and vibration are checked.
+- Do not treat bracket repositioning or one clean cycle as durable closure.
 
 ### Examples
 
-- `component-test-pt-0089`: `92S` large baffle robot showed wear/powder around the baffle and Keyence light-curtain bracket. Source conclusion was insufficient bracket clearance; the fix was to reposition the bracket and leave more than `1mm` gap from the lifting baffle.
+- A field packet can directly show pale debris at a baffle/bracket interface and a moving baffle passing very close to the region. That evidence confirms a mechanical-wear triage pattern, while the source separately reports bracket repositioning and a `>1mm` field action.
 
-- `component-test-pt-0089`: no before/after clearance measurement, installation drawing, post-adjustment video, or long-cycle recurrence proof is local.
+- An oblique close-up with occlusion and no scale does not resolve the exact contact line, debris material, true dynamic gap, approved clearance, cause of lost clearance, light-curtain alignment, or post-adjustment durability.
 
 ## Baffle Motor CAN Communication Loss And Recovery Failure
 
@@ -444,49 +447,59 @@ Knowledge file: `docs/component-test/knowledge/baffle-motor-can-communication-lo
 - `component-test-pt-0086`: raw text logs, CAN frames, node maps, sensor-value semantics, wiring/power measurements, final recovery result, repair, and retest evidence are missing. The case supports a motor telemetry/CAN/node branch plus a separate baffle command/recovery branch, but not a common electrical root cause.
 - `component-test-pt-0087`: raw CAN frames, node map, statusword dictionary, measurement topology/endpoints/power state, wiring and node-power measurements, repair, and retest evidence are missing. The available application log proves stale telemetry and failed automatic reset activity, not a physical root cause.
 
-## Baffle Raise Pause Completion Flag Recovery Failure
+## Baffle Raise Pause Completion Ownership And Recovery
 
 Knowledge file: `docs/component-test/knowledge/baffle-raise-pause-completion-flag-recovery.md`
 
 ### First Checks
 
-1. Reconstruct the handling sequence before blaming hardware.
-   - Look for loading/throw failure, force-unload/recovery, move, baffle-up, pause, resume, and next loading attempt.
-   - In `component-test-pt-0117`, the case body reports throw failure followed by recovery, then loading failure because the baffle was raised.
-2. Check whether baffle-up is coupled to movement-state completion.
-   - If `BeltGateFSM::Up` or equivalent baffle-up transition completes after movement has already been interrupted or paused, verify where the completion flag is set.
-   - Completion must be set when the baffle-up state completes, not only while the parent movement state is active.
-3. Treat pause/resume as an interleaving branch.
-   - Pause during actuator motion can suppress state-specific completion handling if the event is only consumed in the original movement state.
-   - Recovery code must either consume late actuator-complete events in pause/recovery states or persist actuator completion independently of the movement state.
-4. Separate state-machine defect from communication or mechanical faults.
-   - If the baffle motor reports completed `UP`, CAN/motor command path is not the primary suspect.
-   - If the next loading fails only because the baffle is raised, inspect state flags and recovery sequencing before motor replacement.
-5. Validate with both failure and post-fix evidence.
-   - The source resolution is to set completion status when baffle raise state completes.
-   - Follow-up says the fix was verified.
+1. Reconcile identity, clocks, and build.
+   - Capture robot, wall/grid, error code, local/source time, controller time, seq, App version/commit/build, firmware hash and configuration.
+   - Do not merge D002 failure evidence with D004 follow-up evidence without proving binary/config and fixture equivalence.
+2. Reconstruct the operational chain.
+   - `unload -> unload fault -> pause/recover -> next Move -> gate-up -> receive/load result`.
+   - Preserve upstream command ownership and retry/duplicate behavior, not only embedded state transitions.
+3. Split actuator state from parent workflow state.
+   - Record gate command start, drive/physical completion, `BeltGateFSM::Up` completion, gate event 20, durable completion-flag write, parent state at delivery, and next command decision.
+   - `Gate status set to: UP` proves the gate FSM's reported state; it does not prove a separate parent flag was persisted or consumed.
+4. Test pause and late-event handling.
+   - Pause before, during, and immediately after gate-up completion.
+   - Record event enqueue and execution timestamps, state at delivery, old/new flag values, and reconciliation on resume/recover.
+   - Late completion must be consumed idempotently or reconciled from durable actuator state before another gate-up is issued.
+5. Check stale-state retry.
+   - If the next Move raises an already-raised gate, determine whether the gate's physical state, gate FSM state and workflow flag disagree.
+   - Verify whether recovery clears, preserves, or recomputes each state and whether duplicate retries are safe.
+6. Preserve communication and physical branches.
+   - Check gate node 3 command, feedback, heartbeat, position/current, timeout, sensors A/B, product obstruction, belt/gate geometry and mechanical interference.
+   - Correlate `0x6064` errors with the event window before making them causal.
+7. Reconcile firmware and deployment.
+   - A HEX hash or embedded string is build identity evidence, not proof that a robot ran it or that it contains the claimed fix.
+   - Require exact diff/commit, build artifact hash, deployment target/time and runtime readback.
 
 ### Evidence
 
-- Case body analysis and exact reported timestamp.
-- NXP or controller log covering loading fault, recovery/force-unload, next move, baffle-up, and next loading attempt.
-- Failure video and post-fix video or representative frames showing baffle position and status light.
-- Source diff or firmware trace proving where the baffle-up completion flag is written.
-- Pause/resume reproduction where pause is pressed while baffle-up is still moving.
-- Raw CAN/candump only if actuator command or feedback timing remains suspect after state-machine review.
+- Complete pre-fault through next-load controller logs with decoded command payloads and authoritative clock mapping.
+- Flag symbol/owner, gate event enqueue/execute trace, old/new values, parent state, physical/drive completion and next-command decision.
+- Exact source diff/commit, build log, artifact hash, deployment target/time, runtime version/commit readback and rollback artifact.
+- Gate node 3 command/feedback/heartbeat, position/current, sensor A/B and product/geometry evidence.
+- Same-device repeated tests at pause offsets before/during/after gate-up plus normal load/unload, duplicate recovery, restart and communication-delay cases.
 
 ### Exclusions
 
-- Do not diagnose baffle motor CAN communication loss solely from repeated `0x6064` SDO errors unless CAN heartbeat/SDO/PDO timing proves the motor failed to execute or report baffle-up.
-- Do not diagnose mechanical jam if logs show baffle-up completion and the failure is an incorrect next-state/retry decision.
-- Do not blame scheduler/task assignment until embedded handling state and baffle completion flags are proven correct.
-- Do not claim fix validation from a single still frame; require source follow-up, log sequence, or repeat test.
+- Do not call pause/completion ownership a log-proven root cause when pause and flag values are absent.
+- Do not equate event 20 with a parent completion flag write.
+- Do not infer source logic from printable HEX strings or call the attached HEX fixed firmware without deployment evidence.
+- Do not treat `已验证修复` or one D004 clip as repeated same-D002 validation.
+- Do not infer internal flag state, command ordering or calibrated gate completion from video alone.
+- Do not diagnose CAN loss solely from repeated `0x6064` upload errors.
+- Do not exclude sensor, product, mechanical, recovery-command or feedback branches without aligned evidence.
+- Do not assign this source to OmniFlow/C134 without product evidence.
 
 ### Examples
 
-- `component-test-pt-0117`: source text says throw failure recovery left the baffle raised and caused loading failure. Source analysis identifies pause before baffle-up completion and completion flag being set only in movement state. Source resolution is to set completion when baffle-up state completes. Local NXP log shows loading fault, recovery/force-unload, next loading/move, `BeltGateFSM::Up`, and `Gate status set to: UP` in the inspected window. Follow-up says the fix was verified.
+- `component-test-pt-0117`: D002 `ROBOT_UNLOAD_ERROR` is followed by recovery and a new Move that starts and completes gate-up. The source attributes this to pause/late completion ownership and provides a separate D004 follow-up clip.
 
-- `component-test-pt-0117`: source diff/commit is absent; pause command is not decoded as readable log text; video was inspected through representative QuickLook frames because local `ffmpeg`/`ffprobe` are unavailable; repeated `0x6064` SDO upload errors remain uncorrelated background evidence.
+- `component-test-pt-0117`: pause and completion-flag values are absent from readable logs; attached HEX role/version and D002/D004 deployment equivalence are unresolved; repeated same-device regression and rollback are missing.
 
 ## Baffle Robot Lift Anti-Pinch And Correlated Motor Alarm
 
@@ -544,42 +557,45 @@ Knowledge file: `docs/component-test/knowledge/baffle-throw-motor-shared-fuse-ov
 
 ### First Checks
 
-1. Treat shared fuse overload as the first branch.
-   - Earlier fuse-modification test installed a `7.5A` fuse on the throwing-motor supply.
-   - Later addition of the baffle motor reused that same fused branch.
-   - Simultaneous motor operation can exceed the fuse rating and blow the fuse.
-2. Check design/change-control.
-   - Adding a second motor to a fused branch requires recalculating total steady current, inrush current, stall current, and safety margin.
-   - If the branch was not recalculated, the fuse blow is a power-distribution design defect.
-3. Check real overcurrent contributors.
-   - Confirm whether either motor stalls, starts at the same time, has high inrush, or has wiring/harness short risk.
-   - Source favors load overload, but lack of measurements keeps short/stall as secondary branches.
-4. Keep software/CAN downstream.
-   - CAN/controller logs may record the stop after power loss.
-   - Do not route abnormal stop to CAN first when teardown found a blown fuse and wiring topology explains it.
+1. Confirm the event boundary before replacing anything.
+   - Preserve the exact fuse marking, holder, continuity, branch position, wiring, discoloration, connector state, unit identity, and event time.
+   - A fuse opening localizes an interrupted current path; it does not distinguish sustained load, transient/stall current, a downstream fault, or wrong protection selection.
+2. Map the complete energy path.
+   - Draw source, upstream protection, common feed/return, split point, each fuse, conductor/connector/PCB path, driver, and motor.
+   - Verify the source-claimed shared topology instead of accepting the narrative as a wiring diagram.
+3. Compare current and duration with the exact protection characteristic.
+   - Measure each motor branch and the common path during individual motion, simultaneous startup, reversal, repeated cycles, and safe controlled jam/stall.
+   - Use fuse part, time-current curve, `I^2t`, ambient/holder derating, and temperature; `7.5A` is not an instantaneous trip threshold.
+4. Isolate alternate overcurrent branches.
+   - Check mechanical drag/jam, harness abrasion/intermittent short, connector, motor winding, driver stage, fuse type, holder, age, and installation one controlled variable at a time.
+5. Validate rather than assume the split-fuse remedy.
+   - Each branch fuse must protect its downstream path and tolerate valid transients.
+   - Common upstream feed, return, connector, supply, and upstream protection still carry the sum current and do not gain capacity from a branch split.
+6. Keep software/CAN evidence conditional.
+   - Use logs to establish motor-command concurrency, retries, and shutdown consequences, not as a substitute for electrical protection proof.
 
 ### Evidence
 
-- Photo of blown fuse, fuse holder, wiring harness, and before/after branch split.
-- Wiring schematic showing throwing motor and baffle motor supply path before and after modification.
-- Current measurements for each motor: idle, motion, simultaneous operation, startup/inrush, and blocked/stall conditions.
-- Fuse type/time-current curve, derating environment, wire gauge, connector rating, PCB trace capacity, and driver current limit.
-- Shutdown timestamp, voltage-drop/current logs, driver alarms, and CAN/controller logs around the stop.
-- Post-modification endurance test proving independent `7.5A` fuses do not blow during simultaneous operation or fault isolation tests.
+- Original fuse/holder/wiring photos, continuity result, exact part and ratings, time-current curve, `I^2t`, and derating conditions.
+- Before/after schematic with source, common path, split point, branch protection, returns, connectors, PCB paths, drivers, motors, and upstream protection.
+- Per-branch/common-path current and voltage for steady duty, simultaneous start, reversal, repeated cycles, jam/stall, and fault isolation.
+- Mechanical and electrical isolation results for drag/jam, harness/connector, motor, and driver.
+- Synchronized controller/driver/CAN commands and alarms around the event.
+- Installed-change record and repeated worst-case normal/fault/endurance retest across representative temperature.
+- Variant/BOM/topology proof before transferring the conclusion between `71S` and `45S`.
 
 ### Exclusions
 
-- Do not diagnose CAN communication fault from abnormal stop alone when the physical evidence is a blown fuse.
-- Do not diagnose motor-parameter/batch failure unless motor short, stall, no-load abnormal noise, parameter mismatch, or vendor teardown evidence appears.
-- Do not fix by increasing fuse rating until wire, connector, PCB trace, motor driver, and safety margin are verified.
-- Do not treat a single replaced fuse as repair; verify branch split, load margin, and recurrence testing.
-- Do not assume all CS002 baffle robots have the same issue unless wiring topology matches this test configuration.
+- Do not call aggregate overload confirmed from the source narrative, a reported blown fuse, or a current peak above nominal rating.
+- Do not increase fuse rating until downstream and upstream protection coordination is proven.
+- Do not call two independent `7.5A` fuses a safe fix without topology, part selection, installation, and retest evidence.
+- Do not diagnose CAN as root cause from abnormal stop alone.
+- Do not merge with a motor-parameter batch issue without unit-level motor alarm, parameter, and isolation evidence.
+- Do not assume all CS002, `71S`, or `45S` vehicles share this topology or cause.
 
 ### Examples
 
-- `component-test-pt-0042`: CS002 `71S/45S` medium baffle robot stopped abnormally; teardown found a blown `7.5A` fuse. Source analysis says throwing motor and newly added baffle motor shared the same fuse, and simultaneous operation exceeded fuse capacity. Source resolution split power branches and added independent `7.5A` fuses for the two motors.
-
-- `component-test-pt-0042`: missing fuse/wiring photos, current measurements, fuse derating calculation, wiring schematic, logs around shutdown, and post-change endurance retest.
+- `component-test-pt-0042`: current source revision 113 reports a CS002 `71S/45S` abnormal stop and a blown `7.5A` fuse. It attributes the event to a throwing motor and later-added baffle motor sharing the fuse and proposes separate `7.5A` fuses. The physical topology, current-time mechanism, implementation, and remedy result remain unverified.
 
 ## Lift Motor Enable Failure With Encoder Er.C90
 
@@ -587,48 +603,50 @@ Knowledge file: `docs/component-test/knowledge/lift-motor-enable-fail-encoder-c9
 
 ### First Checks
 
-1. Confirm the drive-local alarm.
-   - UI `使能失败` is a symptom at the control layer.
-   - `Er.C90` on the servo drive maps the failure to encoder communication/disconnected-line branch.
-2. Check encoder wiring and connector first.
-   - Reseat the encoder cable connector.
-   - Measure each encoder signal wire with a multimeter.
-   - Move the lift/cable harness while measuring to catch intermittent contact.
-3. Check cable model, length, and routing.
-   - Confirm the encoder cable model is correct and not too long for the drive/motor pair.
-   - Inspect bend radius, strain relief, connector latch, and whether lift motion pulls the cable.
-4. Check EMI and grounding.
-   - Verify drive grounding and shield termination.
-   - Separate encoder cable from motor power cable where possible.
-   - Add ferrite ring or grounding mitigation only after preserving the original wiring evidence.
-5. Check motor/drive parameters and hardware last.
-   - Confirm motor group parameters match the actual motor/encoder.
-   - If wiring, cable, grounding, and parameters are excluded, suspect servo drive or encoder hardware.
+1. Encoder connector and moving harness.
+   - Preserve the as-found connector, latch, pin, contamination, strain-relief, bend, pull and routing state before reseating.
+   - Test every conductor, shield, encoder supply and ground statically and through the full lift motion/flex range.
+2. Signal integrity, shielding and grounding.
+   - Correlate the alarm with motor-power switching, motion phase and cable position.
+   - Inspect shield termination, ground offset, cable separation and parallel routing.
+   - Capture differential/common-mode behavior or use controlled rerouting/grounding A/B tests before naming EMI.
+3. Cable identity and installation.
+   - Verify cable model, pinout, length, bend radius and suitability for the drive/motor/encoder pair.
+4. Parameters and endpoint compatibility.
+   - Verify motor-group parameters and the actual motor/encoder/drive pairing.
+5. Encoder or drive hardware.
+   - After the preceding branches, swap cable, motor/encoder and drive one at a time under unchanged conditions.
+6. Upstream control or fieldbus.
+   - Inspect enable logic and communication only after preserving the drive-local alarm and checking whether encoder loss caused enable rejection.
 
 ### Evidence
 
-- UI alarm screenshot with exact time and motor/side label.
-- Drive-panel photo showing `Er.C90`.
-- Servo manual or vendor fault table mapping `Er.C90`.
-- Encoder cable continuity test, including dynamic movement during lift operation.
-- Connector close-up before and after reseating.
-- Cable model, cable length, routing, shield/grounding, and ferrite-ring state.
-- Servo/drive logs or CAN/fieldbus trace around the failure time.
-- Retest after reseating or EMI mitigation.
+- UI alarm screenshot with the occurrence timestamp and affected motor/side.
+- Drive alarm history and a drive-panel photo showing `Er.C90`.
+- Exact drive model, manual revision, motor/encoder model and motor-group parameters.
+- As-found connector close-ups, latch/pin condition, cable part number, pinout, length, bend radius, routing and strain relief.
+- Static and moving-harness continuity, encoder supply/ground, shield termination and ground-potential measurements.
+- Drive/controller/fieldbus logs around the same event window and motion phase.
+- Differential/common-mode capture or controlled routing, grounding and ferrite A/B evidence when testing EMI.
+- One-variable cable, motor/encoder and drive swap matrix.
+- Repeated loaded lift-cycle results after the selected correction.
 
 ### Exclusions
 
-- Do not route to generic C134/Mantis reboot/power just because reboot recovery appears in the source text.
-- Do not diagnose a software enable-state fault before checking `Er.C90` encoder communication evidence.
-- Do not call physical wire break confirmed without continuity or inspection proof.
-- Do not replace the servo drive until connector, cable, grounding/shielding, cable length/model, and motor parameters are checked.
-- Do not close a one-time recovered fault without repeated lift-motion retest.
+- Do not classify `使能失败` as a pure software enable or fieldbus fault while drive `Er.C90` is present.
+- Do not exclude encoder-line break or intermittent contact because a power cycle restored operation.
+- Do not call connector looseness confirmed because reseating was performed.
+- Do not call EMI confirmed from one event or from a ferrite recommendation.
+- Do not replace the drive before checking connector, moving harness, cable identity/length, supply/ground, shielding and parameters.
+- Do not close from one restart or an unspecified no-recurrence period.
 
 ### Examples
 
-- `component-test-pt-0132`: CS002 dual-motor lift test library reported `D端提升机电机2使能失败` at `2026-05-14 04:48:28`. The drive panel displayed `Er.C90`; the manual image maps `Er.C90` to encoder communication fault/disconnected line. Source says the fault occurred once and recovered after power cycle, preliminarily excluding a permanent encoder signal-line break. The suspected branches were encoder cable connector looseness during lift operation or encoder cable interference; action was to reseat the encoder cable connector, and if it recurs, add a ferrite ring to the motor power line.
+- `component-test-pt-0132`: CS002 D-end lift motor 2 recorded enable failure at `2026-05-14 04:48:28`; the UI page clock was `08:48:28`. The drive photo shows `Er.C90`, and the supplied manual maps it to encoder communication/disconnected-line checks. The source reports one occurrence, power-cycle recovery, suspicion of connector looseness or interference, connector reseating, and a conditional motor-power-cable ferrite proposal. No as-found connector evidence, dynamic continuity, electrical capture, substitution matrix or repeated post-action lift test is available, so root cause and closure remain unconfirmed.
 
-- `component-test-pt-0132`: no raw drive/CAN logs, no continuity test, no connector close-up, no cable model/length, no grounding/shielding measurement, and no repeated retest record are local.
+- `component-test-pt-0132`: root cause remains open because there is no
+  as-found connector evidence, dynamic continuity, electrical capture,
+  one-variable substitution matrix or repeated post-action lift test.
 
 ## Component Test Motor Drive Emergency Stop Knowledge
 
@@ -661,6 +679,12 @@ Knowledge file: `docs/component-test/knowledge/motor-drive-emergency-stop.md`
    - Treat it as a separate power/reset branch, not proof that the later E-stop immediately rebooted the controller.
 6. Check regenerative energy independently.
    - pt-0077 source attributes its alarm to descending-load back EMF/DC-bus voltage above threshold and records `90V` without versus `82V` with a protection module.
+   - Treat both voltages as source-reported values until probe location, instrument bandwidth, grounding, scaling, waveform, peak duration, and repeated identical-condition runs are available.
+   - An 8V reduction is about 8.9%, but it does not establish safe margin: the source says the overvoltage warning remained and gives no drive limit, alarm threshold, insulation limit, clamp behavior, or module rating.
+   - Identify the protection device before naming it a brake resistor, chopper, clamp, capacitor, or suppressor. Verify connection node, polarity/isolation, pulse-energy and peak-power rating, clamp voltage, duty cycle, thermal rise, fuse/protection coordination, mounting/retention, creepage, failure mode, and effect on the safety chain.
+   - Separate energy absorption from stop/hold sequencing. Align E-stop input, STO/enable, quick-stop/controlword, commanded/actual speed, DC-link voltage/current, brake command, coil current and mechanical engagement.
+   - Do not raise an overvoltage threshold merely to remove the warning; prove the physical peak, component margin and stopping behavior remain acceptable under vendor-approved settings.
+   - The reported 4cm travel is a safety metric. Compare calibrated travel and stop time against a risk-assessed clearance envelope; a supplier statement that some slide is normal is not acceptance evidence.
    - pt-0079 does not prove a calibrated WECON overvoltage alarm or DC-bus peak. Do not import the pt-0077 cause solely because both cases involve descending E-stop.
 
 ### Evidence
@@ -672,6 +696,8 @@ Knowledge file: `docs/component-test/knowledge/motor-drive-emergency-stop.md`
 - NXP event window plus SDO client transaction/callback traces and expected statusword condition.
 - Node-4 wiring/connector/termination checks under motion and a controlled node/drive swap if permitted.
 - For regenerative cases, protection-module rating, wiring, clamp/dissipation data, alarm threshold, and repeated waveform captures.
+- For regenerative cases, preserve identical load, start height, direction, speed, acceleration/deceleration, supply voltage, trigger point, ambient/temperature, instrument/probe setup, and firmware/parameter export for each A/B run.
+- Calibrated stop time/distance, minimum clearance, risk-assessed acceptance limit, brake command/coil/engagement timing, and repeated worst-case loaded results.
 
 ### Exclusions
 
@@ -688,65 +714,75 @@ Knowledge file: `docs/component-test/knowledge/motor-drive-emergency-stop.md`
 - Do not associate a reset with an event unless timestamps place it in that event sequence.
 - Firmware/config files prove contents, not installation; require runtime version evidence.
 - Do not import the pt-0077 overvoltage cause into pt-0079 without calibrated WECON alarm/voltage evidence.
+- Do not call `82V` controlled or safe from the source statement alone; the source also says the warning remains and provides no rating or repeated waveform.
+- Do not treat `90V -> 82V` as a fix. It is a source-reported reduction without same-condition proof, waveform duration, or final loaded closure.
+- Do not infer the protection-module topology from its name, and do not reinterpret it as a braking resistor without exact part/wiring data.
+- Do not raise alarm thresholds to hide the symptom without proving drive/component margin and the physical safe-stop envelope.
+- Do not accept the reported 4cm travel as normal solely from a supplier statement; compare it with a documented hazard-clearance and stopping-distance limit.
 
 ### Examples
 
-- `component-test-pt-0077`: source-reported regenerative overvoltage during 30KG descending E-stop, about 4cm slide, and `90V` versus `82V` comparison with a protection module. Final loaded closure remains absent.
+- `component-test-pt-0077`: revision 303 source reports 30KG descending E-stop overvoltage, about 4cm slide, and `90V` versus `82V` with a protection module. The source contains no media/log assets, asks for comparison evidence, says the warning remains, and gives no module/drive/measurement specification; only the bounded investigation pattern is confirmed.
 - `component-test-pt-0079`: current Feishu revision 673 and all 27 visible evidence items were reviewed. Baseline drive settings and speed plot confirm unsafe behavior; four NXP/CAN pairs reproduce the same node-specific shutdown sequence.
 - `component-test-pt-0079`: all four CAN captures show continuous bus operation, immediate SDO download responses from FOOT nodes 1-3, no matching shutdown response from FOOT_RIGHT node 4, and ARM-node 5/6 EMCY `0x3121`.
 
-- `component-test-pt-0077`: exact drive thresholds, protection-module sizing, raw waveforms, and repeated loaded post-fix result remain missing.
+- `component-test-pt-0077`: exact drive/motor/brake/module identity and ratings, measurement method, A/B condition equivalence, E-stop/STO/brake timing, waveform, parameter change, calibrated stop-distance acceptance, final mounting, and repeated loaded post-change result remain missing.
 - `component-test-pt-0079`: cause of node-4 SDO no-response and the application timeouts despite node 1-3 SDO responses remains unresolved.
 - `component-test-pt-0079`: no synchronized trigger/motion video, official parameter semantics for the exact firmware, or repeated 30KG post-change safety result exists.
 
-## Throw Motor Batch Parameter Abnormality And Damage
+## Throw Motor Multi-Context Fault Isolation
 
 Knowledge file: `docs/component-test/knowledge/throw-motor-batch-parameter-abnormal.md`
 
 ### First Checks
 
-1. Treat as a batch/configuration/mechanical-handling investigation first.
-   - Multiple motors across lift, Mini, and baffle contexts point beyond a single robot runtime state.
-   - Preserve motor labels, serial/batch IDs, driver versions, and parameter exports before replacement.
-2. Split the symptom branches.
-   - `短路`: phase short, insulation failure, driver overcurrent, wiring/connector fault, or wrong current/drive parameters.
-   - `堵转`: mechanical jam, pulley/bearing/shaft damage, wrong acceleration/current limit, or load path resistance.
-   - `无负载异响`: bearing/rotor rub, shaft/pulley damage, bad commutation/drive parameter, or internal mechanical defect.
-3. Inspect the mechanical evidence.
-   - Photo labels identify one `sort挡板机器人抛物电机，堵转`, one `迷你机器人抛物电机，堵转`, and one `提升模组抛物电机运行异常（短路）`.
-   - Left motor has a long exposed shaft and no pulley installed; center/right motors have synchronous pulleys installed.
-   - The source note about abnormal rotor shaft protrusion makes pulley removal/press-fit/bearing damage a required branch.
-4. Inspect the parameter branch.
-   - Supplier comment about abnormal configuration parameters is high-value but not final proof.
-   - Require exact parameter names, old/new values, target motor model, driver firmware, and controller profile mapping.
-5. Inspect the electrical branch.
-   - For short-circuit alarms, measure phase resistance, insulation, cable/connector continuity, and current waveform.
-   - Correlate with drive statusword/error code and alarm timestamp if logs are available.
-6. Verify after correction.
-   - After parameter correction or replacement, run no-load sound/current, loaded throw, repeated cycle, and stall/short alarm checks.
+1. Build a per-unit identity ledger.
+   - Record serial, model, supplier lot, project/device, driver, firmware, wiring, pulley, parameter profile, exact alarm, timestamp, load, and handling history.
+   - Do not merge units identified only by a workbench label.
+2. Apply a commonality gate.
+   - Compare model, lot, supplier, parameter template, driver, harness, commissioning, and pulley-removal process.
+   - Elevate a common cause only when a shared attribute and matching failure signature are demonstrated.
+3. Decode each alarm independently.
+   - `短路`: separate motor winding, cable/connector, driver power-stage protection, current/threshold configuration, and external short branches.
+   - `堵转`: separate mechanism resistance, shaft/bearing/pulley damage, phase loss, insufficient drive current, motion profile, and stall-detection threshold branches.
+   - No-load abnormal noise: separate bearing/rotor rub, pulley imbalance/fit, drive excitation/profile, wiring, and internal motor branches.
+4. Preserve and compare configuration.
+   - Export the as-found profile before editing or return.
+   - Compare against the exact motor, driver, firmware, and application profile; preserve parameter names, old/new values, units, and vendor semantics.
+5. Inspect electrical boundaries.
+   - Measure phase-to-phase resistance, phase-to-frame insulation, cable/connector continuity, driver output/current waveform, temperature, and controlled substitutions.
+6. Inspect mechanical and application boundaries.
+   - Measure shaft extension, axial/radial play, runout, bearing/rotor drag, pulley fit/alignment, removal method/force, and mechanism resistance.
+   - Compare no-load and representative loaded behavior under unchanged settings.
+7. Close per unit, then decide containment scope.
+   - Require exact cause/correction and repeated no-load plus loaded retest for each unit.
+   - Apply fleet, batch, profile, or process containment only after the common attribute is proven.
 
 ### Evidence
 
-- Vendor teardown/return report for all three motors.
-- Motor serial number, batch/lot, model, firmware/driver version, and controller parameter export.
-- Exact abnormal parameters and corrected values.
-- Drive/controller logs around short-circuit, stall, and no-load noise.
-- Phase resistance, insulation, winding/connector continuity, current waveform, and no-load current.
-- Pulley removal/installation history, shaft protrusion measurement, bearing/preload inspection, and photos before/after pulley removal.
-- Post-correction or post-replacement retest evidence.
+- Per-unit serial/model/lot, project/device, driver/firmware, harness, pulley, profile, alarm, timestamp, load, and handling ledger.
+- Raw alarm definition and surrounding drive/controller logs for each `短路`, `堵转`, and noise report.
+- Pre-change and corrected parameter exports with exact names, values, units, profile mapping, and vendor rationale.
+- Phase resistance, insulation, continuity, current waveform, driver output, temperature, and known-good substitution results.
+- Shaft extension, axial/radial play, runout, bearing/rotor drag, pulley fit/alignment, removal method/force, drawing tolerance, and known-good comparison.
+- Manufacturer intake and teardown report with chain of custody, unit-specific finding, correction, and returned parts.
+- Repeated no-load current/noise and representative loaded-cycle evidence after correction.
 
 ### Exclusions
 
-- Do not route to emergency-stop overvoltage without E-stop, descending load, DC-bus voltage, or regenerative braking evidence.
-- Do not route to CAN heartbeat loss without heartbeat timeout, stale telemetry, or failed direct CAN communication.
-- Do not route to baffle drop / wheel jam without physical jam, encoder abnormality, collision, or dropped baffle evidence.
-- Do not close from vendor return request alone; final closure needs vendor report, corrected parameters, or retest evidence.
+- Do not infer a batch or shared cause from multiple motors appearing in one report or photograph.
+- Do not promote a supplier parameter comment without exact exports, mapping, correction, and A/B result.
+- Do not infer abnormal shaft length, internal damage, common model, or causality from a post-removal workbench photo.
+- Do not equate a short-circuit alarm with confirmed winding short before motor, cable, connector, driver, and configuration branches are separated.
+- Do not equate a stall alarm with confirmed mechanical jam; electrical, profile, threshold, and load branches remain open.
+- Do not prioritize CAN without mapped drive/CAN evidence.
+- Do not treat manufacturer return, replacement recovery, or vendor opinion alone as root-cause or recurrence-prevention proof.
 
 ### Examples
 
-- `component-test-pt-0041`: three suspect throw motors are photographed and labeled: baffle robot throw motor stall, Mini robot throw motor stall, and lift-module throw motor short-circuit. Source text also reports no-load abnormal noise and supplier-identified abnormal configuration parameters.
+- `component-test-pt-0041`: original pixels confirm three differently labeled motors and pulley states. This supports a per-unit inventory and fault-isolation workflow, not a shared-cause conclusion.
 
-- `component-test-pt-0041`: exact parameter names/values, drive logs, measurements, vendor teardown, and retest evidence are missing.
+- `component-test-pt-0041`: unit identity/model/lot, alarm semantics, parameter exports, electrical/mechanical measurements, commonality, manufacturer findings, and retest results are absent.
 
 ## VH Flowser Motor CAN Heartbeat Loss And Bus Drag-Down
 

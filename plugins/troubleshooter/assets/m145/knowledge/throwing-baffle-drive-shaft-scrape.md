@@ -1,72 +1,122 @@
-# Throwing Baffle Scraping Drive Shaft
+# Throwing Baffle And Drive-Pulley Clearance Interference
 
 ## Symptoms
 
-- OmniSort / M145 lift module has a throwing-mechanism baffle or side guard close to the active drive shaft or roller.
-- Source reports `提升模组抛物机构挡板与主动轮轴剐蹭`.
-- Close-up photos show the baffle/guard plate, drive shaft, wheel/roller, and adjacent belt path with very small clearance.
-- Local video is available and readable, but only a Quick Look representative frame was extracted in this environment.
+- An OmniSort lift/throwing-mechanism baffle edge sits against or extremely
+  close to an active shaft, pulley/roller end, collar, or belt-drive surface.
+- Rotation may produce scraping noise, paint/metal transfer, dark residue,
+  debris, heat, belt tracking change, or progressive wear.
+- A slotted baffle mount may allow an installation position that consumes the
+  intended clearance.
 
 ## Fault Tree
 
-1. Confirm the contact point and witness marks.
-   - Inspect close-up photos, slow-motion video, and onsite rub marks on the baffle edge, shaft, roller, bearing block, and belt surface.
-   - Mark whether contact is static at rest, occurs during throwing motion, or only appears when the lift/throwing assembly vibrates.
-   - Measure clearance through the full stroke and at the worst tolerance stack-up.
-2. Check baffle/guard installation geometry.
-   - Verify the baffle plate is not bent, skewed, reversed, shifted by slot clearance, or installed with the wrong spacer/washer stack.
-   - Check screw tightness, locating surfaces, and whether the plate edge intrudes into the shaft/roller dynamic envelope.
-3. Check active shaft, roller, and bearing-seat position.
-   - Verify shaft axial position, bearing block alignment, wheel/roller runout, and whether fasteners or collars have walked outward.
-   - Check whether the belt, roller cover, or adjacent throwing mechanism pushes the shaft side into the baffle clearance.
-4. Check assembly tolerance and production variation.
-   - Compare with another M145 unit or another lift module using the same baffle and shaft design.
-   - Review drawings/BOM/change records for baffle thickness, bend radius, mounting hole position, spacer length, and shaft collar stack.
-5. Validate correction dynamically.
-   - After adjustment, trimming, spacer change, or part correction, run the lift/throwing cycle repeatedly under normal speed/load.
-   - Re-check noise, rub marks, belt tracking, shaft heat, and clearance after vibration.
+1. Confirm the exact contact pair and event.
+   - Preserve machine/side, cycle phase, direction, speed, load, and timestamp.
+   - Mark candidate fixed and rotating surfaces; inspect transfer, scratches,
+     debris, heat, and post-run witness patterns.
+   - Measure rest and full-cycle clearance. Pixels can establish a near-zero
+     clearance branch but cannot resolve a sub-pixel gap or exact contact.
+2. Check slotted baffle installation.
+   - Record orientation, bend/skew, slot position, fastener engagement,
+     washers/spacers, torque, locating surfaces, and clamp marks.
+   - Compare against the controlled assembly range. Verify the selected slot
+     position cannot migrate under vibration.
+3. Check the rotating-part envelope.
+   - Measure shaft/pulley axial position, collar/fastener position, runout,
+     bearing-seat alignment, belt tracking, and load-induced deflection.
+   - Do not modify the baffle before excluding an out-of-position rotating
+     assembly or wrong spacer stack.
+4. Check design and tolerance robustness.
+   - Review nominal clearance and worst-case stack across baffle bend,
+     holes/slots, spacers, shaft, pulley, bearing seat, and frame.
+   - Compare same-revision known-good units and affected population.
+   - Every permitted assembly position must stay outside the rotating dynamic
+     envelope.
+5. Validate an upward slot adjustment as containment.
+   - Preserve before/after position, torque, engagement, and measured
+     clearance.
+   - Repeat normal and worst permitted speed/load cycles; inspect contact,
+     heat, debris, belt tracking, loosening, and slot migration.
+6. Validate a relief-notch redesign as a permanent change.
+   - Release drawing/BOM/change records with dimensions and tolerances.
+   - Verify strength, guarding/reach, parcel/belt containment, edge finish,
+     manufacturing repeatability, and neighboring interfaces.
+   - Run prototype/endurance validation and define affected revisions,
+     rollout, and recurrence checks.
 
 ## Evidence Needed
 
-- Photos or video frame showing the exact contact point and rub/witness marks.
-- Measured static and dynamic clearance between baffle/guard and active shaft/roller.
-- Baffle plate drawing/BOM/version, mounting-hole tolerance, bend angle, spacer/washer stack, and installation orientation.
-- Shaft/bearing-seat drawing or inspection record: axial position, runout, collar/fastener position, and bearing block alignment.
-- Before/after validation video or inspection record after mechanical adjustment.
+- Marked fixed/rotating contact pair and calibrated static/dynamic clearance.
+- Full-cycle video aligned with speed, load, direction, and mechanism phase.
+- Baffle drawing/BOM/revision, bend and slot tolerances, assembly range,
+  spacer/washer stack, fastener engagement, torque, and clamp evidence.
+- Shaft/pulley axial position, collar location, runout, bearing alignment, belt
+  tracking, and load-deflection measurements.
+- Witness marks, transfer/debris, temperature, belt/bearing inspection, and
+  known-good same-revision comparison.
+- Before/after slot adjustment and released notch-design validation under
+  repeated normal and worst permitted cycles.
 
 ## Logs And Files To Inspect
 
-- Source text and reports with `M145`, `提升模组`, `抛物机构`, `挡板`, `主动轮轴`, `主动轮`, `剐蹭`, `干涉`, `间隙`, `轴向窜动`, `装配偏差`, `bearing block`, `drive shaft`, `roller`, `clearance`.
-- Photos/video first; motion logs are secondary and mainly useful for cycle timing and repeatability.
-- CAD/drawing/BOM/change records for the baffle, side guard, shaft, roller, bearing block, and spacer stack.
-- Assembly inspection records for baffle orientation, screw torque, shaft axial position, and belt/roller alignment.
+- Images/video: `抛物机构挡板`, `主动轮轴`, `剐蹭`, `长孔`, `避让缺口`,
+  `witness mark`, `dynamic clearance`, `slot position`.
+- Mechanical records: baffle, shaft, pulley/roller, bearing seat, frame,
+  spacer/washer stack, drawing/BOM/ECR, tolerance analysis, torque sheet.
+- Measurements: `axial position`, `runout`, `bearing alignment`, `belt
+  tracking`, `temperature`, `clearance`.
+- Motion/control logs are secondary and only needed when synchronized speed,
+  load, command, or cycle-state evidence changes the interference.
 
 ## Likely Causes
 
-- Baffle/guard plate is installed with insufficient clearance to the shaft/roller dynamic envelope.
-- Baffle plate is bent, skewed, reversed, or shifted by mounting-hole tolerance.
-- Shaft, collar, roller, or bearing block is axially offset or has runout that consumes the clearance.
-- Spacer/washer stack or part revision changed the baffle-to-shaft distance.
-- Vibration or throwing-cycle load makes a marginal static clearance become contact.
+- Baffle sits too low or migrates within a slotted adjustment range.
+- Nominal design relief or worst-case tolerance margin is insufficient.
+- Baffle is bent, skewed, reversed, or assembled with the wrong spacer stack.
+- Shaft/pulley/collar is axially displaced, has excessive runout, or is shifted
+  by bearing-seat misalignment or belt load.
+- Dynamic deflection or vibration consumes a marginal static gap.
+
+Treat these as branches until measurements allocate the lost clearance.
 
 ## Exclusion Checks
 
-- Do not call embedded/CAN/scheduler root cause without logs showing abnormal motion commands or unexpected state transitions.
-- Do not prescribe trimming the baffle before confirming whether shaft/roller axial position or bearing-seat installation is out of tolerance.
-- Do not prove clearance from one static photo; inspect the full throwing/lift cycle and post-run witness marks.
-- Do not merge this with drag-chain scrape: this branch is local baffle/drive-shaft or roller interference inside the lift/throwing mechanism.
-- If video tooling cannot extract full frames, record the limitation and rely only on visible photo/thumbnail evidence.
+- Do not equate visual overlap with a calibrated contact measurement or exact
+  part identity; pixels may hide a sub-pixel gap.
+- Keep a source statement such as `设计时未做合理避让` separate from proof that
+  excludes assembly position, runout, bearing alignment, and tolerance stack.
+- Do not call upward slot movement a completed fix without torque, engagement,
+  full-cycle clearance, and migration/endurance evidence.
+- Do not cut a relief notch before checking rotating-part position and before
+  validating strength, guarding, containment, edge, and revision control.
+- Do not merge this interface with drag-chain/support scraping or lift-belt
+  coefficient/parcel-transfer logic.
+- Do not assign embedded, CAN, or scheduler root cause without synchronized
+  abnormal command/state evidence.
+- Audio alone cannot localize a scrape source.
 
 ## Confirmed Examples
 
-- `m145-pt-0158`: source reports M145 lift-module throwing-mechanism baffle scraping the active drive shaft. Local photos show the baffle/guard plate and drive shaft/roller area with very small clearance; Quick Look video thumbnail shows the same assembly envelope.
+- None. No reviewed case currently includes calibrated contact measurements
+  plus independently verified root cause and durable repair.
 
 ## Unresolved Examples
 
-- `m145-pt-0158`: no measured clearance, exact rub mark photo, drawing/BOM/version, shaft runout/axial-position measurement, or post-fix validation evidence is present. Full video frame extraction was unavailable because ffmpeg/Python video libraries were not installed.
+- `m145-pt-0158`: two close-ups and a 5.502-second operating clip show a
+  rotating pulley/belt interface with the baffle edge at visually near-zero
+  clearance. The source attributes this to missing design relief and proposes
+  upward slot adjustment followed by a relief notch. Exact contact identity,
+  clearance, slot/shaft/tolerance contribution, implementation, and post-fix
+  endurance remain unproven.
 
 ## Specialist Routing
 
-- `vision-media`: inspect close-up photos, video frames, witness marks, and before/after clearance evidence.
-- `robot-motion`: use only if motion cycle dynamics, vibration, or repeatability by position/speed changes the contact.
-- `embedded-software`: use only if logs show abnormal motion commands, state transitions, or cycle timing that causes unexpected physical overlap.
+- Start with `mechanical-structure` for clearance, slots, fasteners, shaft/
+  pulley geometry, bearings, tolerances, and design-change validation.
+- Add `vision-media` for original images, full-cycle video, witness marks, and
+  before/after evidence.
+- Add `robot-motion` only when contact varies with synchronized speed, load,
+  position, direction, vibration, or cycle phase.
+- Add `embedded-software` only when command/state evidence shows an abnormal
+  physical cycle.

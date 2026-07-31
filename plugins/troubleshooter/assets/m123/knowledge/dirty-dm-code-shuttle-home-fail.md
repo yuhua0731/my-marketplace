@@ -3,64 +3,97 @@
 ## Symptoms
 
 - M123 / MiniSort Pro startup or homing fails.
-- UI reports `SHUTTLE_HOME_FAIL` and/or `回原点时编码器异常`.
-- The affected robot may show normal voltage, for example `55.02V`, and the alarm can point to a specific robot such as `M003R`.
+- The same robot and event time show `SHUTTLE_HOME_FAIL` and/or `回原点时编码器异常`.
+- A DM camera frame, code-strip inspection, or recovery after cleaning points to the optical localization path.
+
+## Diagnostic Order
+
+1. Correlate robot ID, occurrence time, overview position, and the DM camera frame.
+2. At that position, inspect the exact DM strip plus camera lens/window, illumination, focus, framing, and decoder output.
+3. Preserve a before image. Clean one identified surface at a time, capture the same view afterward, and repeat startup/homing enough to test recurrence.
+4. If decode quality and homing do not recover, inspect illumination/focus/geometry before escalating to encoder, motor, drive, CAN, power-transient, and mechanical branches.
 
 ## Fault Tree
 
-- Confirmed branch: align UI alarm, robot ID, and timestamp.
-  - In `m123-pt-0129`, M003R reports `SHUTTLE_HOME_FAIL` at `2026-05-09 15:17:13`.
-  - The same event also reports `回原点时编码器异常`, robot `M003R`, voltage `55.02V`.
-- Confirmed branch: inspect the DM/barcode image before declaring encoder hardware failure.
-  - Local DM image shows the code strip around `C0002360`, `C0002400`, and `C0002440`.
-  - Source analysis states the startup failure was caused by dirty DM codes.
-- Confirmed branch: cleaning the barcode restored normal operation.
-  - Source states `清洁条码后恢复正常`.
-- Likely branch: dirty or low-contrast DM code causes localization/homing decode failure, which surfaces as `SHUTTLE_HOME_FAIL` or encoder abnormality.
-- Related branch: dense-center offset or camera geometry can cause similar alarm text, but that requires center-line/config evidence. Do not merge this contamination case with offset cases.
+- **DM/code optical quality - first branch**
+  - Dirt, smudge, abrasion, glare, or partial occlusion can destroy DM modules.
+  - Lens/window contamination, exposure, illumination, and focus can mimic a dirty code.
+- **Camera-to-code geometry**
+  - Framing or center-offset problems can produce similar alarms, but require measured geometry or configuration evidence.
+- **Encoder/drive/CAN**
+  - Investigate when hardware faults persist after optical checks or when logs independently identify encoder/drive errors.
+- **Power or mechanical state**
+  - A single normal-looking voltage lowers sustained-undervoltage priority but cannot exclude a transient; obstruction and reference-position faults require motion evidence.
+
+## Reusable Rules
+
+- Alarm wording is not component proof. `回原点时编码器异常` can be an upstream presentation of failed visual localization.
+- Do not replace encoder, motor, or drive parts before checking DM image quality when optical evidence is present.
+- Intervention response is strong triage evidence, but cleaning alone does not identify the exact dirty code or prove durable closure.
+- Keep contamination separate from `AllCANDM/dense_center_offset`: contamination is an optical-quality branch; offset is a geometry/configuration branch.
+- Record decoder result/confidence, same-view before/after images, and repeated post-clean startup/homing outcomes.
+- Treat one displayed voltage as a snapshot, not a power waveform.
 
 ## Evidence Needed
 
-- Raw robot/NXP logs around the alarm timestamp.
-- DM camera decode debug output before cleaning, including confidence, decode result, and any `SCAN OUT OF AREA` or read failure.
-- Before/after DM code photos under the same lighting/camera exposure.
-- Repeated startup/homing retest after cleaning.
-- Maintenance record identifying contamination type, cleaning method, and whether more DM strips are affected.
+- Alarm robot ID and occurrence time, paired across all alarm tabs.
+- Overview position and the exact DM camera frame at that position.
+- Decoder result/confidence plus exposure, focus, and illumination state.
+- Same-view images before and after cleaning.
+- Repeated startup/homing results and later recurrence status.
+- Hardware logs or voltage waveform only when optical checks do not explain the event.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/m123/0129-LzJdwdrOViupF2kY92wcoiFBnJf-2026-05-09-M123Pro开机失败.md`.
-- `assets/m123-pt-0129/retry-image-001-KahpbJQEkoWd8VxKTNgcRo2snuh.png`: `SHUTTLE_HOME_FAIL`, M003R, `2026-05-09 15:17:13`.
-- `assets/m123-pt-0129/retry-image-002-QkE9bl14ho3eTfxkWm7c0Jt4nug.png`: `回原点时编码器异常`, M003R, `55.02V`.
-- `assets/m123-pt-0129/retry-image-003-KMWBbTtvgoRfMkxgCrGc97wsnEc.png`: overview map and highlighted M003R position.
-- `assets/m123-pt-0129/retry-image-004-JGXsb9Pqqo88o5xX3DEcz51hn7e.jpg`: physical robot/DM reading area.
-- `assets/m123-pt-0129/retry-image-005-WLcmb1Zqxo1kqFxzHaqcAf7qntf.jpg`: DM code strip with `C0002360`, `C0002400`, `C0002440`.
-- Search terms: `M123Pro开机失败`, `M003R`, `SHUTTLE_HOME_FAIL`, `回原点时编码器异常`, `DM码脏污`, `清洁条码后恢复正常`, `C0002360`, `C0002400`, `C0002440`.
+- Sort Control System alarm details and overview position.
+- DM decoder/camera diagnostics around the alarm timestamp.
+- Homing state-machine, encoder, drive, and CAN logs for the affected robot.
+- Original-resolution code-strip and camera/lens/window images.
+- Cleaning record and repeated post-clean startup/homing results.
 
 ## Likely Causes
 
-- Dirt, smudge, low contrast, or partial contamination on the DM/barcode strip blocks reliable localization during startup/homing.
-- Camera image quality or lighting can amplify a dirty-code problem.
-- If cleaning does not resolve it, then inspect camera geometry, dense-center offset, encoder, motor, drive, and CAN evidence.
+- Dirty, smudged, abraded, glared, or partially occluded DM code.
+- Dirty lens/window, bad illumination, exposure, focus, or framing.
+- Camera-to-strip geometry/center offset when measured evidence supports it.
+- Encoder, drive, CAN, power-transient, or mechanical faults only after the optical branch is tested.
+
+## Evidence Boundary
+
+For `m123-pt-0129`, M003R showed both alarms at `2026-05-09 15:17:13`; the companion UI displayed `55.02V`. The source reports dirty DM codes and recovery after cleaning. A camera still shows a visibly disturbed symbol area near `C0002400`, but that still cannot distinguish dirt from glare, exposure, blur, lens contamination, or another optical artifact. No raw logs, decoder telemetry, same-view post-clean image, or repeated-retest count are available, so contamination is an operational diagnosis at medium confidence rather than a fully instrumented root cause.
 
 ## Exclusion Checks
 
-- Do not route to M004 `dense_center_offset` solely from `SHUTTLE_HOME_FAIL` or `回原点时编码器异常`.
-- Do not replace encoder or motor before checking DM code cleanliness and decode images.
-- Do not treat normal-looking UI voltage as proof of power health beyond this event; it only makes low-voltage root cause less likely here.
-- Do not close a repeat issue without post-clean repeated homing/startup retest.
+- Do not infer encoder hardware failure from the translated alarm alone.
+- Do not assert that the most visibly disturbed code is the one that failed without decoder output.
+- Do not use one voltage value to exclude transients.
+- Do not convert a cleaning recovery into geometry proof or a fleet-wide rule.
+- Do not call a recurring issue closed without repeated post-clean homing/startup tests.
 
 ## Confirmed Examples
 
-- `m123-pt-0129`: M003R failed startup at `2026-05-09 15:17:13` with `SHUTTLE_HOME_FAIL` and `回原点时编码器异常`; UI showed `55.02V`. The source says inspection found dirty DM codes, and cleaning the barcode restored normal operation. Local DM image shows nearby code labels `C0002360`, `C0002400`, and `C0002440`.
+- `m123-pt-0129`: M003R showed both alarms at the same timestamp; the source attributes the event to dirty DM codes and reports recovery after cleaning.
 
 ## Unresolved Examples
 
-- `m123-pt-0129`: no raw robot log, no decode confidence frame, no post-clean image, and no repeated retest count are local.
+- `m123-pt-0129`: the exact failed code, optical mechanism, decoder state, and repeat-test durability remain unknown.
+
+## Search Terms
+
+- `SHUTTLE_HOME_FAIL`
+- `回原点时编码器异常`
+- `M123Pro开机失败`
+- `DM码脏污`
+- `清洁条码后恢复正常`
+- `C0002360`
+- `C0002400`
+- `C0002440`
+- `DM decode`
+- `dense_center_offset`
 
 ## Specialist Routing
 
-- Start with `vision-media` for DM/barcode image quality, dirt, lighting, and camera view.
-- Add `robot-motion` for startup/homing localization and shuttle position.
-- Add `embedded-software` for alarm translation, decode logs, and homing state-machine evidence.
-- Add `can-bus` only if encoder/CAN errors remain after barcode cleaning and decode checks.
+- `vision-media`: code modules, contamination, glare, focus, illumination, and before/after comparison.
+- `robot-motion`: startup/homing sequence and robot position.
+- `embedded-software`: alarm translation, decoder state, homing state machine, and event logs.
+- `can-bus`: only when encoder/drive/CAN evidence remains after optical checks.

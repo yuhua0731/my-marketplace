@@ -9,58 +9,67 @@
 
 ## Fault Tree
 
-- Confirmed branch: feeder disconnect/reconnect creates an external error at central control.
-  - In `minisort-test-pt-0070`, source analysis says the feeder disconnected at about `11:45`.
-  - The screenshot shows `2026-06-03T11:45:55.280000+0800 ERROR: M143-SITE-1-CONVEYOR: disconnect`.
-  - The same screenshot shows `M143-SITE-1-CONVEYOR: recover` and `set errorCode by server: CONVEYOR RECONNECTED`.
-  - Source analysis calls this external error `外部错误0x06` for `供包机断连`.
-- Confirmed branch: reset clears central-control error state but the feeder can replay the old external error after the next startup.
-  - Source text says test staff reset the system at `13:15` without clicking the force-unload popup.
-  - After reset, central control no longer has the `供包机断连` / `外部错误0x06` error-code record.
-  - On startup, the feeder sends the same `外部错误0x06` back to central control.
-- Confirmed branch: recovery/force-unload cannot close cleanly when the error code is no longer known by central control.
-  - Source analysis says the operator clicked error recovery and force unload started.
-  - Because central control had no matching `供包机断连` error code, the force-unload state could not end and the robot continued force-unloading.
-- Design branch: the preferred durable fix is embedded-side suppression of old external errors across startup.
-  - Source lists three options and states that embedded modification makes the old startup-sent external error stop being pushed after the next boot.
-  - This produces normal operation: no force unload, no popup, and if an external error happens during operation, feeder disconnect/reconnect can recover automatically without force unload.
+- Observed branch: feeder/conveyor disconnect and recover context.
+  - The only image directly shows `2026-06-03T11:45:51.262000+0800..11:45:55.280000+0800`, including `K16A28MN` force-unload/status and dispatch lines, `M143-SITE-1-CONVEYOR: disconnect`, `recover`, `set errorCode by server: CONVEYOR_RECONNECTED`, and a yellow door-bulb change.
+  - It does not show external error `0x06`, the 13:15 reset, boot replay, popup action, non-ending force unload, pause timeout, or a fix result.
+- Source-claimed branch: central reset clears an error state retained by the feeder.
+  - Source says staff reset at `13:15` without handling the force-unload popup.
+  - Source analysis says central control cleared the disconnect-associated `外部错误0x06`, then feeder replayed it after startup into a consumer that no longer had a matching record.
+- Source-claimed branch: unmatched recovery cannot close the force-unload lifecycle.
+  - Source analysis says error recovery started force unload but could not end it because the live matching disconnect record was absent.
+  - Confirm with event identity, boot/session epochs, producer/consumer state, acknowledgements, and force-unload end-condition logs.
+- Protocol-design branch: stale/duplicate/live event classification across independent resets.
+  - Give every external error a source equipment identity, generation/event ID, boot/session epoch, active/cleared state, and acknowledgement lifecycle.
+  - Duplicate delivery must be idempotent; consumer reset must not silently discard a live fault; previous-boot suppression must not hide a still-active fault.
+- Candidate-fix branch: the source lists three options but proves none as deployed.
+  - Default-code substitution can create an unexplained popup.
+  - Automatic five-second force unload can wrongly discard startup parcels or blur abnormal-chute behavior.
+  - Embedded suppression of a previous-boot event is safer only if a current live fault is still detected, reported, and recoverable.
 
 ## Evidence Needed
 
-- Raw central-control log around `2026-06-03T11:45:47` to `11:45:55`, including complete `errorCode`, popup, recover, and force-unload lines.
-- Feeder/embedded log proving whether `外部错误0x06` was persisted and resent after reboot.
-- System reset log around `13:15`, including central-control error-state cleanup.
-- UI operation record: whether the force-unload popup was ignored, dismissed, or recovered before reset.
-- Post-fix retest for all three candidate solutions, especially embedded suppression of startup replay.
+- Raw central-control log around `11:45`; the screenshot is right-cropped and does not expose complete payloads.
+- Central reset/boot log around `13:15`, including error-state cleanup and boot/session identity.
+- Feeder embedded persistence/replay log for `外部错误0x06`.
+- End-to-end event identity: equipment, generation/event ID, boot/session epoch, acknowledgement, active/cleared state, and complete payload.
+- UI operation record for popup bypass and the later recovery command.
+- Complete force-unload start/progress/end-condition and pause request/response logs.
+- Code/config/deployment version identifying the selected candidate solution.
+- Controlled regression for central-only reset, feeder-only reboot, simultaneous reboot, live reconnect, first-five-second parcel, abnormal chute, duplicate delivery, and delayed acknowledgement.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/minisort-test/0070-Lqv4wh9Lwib6fUkFOyTc0tW6nPd-2026-06-03-Mini-重启后供包机一直在强排.md`.
-- `assets/minisort-test-pt-0070/001-image-249a9ca66003.png`: log screenshot inspected visually and with OCR. It shows `/StackLightBuzzer/DOOR-B`, `K16A28MN conveyor is not unload force, finish unload force, true`, `DISPATCHING_SHUTTLE_TO_SITE_HAS_ERRORS_FAIL`, `M143-SITE-1-CONVEYOR: disconnect`, `recover`, `set errorCode by server: CONVEYOR RECONNECTED`, and `M143-DOOR-B-BULB turn to yellow`.
-- Search terms: `外部错误0x06`, `供包机断连`, `CONVEYOR RECONNECTED`, `M143-SITE-1-CONVEYOR`, `forceUnloadActionBase`, `is not unload force`, `finish unload force`, `DISPATCHING_SHUTTLE_TO_SITE_HAS_ERRORS_FAIL`, `向机器人发送暂停命令响应超时`, `RESET SYSTEM`, `强排`.
+- Central-control error registry, popup/recovery, force-unload state machine, dispatch, and pause-command logs.
+- Feeder external-error persistence, publish/retry, acknowledgement, boot/session, disconnect/reconnect, and active-fault logs.
+- Image `AuSfbQAdhoJPNyxAXKKc0V8PnNd`: full 808x316 original, SHA-256 `9fa9c6c3737c0d5093ae084ac195ff0884fb67376a5f7ba771c5cbf8809c58c5`.
+- Search terms: `外部错误0x06`, `供包机断连`, `CONVEYOR_RECONNECTED`, `M143-SITE-1-CONVEYOR`, `forceUnloadActionBase`, `finish unload force`, `DISPATCHING_SHUTTLE_TO_SITE_HAS_ERRORS_FAIL`, `向机器人发送暂停命令响应超时`, `状态会清除`, `重启后不再推送回来`, `开机后5秒自动强排`, `stale external error`, `error generation`, `boot epoch`, `idempotent recovery`.
 
 ## Likely Causes
 
-- External feeder-disconnect error is persisted or replayed by the feeder/embedded side after reboot while central-control state has been reset.
-- Central control cannot map the replayed external error to a live error-code record, so error recovery cannot finish the force-unload lifecycle.
-- Force-unload/recovery code path lacks idempotent handling for stale external errors after system reset.
-- Less likely as primary cause: mechanical feeder jam, because the source ties recovery to error-code/state handling rather than a physical blockage.
+- Source-claimed producer/consumer split brain: feeder retained an external error while central reset removed the matching state.
+- Stale or duplicate external-error delivery into a new consumer epoch without generation identity or idempotent handling.
+- Force-unload recovery tied to an unscoped code lookup instead of the current event generation and explicit clear acknowledgement.
+- A live feeder/command fault remains possible until synchronized reset, replay, force-unload, and pause logs are available.
 
 ## Exclusion Checks
 
 - Do not route to generic M111 conveyor-recovery race only from `Mini`, `供包机`, `恢复`, and `强排`; this is a MiniSort Test stale external-error replay case.
-- Do not diagnose feeder motor or belt hardware if logs show disconnect/recover and error-code replay explains the force-unload state.
-- Do not treat the vanished popup as recovery; the source says the popup disappeared after system reset while the stale external error still came back.
+- Do not call the cross-reboot replay/root-cause chain observed; it is source analysis without reset/boot logs.
+- Do not equate `CONVEYOR_RECONNECTED` with `外部错误0x06`; the image shows only the former.
+- Do not treat the vanished popup as recovery; it can indicate consumer-state cleanup.
+- Do not diagnose feeder motor or belt hardware before aligning the current event generation, recovery state, and command/ACK logs.
 - Do not choose central-control auto force-unload as a final fix without checking abnormal-mouth force-unload behavior, because source warns parcels delivered within 5 seconds after startup can be force-unloaded incorrectly.
 - Do not choose a default-error-code popup fix as final if product behavior requires no unexplained popup after normal reboot.
+- Do not suppress all previous-boot errors; prove a genuinely active fault remains visible and recoverable.
+- Do not call any candidate deployed or durable without version and regression evidence.
 
 ## Confirmed Examples
 
-- `minisort-test-pt-0070`: after feeder parameter changes and feeder reboot, test staff reset the system without clicking the force-unload popup. Later, the feeder replayed `外部错误0x06` for `供包机断连`; central control had already cleared that error-code record, so recovery/force unload could not finish and the robot continued force-unloading. Screenshot evidence shows `M143-SITE-1-CONVEYOR: disconnect`, `recover`, `set errorCode by server: CONVEYOR RECONNECTED`, and dispatch error-return lines around `2026-06-03T11:45:55`.
+- `minisort-test-pt-0070`: source reports force unload after a reset boundary and analyzes it as central cleanup plus feeder replay of old `0x06`. The image independently confirms only a short `M143-SITE-1-CONVEYOR` disconnect/recover/`CONVEYOR_RECONNECTED` and dispatch context around `11:45:51..11:45:55`.
 
 ## Unresolved Examples
 
-- `minisort-test-pt-0070`: raw logs, embedded retained-error storage, central-control reset cleanup logs, and post-fix retest artifacts are not local.
+- `minisort-test-pt-0070`: exact replay, error ownership, event generation, force-unload end failure, pause-timeout linkage, selected fix, deployment, and regression remain unproven.
 
 ## Specialist Routing
 

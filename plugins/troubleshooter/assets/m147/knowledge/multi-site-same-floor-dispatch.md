@@ -4,66 +4,76 @@
 
 - Mini / OmniSort has two conveyors or lift modules reaching the same floor close together.
 - One robot moves between two sites or appears undecided instead of serving the parcel already waiting.
-- In no-scan feed mode, the parcel reaches the last belt segment and the lift reaches the target floor, but the robot does not pick up.
-- Site selection depends on multiple walls, sample wall IDs, standby points, and `hasShuttleDispatching`.
+- Both sites can reach `system-stalled` while robot target commands continue succeeding.
+- Site selection depends on concurrent parcel readiness, current-site occupancy, dispatch-reservation ownership, candidate filtering, and only then candidate ordering.
 
 ## Fault Tree
 
-- Confirmed branch: standby wall assumption fails on M147 multi-wall layout.
-  - In `m147-pt-0146`, K24A14MN should pick site 2 parcel `1781686035666-1` at `M147-SITE-2`, but standby point selection used the first configured managed wall.
-  - The case analysis states M147 has multiple walls on one side and previous logic assumed the first managed wall must be the standby wall.
-  - Fix commit: `e17c711: fix: 修正添加机器人的时候选取待机点错误的问题`.
-- Confirmed branch: simultaneous same-floor arrivals expose site filtering / ordering error.
+- Confirmed branch: subject-unaware reservation filtering removes the current valid site.
   - In `m147-pt-0148`, site 2 parcel `1781768354310-21` arrived at `2026-06-18T15:39:24.170000+0800`; site 1 parcel `1781768360147-20` arrived at `15:39:27.927000+0800`.
-  - K24A14MN reached site 2 at `15:39:27.958000+0800`, then `dispatchingShuttleOnShuttleArrive` reassigned it toward site 1.
-  - The source analysis says the filtered candidate sites contained only site 1, and points to an incorrect `hasShuttleDispatching` judgment.
-- Likely branch: parcel-arrival ranking is computed after an incorrect site filter.
-  - If filtering removes the current valid site, sorting by `arriveDate` cannot recover the correct target.
-- Blocked branch: raw log window mismatch.
-  - Downloaded gzip logs are available, but the directly searched timestamps did not align cleanly with the source analysis window; use the source screenshots/text as the primary evidence for this distilled rule.
+  - At `15:39:27.959`, `siteDataRaw` contained both sites. Current site 2's `dispatchShuttleInfo` contained `K24A14MN` on `HT2`, while `siteDataFiltered` retained only site 1.
+  - The visible filter ends with `!site?.hasShuttleDispatching({ trackName: this?.originPoint?.trackName })` and exposes no subject-robot exclusion.
+- Confirmed consequence: moving the reservation reverses the sole candidate.
+  - After `K24A14MN` moved to site 1, site 1 contained its dispatch entry and only site 2 survived. The same relationship reversed after every arrival.
+  - The raw log contains 2,218 strictly alternating cross-site moves from `15:39:28.006` through `16:17:52.198`, followed by urgent stop/destroy/reinitialization.
+- Confirmed downstream impact: both parcels stalled.
+  - Site 2 stalled at `15:40:24.171`; site 1 stalled at `15:40:27.927`.
+- Excluded primary branch: arrival-date sorting.
+  - Site 2 was earlier by 3.757 seconds. Sorting received a one-site list after filtering and could not compare the two parcels.
+- Blocked closure branch: exact correction and deployment.
+  - The source solution and follow-up sections are empty. No diff, build, deployment, post-change trace, or retest proves closure.
 
 ## Evidence Needed
 
-- Exact site arrival timeline: parcel UUID, `arriveDate`, `siteUuid`, `trackName`, `targetFloor`, `sampleWallId`, and assigned `shuttleUuid`.
-- Robot action timeline: `pre_arrive_load_point`, `dispatchingShuttleOnShuttleArrive`, `goto load point`, `setDispatchShuttleInfo`, `hasShuttleDispatching`.
-- Area configuration: managed walls, standby wall, standby point, `originPoint`, and wall order in config.
-- For simultaneous arrivals, preserve both site states before any filter/sort.
+- One immutable pre-filter snapshot containing parcel UUID, millisecond `arriveDate`, readiness, destination, site, track, current robot, occupancy, dispatch entries, and reservation owners for every candidate.
+- A candidate rejection ledger naming each predicate, observed value, expected value, subject robot, competing owner, and decision epoch.
+- Robot lifecycle from `pre_arrive_load_point` through `dispatchingShuttleOnShuttleArrive`, `siteDataRaw`, `siteDataFiltered`, `sortedSitesData`, `setDispatchShuttleInfo`, target acknowledgement, physical arrival, and terminal state.
+- Exact source/build identity for the filter and `hasShuttleDispatching`, plus the deployed correction and both arrival-order retests.
 
 ## Logs And Files To Inspect
 
-- Local cases:
-  - `cases/accepted/m147/0146-XsvowMmwGiPp5Iksb9McnM2znHg-2026-06-17-M147-迷你播Pro-上包不扫码模式机器人不接包问题.md`
-  - `cases/accepted/m147/0148-M510wHiaQiBELxkuuvIcWI8Gnqg-2026-06-18-M147-迷你播Pro-两个提升模组同时到达同一层，机器人在站点之间左右摇摆.md`
-- Local assets:
-  - `assets/m147-pt-0146/`
-  - `assets/m147-pt-0148/retry-source-Fb8WbjzOeoxtfNxxnDwcMgE1nsf.gz`
-  - `assets/m147-pt-0148/retry-source-OSRkbPNpWoZTZuxwiezcoSFzncf.mov`
-- Search terms: `dispatchingShuttleOnShuttleArrive`, `hasShuttleDispatching`, `arriveDateFurthestSite`, `goto load point`, `standby point`, `sampleWallId`, `siteDataRaw`.
+- Compare both site states at the same timestamp; never diagnose from one site's log alone.
+- Count repeated `A -> B -> A` decisions while parcel IDs, track, readiness, and reservation state remain unchanged.
+- Search terms: `dispatchingShuttleOnShuttleArrive`, `hasShuttleDispatching`, `siteDataRaw`, `siteDataFiltered`, `sortedSitesData`, `arriveDateFurthestSite`, `dispatchShuttleInfo`, `DISPATCHING_SHUTTLE_ON_FIRST_ARRIVE_FAIL`, `goto load point`, `leave site`, `system-stalled`.
 
 ## Likely Causes
 
-- The first managed wall in configuration is treated as the standby wall, which is invalid for layouts where one side has multiple wall groups.
-- Site candidate filtering excludes the current valid site because `hasShuttleDispatching` or current-site occupancy is computed from stale or wrong-scope dispatch data.
-- Arrival-date comparison is applied after filtering, so the system chooses the wrong site even when the earlier parcel is known.
+- The candidate filter treats the deciding robot's own same-track reservation as a competing dispatch and removes its current valid site.
+- Moving the robot transfers that reservation, so the same subject-unaware predicate removes the newly current site and reverses the sole candidate.
+- Reassignment lacks a versioned decision boundary or hysteresis, allowing unchanged parcel and reservation state to trigger another opposite move.
+- No bounded `A -> B -> A` detector converts a non-converging decision sequence into a reason-coded stop while retaining parcel ownership.
+- Missing per-predicate rejection telemetry hides the first invalid candidate removal and makes downstream arrival sorting look causal.
+
+## Diagnostic Rules
+
+- `hasShuttleDispatching` must distinguish the robot making the decision from a competing robot. The subject robot's own current-site reservation must not disqualify that site.
+- If the current site has a ready compatible parcel and no independent blocker, require it to remain a candidate. Fail closed and expose the violated predicate if it disappears.
+- Apply arrival-date ordering only after candidate invariants pass. A sole opposite-site candidate does not prove its parcel is earlier.
+- Bind reassignment to a versioned parcel/reservation decision. Moving the same reservation must not immediately reverse the last decision without changed evidence.
+- Detect repeated `A -> B -> A` decisions with unchanged identities. Stop at a bounded threshold with a reason-coded terminal state while preserving parcel ownership.
+- Resolve prose/timestamp conflicts with raw millisecond event time, not explanatory wording or variable names.
+- Verify the correction with site-1-first, site-2-first, simultaneous, one-site-only, no-ready-parcel, competing-robot reservation, restart, and repeated-cycle tests.
 
 ## Exclusion Checks
 
-- Exclude robot hardware fault if robot receives and executes `goto load point` commands but is redirected by service logic.
-- Exclude pure path blockage only after checking whether the path request was generated from the correct standby/site target.
-- Exclude parcel sensor fault if both parcels have valid `parcel arrive`, `isArrive`, and destination records.
-- Do not decide from a single site log; compare both `M147-SITE-1` and `M147-SITE-2` at the same timestamp.
+- Exclude robot hardware as primary when targets succeed and the robot reaches both sites repeatedly.
+- Exclude parcel detection when both parcels have valid `parcel arrive`, destination, track, readiness, and later stall records.
+- Do not call arrival sorting the root cause when the earlier/current site was removed before sorting.
+- Do not treat urgent stop, destroy, or reinitialization as a fix without a deployed identity and post-change trace.
+- Do not use a short unsynchronized video to prove scheduler identity or command causality.
+- Route first-managed-wall or wrong-standby evidence to `omnisort.m147.multi_wall_standby_selection`; it is a separate mechanism.
 
 ## Confirmed Examples
 
-- `m147-pt-0146`: multi-wall M147 layout caused wrong standby point selection; fix removed the first-wall-as-standby limitation.
-- `m147-pt-0148`: simultaneous site arrivals on HT2 made K24A14MN switch between site 2 and site 1; source analysis points to incorrect site filtering / `hasShuttleDispatching`.
+- `m147-pt-0148`: both HT2 parcels were visible in `siteDataRaw`, but the current site disappeared from `siteDataFiltered` whenever it contained `K24A14MN` in its dispatch map. Reservation transfer then reversed the sole candidate, producing 2,218 alternating moves and two stalled parcels.
+- `m147-pt-0148`: site 2 arrived first. The source sentence saying site 1 arrived earlier conflicts with direct timestamps and must not be repeated as fact.
 
 ## Unresolved Examples
 
-- `m147-pt-0148`: exact code fix is not recorded in the source case.
+- `m147-pt-0148`: exact incident code revision, correction, deployed build, reason for the 16:17 restart, recurrence result, and acceptance retest are not recorded.
 
 ## Specialist Routing
 
-- Start with `scheduler-traffic` for site filtering, dispatch reservations, and robot command lifecycle.
-- Add handling specialist for lift floor and parcel physical state.
-- Add `vision-media` only to confirm the robot physically moves between sites.
+- Start with `scheduler-traffic` for candidate predicates, subject/competitor reservation ownership, decision epochs, and convergence.
+- Add `robot-motion` for target/path execution after candidate selection is verified.
+- Add `vision-media` to confirm physical occupancy and movement while preserving the lack of log synchronization.

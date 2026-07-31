@@ -1,93 +1,170 @@
 # Door Lock E-stop Power-cut State Divergence
 
 source_set: `problem-tracking-unknown-pt-0175`
-case_count: 1 C-door lock command/result divergence case
-status: runtime routing rules for door-lock failures reported while class-1 emergency stop and动力电源 cut are active
+product_context: OmniSort, M141 Sort Control System
+status: reproducible command/result/physical-state pattern; root cause and fix unconfirmed
 
 ## Symptoms
 
-- A class-1 emergency stop is pressed.
--动力电源 is cut/red on the Sort Control System page.
-- The door lock opens automatically and the lock green light blinks.
-- Before restoring the class-1 emergency stop, the operator sends a C-door close command.
-- The UI reports `电磁锁上锁失败` or door-lock close failure.
-- The source says the physical door lock actually locked successfully and the green light became steady.
+- A class-1 emergency stop remains active and动力电源 is cut or red.
+- The page still exposes or executes a C-door close operation.
+- The UI reports `电磁锁上锁失败`.
+- A local indicator or operator report says the door/lock is already closed.
+- Repeated attempts may generate distinct failure timestamps while the visible
+  safety state remains unchanged.
+
+This is a state-layer divergence pattern. It is not, by itself, proof of lock
+hardware failure, a stale feedback bit, a timeout, or an EasyBox defect.
 
 ## Fault Tree
 
-1. Confirm safety-state context first.
-   - Class-1 emergency stop is active.
-   -动力电源 is cut or red.
-   - Controller may still be online enough to display UI state and accept some page operations.
-2. Split command result from physical lock state.
-   - UI failure can mean command rejected by safety precondition, output unavailable, feedback timeout, or true lock failure.
-   - Physical green steady can mean latch state is closed, but it does not prove the controller accepted or sampled the feedback bit.
-3. Check whether C-door close is allowed under E-stop.
-   - If the operation is not allowed, the alarm should identify the E-stop/power precondition instead of reporting lock hardware failure.
-   - If the operation is allowed, the lock output and feedback input must remain valid in the E-stop power domain.
-4. Verify feedback mapping.
-   - Compare popup timestamp, command timestamp, door-lock output, feedback input, safety relay state, and indicator-light state.
-   - Do not use the UI message alone to decide whether the electromagnetic lock failed.
-5. Fix wording or state reconciliation.
-   - The UI should distinguish command rejected, command timeout, output failure, feedback mismatch, and physical lock failure.
+1. Establish one synchronized timeline.
+   - Capture E-stop transition,动力电源 transition, command ID, command
+     admission, result code, lock output, physical latch, feedback with
+     quality/freshness, local indicator, and UI toast.
+   - A command-to-toast interval is only a timeout clue until matched to an
+     explicit timer or trace.
+2. Validate the safety-state contract.
+   - If C-door close is prohibited under E-stop, reject or disable it with the
+     interlock reason before reporting hardware failure.
+   - If it is permitted, prove the required output and feedback paths remain
+     powered and sampled.
+3. Split the five state layers.
+   - User command admitted or rejected.
+   - Lock output energized, blocked, or unavailable.
+   - Physical latch open or closed.
+   - Controller feedback value plus validity, freshness, timestamp, and epoch.
+   - Backend/frontend alarm classification and wording.
+4. Map the local indicator.
+   - Green can represent local power, output, sensor feedback, or latch state.
+   - Do not use color as backend or mechanical truth without a signal map.
+5. Inspect feedback acquisition.
+   - Check PLC/safety-controller/EasyBox/CAN input, power domain, subscription
+     readiness, boot epoch, sequence, and stale-value handling.
+   - Power loss should produce `unknown/unavailable` when validity is lost,
+     rather than a trustworthy-looking retained value.
+6. Inspect timeout, retry, and alarm mapping.
+   - Distinguish `interlock_blocked`, `output_unavailable`,
+     `feedback_unavailable`, `feedback_timeout`, `feedback_mismatch`, and
+     `lock_hardware_failed`.
+   - Bind each toast to the command ID and result code that created it.
+7. Load the adjacent M141 EasyBox branch only when supported.
+   - `m141/knowledge/easybox-power-cycle-safety-state-stale.md` applies when a
+     gateway power transition or stale imported-node startup snapshot is
+     evidenced.
+   - Station similarity alone does not transfer that case's cause or
+     `V3.1.4` fix.
+8. Close with a safety-state matrix.
+   - Test E-stop restored/not restored x动力电源 on/off x door open/closed.
+   - For each row, align command, output, physical latch, feedback validity,
+     result code, and user-facing wording.
 
 ## Evidence Needed
 
-- UI screenshot/video showing E-stop,动力电源, C-door command, and popup.
-- Backend/frontend event log for the close-door command and the failure code.
-- PLC/safety-controller IO record: emergency stop,动力电源, lock output, lock feedback, and door sensor state.
-- Door-lock wiring/power-domain description for E-stop state.
-- Post-fix validation showing correct UI wording and state reconciliation.
+- Frontend event log with exact button, command ID, local gate, and toast
+  creation.
+- Backend request/result trace with admission, timeout, retry, idempotency, and
+  result code.
+- PLC/safety-controller/EasyBox/CAN timeline for E-stop, safety relay, lock
+  output, lock feedback, door sensor, validity, sequence, and source epoch.
+- Wiring and power-domain map for lock actuator, feedback, indicator, and
+  safety controller while动力电源 is cut.
+- Mechanical latch verification independent of the local light.
+- Deployed frontend/backend/PLC/EasyBox versions and alarm-code mapping.
+- Written requirement for C-door behavior under active class-1 E-stop.
+- Same-condition post-fix matrix and regression result.
 
 ## Logs And Files To Inspect
 
-- Case body:
-  `cases/needs-assets/problem-tracking-unknown/0175-BK30w0PWfiLICnkx7PAc6tsKnae-2026-06-16-一类急停被拍下时-进行关门操作-中控上报提示与实际门锁状态不一致.md`.
-- Local video:
-  `assets/problem-tracking-unknown-pt-0175/retry-source-GDI1bDLDzoLAlsxMua9cHSfMnTb.mp4`.
-- Extracted frames:
-  `training/problem-tracking-unknown/evidence-frames/problem-tracking-unknown-pt-0175/frame-000.0s.png`,
-  `frame-003.0s.png`,
-  `frame-006.0s.png`,
-  `frame-009.0s.png`,
-  `frame-012.0s.png`,
-  `frame-015.0s.png`,
-  `frame-018.0s.png`.
-- Search terms: `problem-tracking-unknown-pt-0175`, `一类急停`, `动力电源`, `C门关`, `电磁锁上锁失败`, `门锁上锁失败`, `绿灯闪烁`, `绿灯常亮`, `门锁状态不一致`, `Sort Control System`, `2026-06-16 14:16:44`.
+- Search the event window for `一类急停`, `动力电源`, `C门关`,
+  `电磁锁上锁失败`, `interlock_blocked`, `feedback_unavailable`,
+  `feedback_timeout`, and `feedback_mismatch`.
+- Correlate command ID, request ID, result code, retry count, and toast
+  timestamp.
+- Inspect raw output/feedback values together with validity, freshness,
+  timestamp, sequence, and boot epoch.
+- Inspect EasyBox/CAN Gateway startup snapshots only when the gateway or safety
+  IO domain power-cycled.
+- Check whether a retained or delayed old state overwrote a current state after
+  subscriptions became ready.
 
 ## Diagnostic Rules
 
-- Under active class-1 emergency stop or动力电源 cut, start from safety preconditions and power-domain validity before replacing a door lock.
-- Treat `电磁锁上锁失败` as an ambiguous UI message until command acceptance, output, feedback, and physical indicator are separated.
-- If physical lock indication and UI result disagree, inspect feedback sampling and error mapping in the same timestamp window.
-- A correct UI should not collapse command rejection, feedback timeout, and physical lock failure into one hardware-sounding alarm.
-- Door-lock behavior under E-stop must be verified against the safety design; do not infer it from normal-power behavior.
+- Under active E-stop or动力电源 cut, check safety preconditions and power
+  domains before lock hardware.
+- Split command admission, output, physical latch, feedback, and alarm wording
+  before localizing the fault.
+- A steady green local indicator is not equivalent to controller feedback.
+- Repeated failure timestamps prove reproducibility, not cause.
+- Treat delay as a timeout only after matching it to an explicit timer/trace.
+- Invalid feedback must be represented as unknown/unavailable, not as a
+  trustworthy stale boolean.
+- If the command is prohibited, explain the interlock; if it is permitted,
+  preserve and verify the required output/feedback path.
+- Do not inherit an adjacent M141 EasyBox fix without matching gateway version,
+  power-transition, and startup-state evidence.
 
 ## Likely Causes
 
-- Door close command is accepted from the UI while the safety state prevents a normal lock/feedback transaction.
-- UI maps an E-stop/power-domain or feedback-unavailable condition to a generic electromagnetic-lock failure.
-- Physical lock/latch state and controller feedback state are not reconciled after an E-stop-induced automatic unlock/close sequence.
-- Lock feedback is stale, unavailable, or ignored while动力电源 is cut.
+These are ordered hypotheses, not confirmed causes:
+
+1. UI/backend admits a command that the active safety interlock cannot execute.
+2. Lock output and feedback live in different power domains during动力电源 cut.
+3. Feedback is unavailable, stale, or invalid but mapped to a generic failure.
+4. A command or feedback timer expires and the UI collapses timeout into
+   hardware wording.
+5. Physical latch, local indicator, and controller feedback represent different
+   states.
+6. EasyBox/CAN Gateway startup-state reporting is stale, but only if a matching
+   power transition or missing startup snapshot is present.
+7. Actual lock, sensor, wiring, or mechanical failure after the higher-value
+   state-contract branches are excluded.
 
 ## Exclusion Checks
 
-- Do not diagnose lock hardware first when the physical indicator is steady green and the dominant context is active E-stop/power cut.
-- Do not diagnose network/API failure without request timeout, disconnected service, or transport evidence.
-- Do not use the physical green light alone as backend proof; require IO feedback or controller logs.
-- Do not merge with generic startup-power precondition failures unless the symptom is system startup, not C-door lock command/readback divergence.
+- Do not replace the lock from the toast alone.
+- Do not call the lock healthy from a green light alone.
+- Do not promote narration to raw feedback evidence.
+- Do not infer the exact second command from a cropped control.
+- Do not call a visible delay a confirmed timeout.
+- Do not diagnose network/API without request or transport evidence.
+- Do not classify a sorting station as an operator workstation from the word
+  `station`.
+- Do not apply M141 EasyBox `V3.1.4` as this pattern's fix without matching
+  causal evidence.
+- Do not claim closure without synchronized same-condition retest evidence.
 
 ## Confirmed Examples
 
-- `problem-tracking-unknown-pt-0175`: after class-1 E-stop and动力电源 cut, a C-door close operation was issued before E-stop recovery. Video frames show Sort Control System with动力电源 red and class-1 E-stop pink/red; later frames show popup `电磁锁上锁失败`, timestamp `2026-06-16 14:16:44`. Source says the physical lock had succeeded and green light was steady.
+- `problem-tracking-unknown-pt-0175`: current source and a fully reviewed
+  `18.600s` video show OmniSort/M141 context,动力电源 red, class-1 E-stop
+  pink/red, and two `电磁锁上锁失败` notifications at `14:16:37` and
+  `14:16:44`. A bright green local indicator and operator/source statements
+  say the door is already closed. This confirms the divergence pattern only.
 
 ## Unresolved Examples
 
-- `problem-tracking-unknown-pt-0175`: missing backend command log, PLC/safety IO record, lock wiring/power-domain description, raw feedback bit, and post-fix retest.
+- `problem-tracking-unknown-pt-0175`: command/output/feedback logs, signal map,
+  requirements, versions, root cause, fix, and same-condition acceptance are
+  absent. The ten-second interval to the first toast remains a timeout
+  hypothesis, and the M141 EasyBox branch remains evidence-conditional.
 
 ## Specialist Routing
 
-- Start with `embedded-software` for safety-state, IO, lock output/feedback, and power-domain analysis.
-- Add `scheduler-traffic` for command lifecycle, UI operation gating, and alarm semantics.
-- Add `vision-media` for video/UI state confirmation.
-- Add `workstation` only if later evidence proves this is a workstation door/sensor integration issue.
+- `embedded-software`: state machine, command admission, timeout, feedback
+  validity/freshness, and alarm semantics.
+- `can-bus`: EasyBox/CAN Gateway acquisition when raw gateway/CAN evidence or a
+  power transition exists.
+- `hardware`: lock/feedback power domains, wiring, local indicator, and latch
+  sensor.
+- `frontend-application`: exact control, client gate, toast binding, and
+  rendered state.
+- `backend-application`: request/result correlation, admission, timeout,
+  retry, and idempotency.
+- `alarm-lifecycle`: distinct toast timestamps, alarm key, repeated
+  create/update behavior, and condition-versus-popup state.
+- `vision-media`: visible safety state, toast timestamps, local indicator, and
+  the limits of camera evidence.
+- Add `scheduler-traffic` only if task/reservation evidence appears, and add
+  `workstation` only if later evidence proves operator picking-workstation
+  integration.

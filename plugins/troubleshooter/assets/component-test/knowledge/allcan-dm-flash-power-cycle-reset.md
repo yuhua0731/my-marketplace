@@ -1,72 +1,88 @@
 # ALLCAN-DM SD-Card Update Interrupted By Power-Baseboard Secondary Power-On
 
 source_set: `component-test-pt-0056`
-case_count: 1 ALLCAN-DM update/power sequencing case
-status: runtime routing rules for Mantis 3.0 ALLCAN-DM update failures caused by DM reset during power-baseboard secondary power-on
+case_count: 1 reviewed ALLCAN-DM update/power-sequencing case
+status: evidence-bounded runtime guidance; source reports the restart mechanism but provides no waveform, log, or successful repair proof
 
 ## Symptoms
 
-- On G楼螳螂3.0 or C144 螳螂3.0, updating the ALLCAN-DM program requires inserting an SD card.
-- After the whole Mantis powers on, the power baseboard performs a secondary power-on.
-- DM is restarted during that sequence.
-- The restart interrupts the programming/update process and causes abnormal flashing behavior.
+- G楼 or C144 Mantis 3.0 uses an SD card to update ALLCAN-DM.
+- Source reports a power-baseboard secondary power-on after whole-machine power-on.
+- Source reports DM restarting and programming becoming abnormal.
+- The exact failed update stage and post-interruption image state are unknown.
 
 ## Fault Tree
 
-1. Start with power/reset stability during the update window.
-   - `component-test-pt-0056`: source says whole-Mantis power-on triggers secondary power-on from the power baseboard.
-   - DM restarts during that event.
-   - If the SD-card update has already started, the restart can interrupt the update state.
-2. Verify whether the update was done under isolated DM power.
-   - Workaround A: use an external 24V power supply to power DM independently.
-   - Workaround B: send power-on / power-off commands to the power baseboard to control DM power timing.
-3. Treat as field-update process risk.
-   - Source says both solutions are cumbersome and temporarily cannot completely solve the problem.
-   - A release-ready fix should reduce the field sequence to a reliable, documented, low-step procedure.
-4. Keep runtime ALLCAN-DM branches separate.
-   - This case is about update-time reset/power sequencing.
-   - It does not contain `DM code lost`, scan-rate, floor-code, or navigation failure evidence.
+1. **DM rail or reset instability during the update window**
+   - Measure rail dropout/dip, current transient, reset assertion, and boot reason.
+2. **Baseboard power-command/state sequencing overlaps the update**
+   - Align whole-machine power-on, autonomous secondary event, explicit commands, settle time, and update stages.
+3. **Watchdog, bootloader, or application restart without rail loss**
+   - A source-reported restart does not identify the electrical or software reset path.
+4. **Firmware package, SD card, or stage-specific update failure**
+   - Compare package/card hashes and stage markers only after power/reset is proven stable.
+5. **Interrupted-update recovery**
+   - Use supported recovery, clean rewrite, verify/readback, cold boot, and runtime acceptance.
+
+## First Checks
+
+1. Identify the stage: card detection, bootloader entry, erase, program, verify/readback, reset/first boot, or runtime.
+2. Capture DM input rail, current, reset, boot reason, and baseboard state on one timeline from whole-machine power-on through verify completion.
+3. Require a defined settle interval and suppress autonomous baseboard power events throughout the update window.
+4. If using external 24V, disable and isolate the baseboard output; verify polarity, voltage/current limit, required ground reference, and no backfeed before connecting it.
+5. After interruption, recover and cleanly rewrite, verify image/hash/version, cold boot, check communication/function, and repeat the update.
+
+## Diagnostic Rules
+
+- Do not translate `DM会被重启` into measured power loss. Keep rail, reset-line, watchdog/boot, and command-sequencing branches separate.
+- A stable static 24V reading does not prove update-window stability; capture the secondary event dynamically at DM input.
+- External update power is not a benign workaround when two sources can be active. Isolate the original feed and prevent reverse current/backfeed.
+- Baseboard-command control is sufficient only when command acknowledgement, actual output state, settle window, and absence of autonomous secondary events are demonstrated.
+- Deprioritize firmware image or SD-card content only after power/reset stability is proven; retain package/card A/B until then.
+- The case remains unresolved because the source gives no successful retest, final procedure, or permanent design change.
 
 ## Evidence Needed
 
-- DM power rail and reset timing during whole-Mantis power-on and the baseboard secondary power-on.
-- DM boot/update log or SD-card update progress/failure code.
-- Power-baseboard command log showing power-on/power-off timing.
-- Exact firmware/update package version and SD-card update steps.
-- Confirmation that external 24V or controlled baseboard command sequence lets the same update complete.
-- Final validated field procedure or design change; current source says it is not fully solved.
+- DM rail/current/reset waveform and reset/boot reason across the secondary power event.
+- DM bootloader/update log with exact stage, progress, failure code, and readback result.
+- Power-baseboard command/state trace and guaranteed update settle window.
+- Board revision, firmware package/image hash, SD-card identity, and procedure revision.
+- External-supply wiring record proving baseboard-feed isolation, polarity, current limit, reference, and no backfeed.
+- Same-unit A/B test, interrupted-update recovery, cold-boot/runtime acceptance, and repeated-update result.
 
 ## Logs And Files To Inspect
 
-- `cases/accepted/component-test/0056-PfOjwCx1ciMBgNkzLnWcCTDhnzg-2026-03-24-更新ALLCAN-DM程序时供电问题.md`
-- No local assets exist for `assets/component-test-pt-0056/`.
-- Search terms: `ALLCAN-DM`, `DM程序`, `SD卡`, `螳螂3.0`, `C144`, `电源底板`, `二次上电`, `DM会被重启`, `烧录程序时异常`, `外接24V`, `单独给DM供电`, `上电指令`, `掉电指令`.
+- Power-baseboard state/command log and DM boot/update/reset-reason log.
+- Oscilloscope or recorder capture of DM input rail, current, and reset.
+- Firmware manifest, image hash/version, SD-card hash, board revision, and update procedure.
+- Search terms: `ALLCAN-DM`, `SD卡`, `电源底板`, `二次上电`, `DM会被重启`, `外接24V`, `secondary power-on`, `DM reset during flashing`, `power sequencing`, `backfeed`, `erase`, `program`, `verify`.
 
 ## Likely Causes
 
-- DM loses power or resets during the SD-card update because the power baseboard performs a secondary power-on after whole-machine power-up.
-- The field update process lacks a guaranteed stable DM power window.
-- The current power-baseboard control path can work around the issue, but is too cumbersome for a clean field-update process.
+- Highest-priority branch: the update lacks a guaranteed stable DM power/reset window around the baseboard secondary event.
+- Competing branches remain rail dropout, reset assertion, watchdog/boot behavior, or baseboard command/state sequencing.
+- Firmware package and SD card remain open secondary branches; the source does not prove either good or bad.
 
 ## Exclusion Checks
 
-- Do not blame firmware image, SD-card contents, or update tool first until DM power/reset stability is proven.
-- Do not route to ALLCAN-DM dirty floor-code/no-read diagnostics without runtime navigation evidence.
-- Do not route to ALLCAN-LED/J-Link flashing diagnostics; this is an ALLCAN-DM SD-card update and power sequencing issue.
-- Do not diagnose CAN bus communication failure without CAN logs, heartbeat/SDO errors, or bus captures around the update.
-- Do not claim full resolution while the only known methods remain external 24V supply or manual baseboard power commands.
+- Do not route to ALLCAN-DM floor-code/no-read diagnostics without navigation evidence.
+- Do not route to ALLCAN-LED J-Link/DLL/verify diagnostics; this is DM SD-card update and power/reset sequencing.
+- Do not diagnose CAN from the intake label alone; require bus-specific command or communication evidence.
+- Do not call external 24V safe without feed isolation and backfeed checks.
+- Do not call either workaround effective, the image corrupted, or the case fixed without direct evidence.
 
 ## Confirmed Examples
 
-- `component-test-pt-0056`: G楼螳螂3.0 and C144 螳螂3.0 need SD-card insertion when updating ALLCAN-DM. After whole-Mantis power-on, the power baseboard performs secondary power-on, DM restarts, and update/flashing becomes abnormal. Current workarounds are external 24V independent DM power or explicit power-baseboard up/down commands to control DM power timing.
+- `component-test-pt-0056`: current Feishu revision `146` names G楼 and C144 Mantis 3.0, ALLCAN-DM SD-card update, a source-reported baseboard secondary power-on/DM restart, two cumbersome workaround descriptions, and `暂时无法完全解决`. These are source claims, not measured electrical findings.
 
 ## Unresolved Examples
 
-- `component-test-pt-0056`: missing power/reset waveform, DM update log, power-baseboard command log, firmware package version, post-workaround success evidence, and final simplified field procedure.
+- `component-test-pt-0056`: no source-visible assets; missing electrical capture, update/reset logs, package/card identity, safe external-supply wiring proof, workaround A/B result, recovery acceptance, and permanent fix.
 
 ## Specialist Routing
 
-- Start with `embedded-software` for DM boot/update sequence, SD-card update state, and power-baseboard command sequencing.
-- Add `can-bus` only if communication logs show bus-level errors during update or power-baseboard command exchange.
-- Add `mantis-handling` for Mantis 3.0 physical access/update procedure and field-maintenance workflow.
-- Add `vision-media` only if photos/video of the update setup, wiring, or board indicators are available.
+- Start with `embedded-software` for exact update stage, bootloader state, reset reason, recovery, and image/readback acceptance.
+- Add `hardware` for rail/current/reset capture and external-supply isolation/backfeed safety.
+- Add `mantis-handling` for safe Mantis access and repeatable field-update sequencing.
+- Add `can-bus` only when baseboard commands or DM communication have bus-specific evidence.
+- Add `vision-media` only when original wiring, scope, indicator, or procedure media exists.

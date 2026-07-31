@@ -7,16 +7,21 @@ scheduler symptoms.
 ## Throwing Mechanism And Structure
 
 - `throwing_mechanism_fastener_fatigue_fracture`: throwing mechanism fixed-hole,
-  folded sheet metal, screw group, or bracket fractures under repeated vibration.
-- `fastener_loosening_vibration_amplifier`: screw/nut looseness increases
-  throwing-mechanism vibration amplitude and accelerates structural cracking.
+  formed sheet metal, screw group, or bracket fractures; classify fatigue only
+  after fracture-surface/history evidence separates it from overload or process
+  damage.
+- `fastener_loosening_vibration_amplifier`: screw/nut preload loss may initiate
+  or amplify joint motion, but post-fracture looseness can also be a consequence;
+  establish chronology from witness marks, removal torque, locking state, and
+  slot fretting.
 - `lift_transition_impact_excitation`: lift reducer backlash or height mismatch
-  between lift plate and horizontal rail creates impact vibration when the robot
-  crosses the transition.
-- `baffle_light_curtain_bracket_wear_inspection`: light-curtain aluminum
-  bracket or baffle fixed bracket has severe wear/impact marks after long
-  runtime; inspect dynamic clearance, side-specific contact, bracket deformation,
-  and fastener condition before treating it as normal aging.
+  between lift plate and horizontal rail is a candidate impact input; measure
+  both separately and record the loaded crossing response before assigning cause.
+- `baffle_light_curtain_bracket_wear_inspection`: light-curtain profile or
+  adjacent baffle/fixed bracket has reported wear, transfer, polishing, debris,
+  or impact marks; first separate regular design/coating lines from asymmetric
+  damage using original images and a normal comparator, then localize the
+  contact pair and measure the dynamic clearance before assigning cause.
 
 ## Lower Priority Branches
 
@@ -28,10 +33,14 @@ scheduler symptoms.
 
 ## Case Anchors
 
-- `cs002-pt-0062`: throwing mechanism and base frame had few fixing points;
-  screws loosened under severe vibration caused by lift backlash / height step;
-  repeated bending fractured the sheet metal at a folded weak point.
-- `cs002-pt-0063`: after about 1600 hours, multiple CS002 baffle robots showed
-  light-curtain aluminum bracket wear and baffle fixed-bracket impact marks.
-  Original images are missing locally, so source table and image alt text are
-  useful but need photo/clearance confirmation before final mechanical closure.
+- `cs002-pt-0062`: original media confirms the formed-member break,
+  fastener/long-slot context, and a visible lift/horizontal-rail gap/step. The
+  source claims few fixing points, screw loosening, severe vibration, reducer
+  backlash, and fatigue at a folded weak point; no measurement, chronology,
+  fracture analysis, repair, or retest confirms that chain.
+- `cs002-pt-0063`: current revision and all eight originals confirm a
+  four-robot left/right inspection set after `1600` hours. The source labels
+  several sides severe and `I39B71S` normal, while the regular orange/red edge
+  line appears on the normal pair too; color and generated alt text are not
+  severity proof. Contact pair, clearance, cause, repair, safety test, and
+  recurrence remain unconfirmed.

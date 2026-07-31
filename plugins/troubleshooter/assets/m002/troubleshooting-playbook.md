@@ -13,7 +13,8 @@ Use this as the human-readable entrypoint before specialist routing.
 
 ## Route Order
 
-- Reboot, shutdown, charging, low voltage: embedded-software first, then can-bus/scheduler/network.
+- Reboot, shutdown, or low voltage without a charger context: embedded-software first, then direct power/CAN/network evidence.
+- Robot stationary at a charging coordinate while battery falls: hardware contact/power and embedded telemetry first, then vision-media; scheduler and boost/CAN remain evidence-conditional.
 - Shutdown blocked after robot lock/manual lock: scheduler-traffic first, then embedded state-machine only if logs show command/state failure.
 - DM code loss, deviation, angle, collision precursor: robot-motion first, then embedded/can-bus/media.
 - Disconnect, AP, MQTT, Kafka, RVS, site-wide service symptoms: network-infra first.
@@ -124,45 +125,69 @@ Knowledge file: `docs/m002/knowledge/finger-motor-target-miss-low-output-live-ca
 - `m002-pt-0133`: motor, driver, command lifecycle, local supply, harness/connector, and mechanism branches remain unresolved.
 - `m002-pt-0133`: the 11 earlier SDO failures precede the pcap and are not explained by the target-miss evidence window.
 
-## M002 Register Offset Out Of Track Bounds
+## Shuttle Registration Offset Outside Track Bounds
 
 Knowledge file: `docs/m002/knowledge/register-offset-out-of-track-bounds.md`
 
 ### First Checks
 
-1. Start from registration, not hardware replacement.
-   - `M002L` is discovered and has voltage in UI.
-   - The rejection is explicit: `registerRes:false`, `success:"0"`.
-2. Compare reported/register offset to track length.
-   - `m002-pt-0066`: `M002L` registers on `HT1` with offset `5.42`.
-   - RCS rejects it because `track_len` is `5.403`.
-3. Check tooth map / coordinate-map consistency.
-   - Source analysis says `齿图还是不对`.
-   - A near-endpoint value over max length points to map endpoint, zero point, rounding, or project/site config mismatch.
-4. Compare peer robots.
-   - `M002R` on the same `HT1` registration path succeeds in the same windows.
-   - Other robots register and receive `setTarget`, so the whole dispatcher is not down.
-5. Verify recovery.
-   - Correct map/config, then confirm `registerRes:true`, robot leaves `初始化`, and `setTarget` can be issued.
+1. Identity and effective configuration
+   - robot, track, layer, side, site/project, map/config hash and consumer build
+2. Discovery, power and transport
+   - RF discovery, voltage, health/status/home command lifecycle, CAN/network
+3. Raw position source
+   - physical placement, DM/tooth decoding, zero datum and calibration
+4. Coordinate conversion
+   - track assignment, side/orientation transform, units, normalization and
+     rounding
+5. Bounds guard
+   - effective track length, inclusive/exclusive comparison, request/response
+   correlation and failure projection
+6. Track/map consistency
+   - physical safe extent, tooth/wall/grid endpoint, stale or wrong project
+   configuration
+7. Recovery validity
+   - physical/manual/external movement, reset/home, re-registration, target
+     acceptance, real motion and recurrence
 
 ### Evidence
 
-- UI robot-state screenshot with robot ID, level/track, voltage, and state.
-- `dispatchSocket` log around startup/register events.
-- `registerRobot` request and response for the failing robot and at least one peer robot.
-- Track length, tooth map, track endpoint/grid offset table, and site/project config used at startup.
-- Post-fix boot log showing successful registration and normal robot status.
+- Event-time tooth/wall/grid map, HT1 endpoint and effective source of
+  `track_len`, with map/config hash and consumer build.
+- Raw position provenance: physical datum, DM/tooth decode, side/orientation
+  transform, calibration and boundary comparison implementation.
+- Synchronized robot status, registration request/response and per-robot state
+  for the affected robot and a same-track peer.
+- Video, command audit and actuator/position telemetry when the coordinate
+  changes without a matching move or home command.
+- Before/after configuration identity plus repeated cold-start, target and
+  motion results before calling a later registration a repair.
 
 ### Exclusions
 
-- Do not route to CAN/ALLCAN without heartbeat, SDO timeout, pre-operational state, or NXP communication evidence.
-- Do not route to feeder/scanner; no-scan mode is context and registration fails before handling.
-- Do not treat `初始化` as a generic startup failure when registration logs contain the exact out-of-bounds reason.
-- Do not fix by repeated reboot alone; registration will continue failing until map/config or reported offset is corrected.
-- Do not collapse M002/M123 identity; keep the mixed evidence visible during configuration review.
+- UI `初始化` is a downstream state, not a root cause.
+- Discovery, voltage and successful status/home commands exclude broad
+  absence only; they do not validate coordinate semantics.
+- Same-track peer success excludes broad track/dispatcher failure in the
+  observed window, not a robot-specific map or physical issue.
+- A later `registerRes:true` proves only that the later request is accepted.
+- Runtime names that resemble another project/site are evidence to reconcile,
+  not automatic proof of configuration leakage.
+- An unrelated peer homing error may trigger a reset but is not the initiating
+  cause of earlier registration failures.
 
 ### Examples
 
-- `m002-pt-0066`: after boot at `2026-05-06 16:05:13`, `M002L` remains `初始化`. Dispatch log at `16:06:58` shows `registerRobot` request `M002L`, `HT1`, offset `5.42`, rejected as `M002L register offset out of track bounds: 5.420000 track_len: 5.403000`. Source analysis says scheduler reports the registered position is out of range and the tooth map is still wrong.
+- M002L repeatedly reports 5.415999889 m and is rejected at serialized 5.42
+  against HT1 length 5.403 while M002R succeeds. Later M002L reports 3.014,
+  registers as 3.01 and leaves status 10. The coordinate-change source,
+  effective map, exact repair and sustained recovery remain unknown.
 
-- `m002-pt-0066`: actual tooth-map/config file, correction diff, robot-side position source, and post-fix boot log are not local.
+- The exact map entry and authoritative source of HT1 length 5.403 were not
+  supplied, so the field claim `齿图还是不对` remains unconfirmed.
+- M002L changes from 5.416 m to 3.014 m while in emergency state without a
+  captured move/home command; physical/manual/external movement and reporting
+  change remain unresolved.
+- A later accepted registration and status 220 do not establish sustained
+  repair because no affected-robot target/motion or recurrence-free restart is
+  present, and an unrelated M004R homing fault interrupts system recovery.

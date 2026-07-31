@@ -5,17 +5,18 @@
 - Product line: `omniflow`
 - Corpus: `ant-3-test`
 - Primary specialists: `robot-motion`, `vision-media`, `embedded-software`
-- Secondary specialist: `can-bus`
+- Conditional specialists: `can-bus`, `hardware`
 - Runtime knowledge: `ant-3-test/knowledge/drive-wheel-slip-rotation-floor-depression-control-tuning.md`
-- Pattern: Ant 3.0 rotation deviates with drive/walking-wheel slip. Split rotation lag from overshoot: negative `heading` error and "旋转不到位" point to mild slip plus rotation-control tuning; "旋转过头" after startup/deceleration slip points to floor depression, low traction, drive-wheel contact/load, and inertia. Inspect floor flatness, anti-slip tape, drive-wheel height/contact, and before/after motion-error metrics before blaming localization, CAN, or firmware.
+- Pattern: Ant 3.0 rotation lags, overshoots, or deviates while a drive wheel spins with little body response. The mismatch confirms failed traction transfer, not whether surface/tire friction, drive-wheel normal load, command torque/control, drive asymmetry, or pose reference caused it. Segment startup/steady/deceleration/settle, measure wheel/body vectors and contact geometry, and use one-variable matched A/B tests before crediting firmware, parameters, tape, or wheel-height changes.
 
 ## `omniflow.ant3.lift_home_sensor_sheetmetal_gap_misalignment`
 
 - Product line: `omniflow`
 - Corpus: `ant-3-test`
-- Primary specialists: `robot-motion`, `vision-media`, `embedded-software`
+- Primary specialists: `hardware`, `robot-motion`, `vision-media`
+- Secondary specialists: `embedded-software`, `can-bus`
 - Runtime knowledge: `ant-3-test/knowledge/lift-home-sensor-sheetmetal-gap-misalignment.md`
-- Pattern: Ant 3.0 lift origin sensors disagree after homing, for example `inductiveSensorFront: true` and `inductiveSensorRear: false`. Prioritize physical sensor-target gap, sheet-metal bend tolerance, and dual-side installation datum. A `2.5mm` design gap equals the sensor maximum working distance but exceeds the stable `0~2.1mm` range, so small machining or assembly errors can cause missed trigger or collision.
+- Pattern: Ant 3.0 lift origin sensors disagree after homing. Correlate physical indicators, raw inputs, MQTT, motion phase, and timestamps; then measure both sensor-target gaps, installation heights, bend geometry, datum, and coupling position. Design to the stable sensing range with tolerance margin rather than maximum working distance. Treat unscaled photos, conflicting side captions, proposed gap ranges, and coupling-slip statements as claims until measured and retested.
 
 ## `omniflow.ant3.lift_motor_direction_nxp_firmware`
 
@@ -24,21 +25,24 @@
 - Primary specialists: `embedded-software`, `robot-motion`
 - Secondary specialists: `can-bus`, `vision-media`
 - Runtime knowledge: `ant-3-test/knowledge/lift-motor-direction-nxp-firmware.md`
-- Pattern: Ant 3.0 lift motor runs opposite after initialization even though servo config shows `polarity(0x607E)=reversed`. Compare Bate/previous-version and 3.0.0 lift-up direction semantics, then inspect NXP firmware axis sign/direction mapping before rewiring hardware or repeatedly changing servo parameters.
+- Pattern: Ant 3.0 lift output or shaft direction conflicts with an initialization, homing, lift-up, or lift-down intent. Trace operation semantics -> NXP axis sign/build -> CANopen target and event-time `polarity(0x607E)` -> node/drive/motor identity -> wiring and transmission parity -> shaft direction from a fixed viewing end -> measured lift output. A UI value, drive software version, component label, ambiguous video, or source-reported firmware fix cannot identify the causal layer. Use one-variable matched A/B and repeated restrained motion before closure.
 
 ## `omniflow.ant3.allcan4_copper_standoff_insulation_short`
 
 - Product line: `omniflow`
 - Corpus: `ant-3-test`
-- Primary specialists: `vision-media`, `can-bus`, `embedded-software`
+- Primary specialists: `hardware`, `vision-media`
+- Secondary specialists: `can-bus`, `embedded-software`
 - Runtime knowledge: `ant-3-test/knowledge/allcan4-copper-standoff-insulation-short.md`
 - Pattern: Ant 3.0 ALLCAN-4 sparks, smokes, burns, or resets with the camera
   during `init+move`, lift homing, or lift motor start. Prioritize board
   mounting and insulation inspection when CAN1 24V dips or ALLCAN node `0x10`
   emits boot-up heartbeat `00` while wider CAN traffic remains continuous.
   Copper standoff or metal mounting hardware may press through insulation and
-  expose routing. Normal static `25.0V` input or later normal operation does
-  not clear the safety risk; replacement action alone does not prove closure.
+  expose routing. Stop use on any arc, smoke, or char; normal static `25.0V`
+  input or later normal operation does not clear the safety risk. Board-only
+  replacement can recur, and nylon replacement is not closure until repeated
+  loaded motion, insulation/chassis continuity, current, and thermal checks pass.
 
 ## `omniflow.ant3.allcan_power_and_dm_camera`
 
@@ -62,6 +66,7 @@
 
 - Product line: `omniflow`
 - Corpus: `ant-3-test`
-- Primary specialists: `vision-media`, `robot-motion`, `embedded-software`
+- Primary specialists: `mechanical-structure`, `vision-media`
+- Secondary specialists: `robot-motion`, `embedded-software`
 - Runtime knowledge: `ant-3-test/knowledge/bumper-bracket-fastener-fracture.md`
-- Pattern: Ant 3.0 bumper bracket fixed screw/fastener fracture or missing/broken bracket fastening point. Prioritize physical structure inspection: confirm whether the failed object is screw shank, insert/standoff, bracket boss, or loosened/missing fastener; then check witness-paint movement, torque/process record, thread engagement, bumper impact/collision history, bracket deformation, and same-batch fleet risk. Do not route to CAN/ALLCAN/power unless logs show aligned electrical symptoms.
+- Pattern: Ant 3.0 bumper-bracket screw/bolt fracture or an abnormal recessed/missing fastening point. First preserve and identify the failed object: shank/head, removed fastener, threaded insert/standoff, boss, bracket, or design feature. Then discriminate impact overload, fatigue/vibration, assembly preload/engagement/bottoming, alignment/load-path, material, and design-margin branches. A visible red witness mark is not torque or movement proof without an as-built reference. Keep fracture mode and root cause unknown without the removed remnant, fracture close-ups, joint specification/process records, event history, comparison units, and controlled retest.

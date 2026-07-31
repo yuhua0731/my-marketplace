@@ -1,78 +1,167 @@
-# M123 Shutdown Stuck From Same-position Destination Message-id Collision
+# M123 Shutdown Stuck At Same-position Destination Correlation Boundary
 
 source_set: `m123-pt-0025`
 case_count: 1 M123 shutdown-flow messaging case
-status: runtime routing rules for M123 shutdown stuck cases where central control and scheduler reuse or conflate reached responses for semantically different destinations at the same physical position
+status: runtime rules for an M123 shutdown UI that remains in progress after
+shuttle mode, with a source-claimed same-position destination and immediate
+reached-response interaction
 
 ## Symptoms
 
-- M123 / Mini Pro has run shuttle mode for a long time, then the operator clicks shutdown.
-- The UI remains in `正在关机`; the shutdown button or shutdown card keeps spinning.
-- The source reports no system error before shutdown.
-- A station UI may still show scan records, wave summaries, and supply state while shutdown is stuck.
+- After long-running M123 shuttle mode, the operator requests shutdown.
+- The UI remains in `正在关机`; the shutdown card keeps spinning.
+- The source may report no system error before the shutdown request.
+- Scanner records, wave summaries, station supply state, and emergency/status
+  indicators may remain visible while shutdown is pending.
 
 ## Fault Tree
 
-1. Confirm shutdown state.
-   - In `m123-pt-0025`, the local screenshot timestamp is `2026-04-14 09:20:46`.
-   - The right-side shutdown card and bottom status both show `正在关机`.
-   - Source says shutdown was clicked at about `09:00`, so the UI had remained in shutdown for roughly twenty minutes.
-2. Inspect pre-shutdown alarms.
-   - Source says there were no errors before shutdown.
-   - Do not start from hardware/power/scanner branches unless logs at the same timestamp add those alarms.
-3. Reconstruct central-control destination commands.
-   - Source analysis says central control sent the scheduler the same physical position as destinations with different meanings.
-   - This is a semantic-correlation problem: one coordinate/location can represent different stages in the shutdown or shuttle flow.
-4. Reconstruct scheduler reached responses.
-   - Source analysis says the scheduler immediately returned reached and used the same message id / timestamp.
-   - Verify whether the response was associated with the wrong semantic destination or treated as a duplicate of an earlier step.
-5. Inspect central-control abnormal-flow handling.
-   - Source analysis says central control did not handle the same-id reached response correctly.
-   - The result was shutdown-flow interruption rather than a visible robot/station alarm.
+1. Establish the visible state and time boundary.
+   - Record the operator request time, UI timestamp, frontend version, system
+     ID, shutdown status, and any visible blocker.
+   - A persistent spinner proves rendered state, not the backend shutdown
+     stage, command delivery, or hardware power state.
+2. Separate frontend projection from authoritative backend state.
+   - Trace UI request, API receipt, shutdown generation, backend state
+     transition, polling or push updates, timeout/cancellation, terminal
+     result, and rendered state.
+   - Check whether the backend is pending, rejected, failed, complete but
+     projected stale, or blocked on a named predicate.
+3. Reconstruct persisted state after shuttle mode.
+   - Capture the last shuttle command, active destination, pending response,
+     task generation, current semantic stage, and shutdown initialization.
+   - Test whether a stale generation or pending destination survives into the
+     shutdown flow.
+4. Reconstruct both destination intents.
+   - Preserve each semantic purpose, physical position, request ID, generation,
+     send time, sender state, and expected transition.
+   - The same coordinate can legitimately represent different semantic stages;
+     position equality must not collapse their identities.
+5. Reconstruct scheduler `reached` behavior.
+   - Determine whether the scheduler returns immediate `reached` because the
+     device is already at the physical position.
+   - Verify which request and semantic stage the response belongs to, and
+     whether the behavior is specified as idempotent.
+6. Resolve correlation-ID semantics.
+   - A response echoing its request ID is normal in many protocols and is not
+     an ID collision by itself.
+   - Call an ID collision only when two distinct requests reuse an ID contrary
+     to the protocol, or when evidence shows a response was matched to the
+     wrong generation or semantic stage.
+7. Keep alternate shutdown barriers open.
+   - Inventory robot/task locks, active missions, station predicates,
+     registration and safety state, backend exceptions, and the final
+     power/shutdown command.
+   - Visible scanner or wave data does not identify the blocking predicate.
 
 ## Evidence Needed
 
-- Central-control logs around the shutdown click time, especially destination-send, shutdown-state transition, and response-handling lines.
-- Scheduler/RCS logs showing destination payloads, semantic fields, physical position, reached response, and message id / timestamp.
-- Request/response payloads or TCP traces if log lines do not include correlation ids.
-- Task/state DB snapshot showing pending shutdown stage, current destination, and whether a prior destination remained active.
-- Code diff for the abnormal-flow fix: id generation, semantic keying, duplicate reached handling, or shutdown rollback.
-- Post-fix retest showing shutdown succeeds after the same shuttle-mode precondition.
+- Frontend request and status-update records around the shutdown window.
+- Central-control logs with shutdown generation, pre-state, destination
+  creation, semantic stage, physical position, request ID, response handling,
+  state transition, timeout, rollback, and terminal result.
+- Scheduler/RCS logs with request receipt, dedupe or same-position decision,
+  `reached` generation, correlation fields, and send result.
+- Exact request/response payloads and the protocol schema defining request-ID,
+  response-correlation, timestamp, uniqueness, and idempotency semantics.
+- Persisted task/state snapshot before shutdown and after the immediate
+  `reached` response.
+- Every shutdown blocker predicate and the evidence used to clear or retain it.
+- Code diff, build/config identity, deployment record, and migration or state
+  cleanup associated with the source-stated abnormal-flow change.
+- Controlled post-change replay under the same shuttle-mode precondition,
+  including duplicate, delayed, out-of-order, and immediate `reached`
+  responses.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/m123/0025-Tz1Vw3PoViVFdqkb3c6cTmENnze-2026-04-14-M123关机失败.md`.
-- Local screenshot: `assets/m123-pt-0025/001-image-a1b2243c4b76.png`.
-- Search central-control logs for `关机`, `正在关机`, `shutdown`, `目的地`, `destination`, `target`, `同一个位置`, `消息id`, `message id`, `timestamp`, `reached`, `到达`.
-- Search scheduler/RCS logs for the same destination position, immediate reached response, and duplicated id/timestamp.
-- Compare each destination command by both physical position and semantic purpose; identical position alone is not enough to prove the same command.
+- Frontend browser or application logs: shutdown click, API request/response,
+  polling/push update, rendered status, timeout, and error boundary.
+- Central-control state-machine logs: `shutdown`, `正在关机`, generation,
+  semantic stage, `destination`, `target`, `message id`, `timestamp`,
+  `reached`, duplicate, rollback, and terminal reason.
+- Scheduler/RCS logs: destination payload, physical position, semantic field,
+  request ID, dedupe decision, immediate-reached reason, response correlation,
+  and send result.
+- Protocol definitions and correlation middleware for ID generation, request
+  uniqueness, response echo, dedupe key, and stale-generation rejection.
+- Task/state database snapshots, deployment diff, and post-change replay
+  report.
 
 ## Likely Causes
 
-- Central control sends semantically different destination requests that share one physical position.
-- Scheduler returns immediate reached because the robot/system is already at that physical position.
-- Message id / timestamp is reused, so central control correlates or de-duplicates the reached response incorrectly.
-- Shutdown state-machine lacks an abnormal-flow branch for immediate same-position reached responses.
+These are evidence-gated branches, not confirmed causes:
+
+- Central control collapses two semantic destination stages because they share
+  one physical position.
+- Separate destination requests incorrectly reuse an ID or timestamp-derived
+  key.
+- Scheduler correctly emits immediate `reached`, but central control applies it
+  to a stale or different shutdown generation.
+- Central control lacks an idempotent transition for an immediate same-position
+  response and leaves the shutdown state pending.
+- Backend reaches a terminal state but the frontend keeps a stale
+  `正在关机` projection.
+- An independent named shutdown barrier remains active.
 
 ## Exclusion Checks
 
-- Do not classify this as scanner/RFID from the `未扫条码` UI or archive metadata unless scanner trigger/log evidence lines up with shutdown failure.
-- Do not replace power or shutdown hardware unless power-control logs show shutdown command delivery failure.
-- Do not route to target-reached ACK timeout unless logs show repeated `ack timeout` or repeated sends of one `target_reached_event`.
-- Do not route to locked-robot shutdown unless the UI/logs show a locked robot, manual lock, or explicit shutdown barrier.
-- Do not call the message-id mechanism confirmed without raw central-control/scheduler payload or log evidence.
+- Do not call equal request/response correlation IDs a collision without the
+  protocol contract and at least two distinct request lifecycles.
+- Do not call the source-authored message mechanism confirmed without raw
+  central-control and scheduler payload or log evidence.
+- Do not classify the fault as scanner/RFID from `未扫条码`, scan records, or
+  archive metadata.
+- Do not infer emergency-stop activation or safety-clear state from indicator
+  color without the UI legend and raw producer.
+- Do not infer backend shutdown progress, power-command delivery, or hardware
+  health from a frontend spinner.
+- Do not merge this branch with repeated target-reached ACK timeout unless the
+  event shows timeout/retry rather than an immediate response.
+- Do not merge it with robot-lock or disabled-grid shutdown without a matching
+  blocker predicate.
+- Do not call `修复异常流程` a verified fix without a code/deployment identity
+  and controlled post-change result.
+
+## Repair Acceptance
+
+- Define the exact state-machine or correlation change and its deployed
+  build/config identity.
+- Reproduce the overnight-shuttle or equivalent persisted-state precondition.
+- Exercise same-position destinations with distinct semantic stages and prove
+  request identity, response association, and shutdown-generation isolation.
+- Inject immediate, duplicate, delayed, and out-of-order `reached` responses;
+  each must produce an idempotent transition or a named safe rejection.
+- Verify frontend state follows the authoritative backend terminal result and
+  no stale spinner remains.
+- Verify all shutdown blockers and the final shutdown command complete or fail
+  closed with a named reason.
+- Predeclare workload, repetitions, observation window, and pass/fail criteria;
+  this case provides no numeric acceptance threshold.
 
 ## Confirmed Examples
 
-- `m123-pt-0025`: M123 ran shuttle mode overnight. At about `2026-04-14 09:00`, shutdown was clicked; by `09:20:46`, the UI still showed `正在关机`. Source analysis says central control sent same-position destinations with different meanings, scheduler immediately returned reached using the same message id / timestamp, and central control did not handle that abnormal flow, interrupting shutdown. Source resolution says the abnormal flow was fixed.
+- `m123-pt-0025`: after overnight shuttle mode, the source says shutdown was
+  requested at about `09:00`; a `09:20:46` M123 UI screenshot directly shows
+  both the shutdown card and footer still in `正在关机`. The screenshot does
+  not contain destination, scheduler, message-ID, backend-stage, or repair
+  evidence.
 
 ## Unresolved Examples
 
-- `m123-pt-0025`: raw central-control logs, scheduler logs, payloads, code diff, and post-fix retest are not local. The durable lesson is the destination semantics / message-correlation branch, with the exact implementation fix still evidence-limited.
+- `m123-pt-0025`: the source attributes interruption to same-position
+  destinations, an immediate `reached` response using the same message ID or
+  timestamp, and missing central-control abnormal-flow handling. Raw requests,
+  responses, protocol semantics, state snapshots, code diff, deployment, and
+  post-change retest are absent, so exact ID reuse, misassociation, root cause,
+  and repair remain unconfirmed.
 
 ## Specialist Routing
 
-- Start with `scheduler-traffic` for destination semantics, scheduler reached responses, command correlation, and shutdown-flow task state.
-- Add `embedded-software` for central-control state-machine handling, id generation, duplicate-response handling, and process logs.
-- Add `network-infra` only if message delivery or transport duplication/loss is shown.
-- Add `vision-media` only to confirm the UI shutdown state and absence/presence of visible alarms.
+- Start with `scheduler-traffic` for destination semantics, immediate-reached
+  behavior, task generation, dedupe, correlation, and shutdown blockers.
+- Add `embedded-software` for central-control state-machine, persisted state,
+  ID generation, response handling, rollback, and process logs.
+- Add `vision-media` to establish rendered UI state and visible boundaries.
+- Add `network-infra` only when transport loss, duplication, or reconnect
+  evidence appears.

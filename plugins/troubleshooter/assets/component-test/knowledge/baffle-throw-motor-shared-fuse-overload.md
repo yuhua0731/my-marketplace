@@ -1,73 +1,98 @@
 # Baffle And Throw Motor Shared 7.5A Fuse Overload
 
 source_set: `component-test-pt-0042`
-case_count: 1 baffle/throw motor fuse-overload case
-status: runtime routing rules for baffle robot abnormal stop after `7.5A` fuse blow from shared motor branch load
+case_count: 1 reported baffle/throw motor shared-fuse case
+status: runtime diagnosis for a reported fuse opening with an unverified shared-branch overload explanation and unverified split-fuse remedy
 
 ## Symptoms
 
-- CS002 `71S/45S` medium baffle robot stops abnormally during operation.
-- Teardown finds a blown `7.5A` fuse.
-- The throwing motor and later-added baffle motor share the same `7.5A` fuse.
-- When both motors work at the same time, combined load can exceed fuse capacity.
-- Resolution is to split power branches and add independent `7.5A` fuses for the throwing motor and baffle motor.
-
-## Fault Tree
-
-1. Treat shared fuse overload as the first branch.
-   - Earlier fuse-modification test installed a `7.5A` fuse on the throwing-motor supply.
-   - Later addition of the baffle motor reused that same fused branch.
-   - Simultaneous motor operation can exceed the fuse rating and blow the fuse.
-2. Check design/change-control.
-   - Adding a second motor to a fused branch requires recalculating total steady current, inrush current, stall current, and safety margin.
-   - If the branch was not recalculated, the fuse blow is a power-distribution design defect.
-3. Check real overcurrent contributors.
-   - Confirm whether either motor stalls, starts at the same time, has high inrush, or has wiring/harness short risk.
-   - Source favors load overload, but lack of measurements keeps short/stall as secondary branches.
-4. Keep software/CAN downstream.
-   - CAN/controller logs may record the stop after power loss.
-   - Do not route abnormal stop to CAN first when teardown found a blown fuse and wiring topology explains it.
-
-## Evidence Needed
-
-- Photo of blown fuse, fuse holder, wiring harness, and before/after branch split.
-- Wiring schematic showing throwing motor and baffle motor supply path before and after modification.
-- Current measurements for each motor: idle, motion, simultaneous operation, startup/inrush, and blocked/stall conditions.
-- Fuse type/time-current curve, derating environment, wire gauge, connector rating, PCB trace capacity, and driver current limit.
-- Shutdown timestamp, voltage-drop/current logs, driver alarms, and CAN/controller logs around the stop.
-- Post-modification endurance test proving independent `7.5A` fuses do not blow during simultaneous operation or fault isolation tests.
+- CS002 `71S/45S` medium baffle robots reportedly stopped abnormally during operation.
+- The current source says teardown found a blown `7.5A` fuse.
+- The source says a later-added baffle motor shared the throwing-motor fuse, simultaneous load exceeded fuse capacity, and one independent `7.5A` fuse per motor solves the problem.
+- No physical fuse/wiring evidence, schematic, fuse identity/curve, current-time capture, aligned command log, implementation record, or post-change retest is available. Treat the topology, overload mechanism, and remedy as source claims.
 
 ## Logs And Files To Inspect
 
-- `cases/accepted/component-test/0042-TqHEwV4o4iHFCdkU2b8c4qEonR9-2026-04-08-中版挡板机器人-7.5A保险丝熔断.md`
-- No local assets are present under `assets/component-test-pt-0042/`.
-- Search terms: `component-test-pt-0042`, `CS002`, `71S`, `45S`, `中版挡板机器人`, `7.5A保险丝`, `保险丝熔断`, `抛物电机`, `挡板电机`, `共用保险丝`, `两个电机同时工作`, `总用电负荷`, `负荷过载`, `分路供电`, `独立加装7.5A保险丝`.
+- Fuse/holder marking and continuity record; before/after power schematic and harness drawing.
+- Per-branch/common-path current, voltage, temperature, and synchronized command/alarm logs.
+- Mechanical jam/drag inspection, harness/connector insulation and continuity, motor winding/current, and driver isolation results.
+- Installed-change record plus repeated normal, concurrent, jam/fault-isolation, and endurance retest results.
+
+## Fault Tree
+
+1. Confirm the event boundary.
+   - Identify the exact fuse, protected loads, unit, holder, branch, and event time; verify element continuity and preserve markings/as-found wiring before replacement.
+   - A fuse opening localizes an interrupted current path but does not identify why its time-current/thermal threshold was crossed.
+2. Test sustained aggregate load.
+   - Measure throwing-motor, baffle-motor, and common-path current and duration under individual and simultaneous normal duty.
+   - Compare against the exact fuse time-current curve, `I^2t`, ambient/holder derating, and conductor/load envelope. The `7.5A` label is not an instantaneous trip threshold.
+3. Test transient and repeated duty.
+   - Capture simultaneous startup, reversal, acceleration, repeated cycling, and thermal accumulation with synchronized motor commands.
+4. Test stall and mechanical load.
+   - Check jam, drag, alignment, transmission, and load while correlating motion with branch current.
+5. Test downstream electrical faults.
+   - Isolate harness abrasion/intermittent short, connector damage, motor winding fault, and driver-stage fault one branch at a time.
+6. Test fuse and holder selection.
+   - Verify manufacturer/part, fast/slow characteristic, current/voltage/interrupt rating, holder compatibility, temperature, voltage drop, age, and replacement history.
+7. Validate protection topology.
+   - Each branch fuse must protect its wire, connector, PCB path, driver, and load while tolerating valid transients.
+   - A branch split does not upgrade the common upstream feed, return, connector, supply, or upstream protection, all of which still carry the sum current.
+8. Use control logs for chronology only.
+   - Embedded/CAN evidence can establish intended concurrency, retries, and shutdown consequences; it cannot replace electrical protection evidence.
+
+## First Checks
+
+1. Preserve exact fuse marking, holder, continuity, branch position, wiring, discoloration, connector state, unit identity, and event timestamp.
+2. Draw the complete energy path from source and upstream protection through common feed/return, split point, each fuse, conductor/connector/PCB path, driver, and motor.
+3. Instrument both motor branches and the common path; align current/voltage with commands, actual motion, fuse event, and temperature.
+4. Exercise individual motion, simultaneous startup, reversal, repeated duty, and a controlled safe jam/stall condition.
+5. Isolate one branch at a time and inspect insulation/continuity, driver output, motor winding/current, and mechanical drag.
+6. Verify the proposed split at the actual split point, including upstream/common-path capacity, selectivity, crossfeed/backfeed, voltage drop, and fuse/holder temperature.
+
+## Evidence Needed
+
+- Original fuse/holder/wiring photos, continuity result, exact part and ratings, time-current curve, `I^2t`, and derating conditions.
+- Before/after schematic or harness drawing with source, common path, split point, branch protection, returns, connectors, PCB paths, drivers, motors, and upstream protection.
+- Per-branch/common-path current and voltage for steady duty, simultaneous start, reversal, repeated cycles, jam/stall, and fault isolation.
+- Mechanical inspection and one-change isolation results for drag/jam, harness/connector, motor, and driver.
+- Synchronized controller/driver/CAN commands and alarms around the opening.
+- Installed-change record and repeated worst-case normal/fault/endurance retest across representative temperature.
+- Variant/BOM/topology proof before transferring the conclusion between `71S` and `45S`.
+
+## Diagnostic Rules
+
+- Do not increase a fuse rating to suppress opening until downstream wire, connector, PCB path, driver, load envelope, and upstream coordination are proven.
+- Do not call aggregate overload confirmed from a reported blown fuse or a current peak above nominal rating; use the exact current-time characteristic and event duration.
+- Independent branch fuses improve isolation only when each branch and every shared upstream/common path are correctly rated and selectively protected.
+- A split-fuse proposal is not a verified fix until installed topology, concurrent worst-case operation, controlled fault isolation, temperature, voltage drop, and recurrence all pass.
+- Verify vehicle variant/BOM/topology equivalence before broad rollout.
 
 ## Likely Causes
 
-- Combined throwing-motor plus baffle-motor load exceeds a single shared `7.5A` fuse.
-- Earlier fuse modification did not account for the later baffle-motor load.
-- Branch protection topology groups two independent actuator loads under one fuse, so one branch overload stops the robot.
+- Leading source claim: sustained combined throwing- and baffle-motor load crossed the shared fuse's current-time envelope.
+- Open alternatives: simultaneous startup/reversal or repeated-duty thermal accumulation; motor stall from jam/drag; harness, connector, winding, or driver short; wrong/degraded fuse or holder; incomplete protection coordination.
+- No root-cause branch is confirmed by the available body-only evidence.
 
 ## Exclusion Checks
 
-- Do not diagnose CAN communication fault from abnormal stop alone when the physical evidence is a blown fuse.
-- Do not diagnose motor-parameter/batch failure unless motor short, stall, no-load abnormal noise, parameter mismatch, or vendor teardown evidence appears.
-- Do not fix by increasing fuse rating until wire, connector, PCB trace, motor driver, and safety margin are verified.
-- Do not treat a single replaced fuse as repair; verify branch split, load margin, and recurrence testing.
-- Do not assume all CS002 baffle robots have the same issue unless wiring topology matches this test configuration.
+- Do not diagnose CAN as root cause from abnormal stop alone; use CAN only for aligned command and consequence timing.
+- Do not merge with a motor-parameter batch issue without unit-level motor alarm, parameter, and isolation evidence.
+- Do not infer sustained combined load when startup/reversal, repeated heating, stall/drag, short, driver, fuse-selection, and holder branches remain untested.
+- Do not assume two independent `7.5A` fuses increase shared-source or shared-return capacity.
+- Do not call the remedy deployed, safe, or effective without implementation and post-change proof.
+- Do not transfer this diagnosis across all CS002, `71S`, or `45S` vehicles without matching topology and duty.
 
 ## Confirmed Examples
 
-- `component-test-pt-0042`: CS002 `71S/45S` medium baffle robot stopped abnormally; teardown found a blown `7.5A` fuse. Source analysis says throwing motor and newly added baffle motor shared the same fuse, and simultaneous operation exceeded fuse capacity. Source resolution split power branches and added independent `7.5A` fuses for the two motors.
+- `component-test-pt-0042`: confirmed only as a revision-113 source record reporting a CS002 `71S/45S` abnormal stop and a blown `7.5A` fuse. The body attributes the event to a shared throwing-/baffle-motor fuse and proposes separate `7.5A` branch fuses; this heading does not confirm that attribution or remedy.
 
 ## Unresolved Examples
 
-- `component-test-pt-0042`: missing fuse/wiring photos, current measurements, fuse derating calculation, wiring schematic, logs around shutdown, and post-change endurance retest.
+- `component-test-pt-0042`: physical topology, fuse/current-time behavior, alternative overcurrent branches, installed split, `71S/45S` equivalence, and post-change result remain unverified.
 
 ## Specialist Routing
 
-- Start with `hardware` for fuse sizing, wire/connector/trace capacity, branch protection topology, and harness inspection.
-- Add `embedded-software` for motor command concurrency, current-limit settings, and shutdown timing if logs exist.
-- Add `can-bus` only when CAN logs provide aligned motor-state or shutdown-consequence evidence.
-- Add `vision-media` when fuse, wiring, or branch-split photos/videos are available.
+- Start with `hardware` for energy-path mapping, fuse/current-time analysis, conductor protection, branch isolation, and protection coordination.
+- Add `mechanical-structure` for jam/drag/stall evidence.
+- Add `embedded-software` for command concurrency and shutdown chronology.
+- Add `can-bus` only when aligned bus evidence exists, and `vision-media` when original physical evidence becomes available.

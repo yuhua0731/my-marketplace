@@ -2,67 +2,97 @@
 
 ## Symptoms
 
-- Mantis 2.6.0 CAN2 resistance jumps frequently between `60Ω` and `120Ω`.
-- Pressing, pushing, or moving the left fork arm makes CAN2 resistance visibly unstable.
-- The source points to the left fork-arm communication belt harness rather than ALLCAN board termination switch mis-touch.
+- Mantis CAN2 resistance alternates between approximately `60Ω` and `120Ω` only when the left fork arm is pressed, pushed, or moved.
+- A disconnected moving-harness continuity test alternates between `OL` and finite low resistance or between buzzer and silence.
+- A static resistance reading may be normal because the failure depends on fork-arm position and harness strain.
+
+## Electrical Meaning
+
+- A correctly powered-off CAN bus with two `120Ω` terminators reads approximately `60Ω` across CANH-CANL.
+- Approximately `120Ω` means one termination path is no longer visible.
+- Motion-driven `60Ω <-> 120Ω` therefore prioritizes an intermittent open/high-resistance conductor, crimp, pin, or connector in one termination branch.
+- Do not call this transition a CANH-CANL short without near-zero CANH-CANL resistance or independent line-to-ground/line-to-supply evidence. A direct short is inconsistent with the `~120Ω` and `OL` states seen here.
 
 ## Fault Tree
 
-- Confirmed branch: resistance instability is mechanically coupled to the left fork arm.
-  - Source symptom says CAN2 line resistance frequently jumps in the `60Ω~120Ω` range.
-  - Source says pressing/pushing the left fork arm causes obvious CAN2 resistance fluctuation.
-  - Local video thumbnail `retry-source-BUxib...mp4` shows a multimeter around `118.5Ω` while the fork-arm area is being manipulated.
-- Confirmed branch: ALLCAN termination switch mis-touch was checked and excluded.
-  - Source says ALLCAN-8_580 cover was removed and the resistor DIP switch was checked.
-  - Pressing/pushing the fork arm did not cause DIP switch mis-touch.
-- Confirmed branch: board sockets are stable when the fork-arm communication belt harness is disconnected.
-  - Source says after removing ALLCAN-8_580 and side ALLCAN-4_590 covers, disconnecting both ends of the fork-arm communication belt harness, and measuring the sockets while moving the fork arm, resistance at both board sockets was normal and stable.
-- Confirmed branch: the harness itself shows intermittent CANL continuity.
-  - Source says multimeter continuity test on the fork-arm communication belt harness found CANH normal.
-  - Source says CANL beeper became intermittent while the fork arm was pulled back and forth.
-  - Source cause: one or more positions inside the fork-arm communication belt harness caused CANL short/unstable continuity when the fork arm moved.
-- Resolution branch: replacing the left fork-arm communication belt harness.
-  - Follow-up states normal debugging on `2026-06-01`, `2026-06-02`, and `2026-06-11`, then issue closed.
+1. Confirm measurement conditions: bus power off, probes across CANH-CANL, expected terminators installed, and meter/leads known good.
+2. Move the fork arm through the complete working travel while measuring; record positions and exact resistance transitions.
+3. Watch the ALLCAN-8_580 termination switch during movement to exclude accidental actuation.
+4. Disconnect both ends of the fork-arm communication belt harness.
+5. Measure the ALLCAN-8_580 and ALLCAN-4_590 board-side sockets while reproducing movement.
+6. If both board-side readings remain stable, test harness CANH and CANL separately under bend, pull, and translation.
+7. Use pin back-probing and segment-by-segment flexing to distinguish connector/crimp trouble from an internal conductor break.
+8. Replace or repair the isolated harness, then repeat dynamic electrical and live communication checks before closure.
+
+## Diagnostic Rules
+
+- `~60Ω -> ~120Ω`: one termination branch dropped out; inspect for intermittent open/high resistance.
+- `~60Ω -> near 0Ω`: investigate CANH-CANL short separately.
+- `OL <-> finite` or intermittent continuity tone on one conductor during movement: localize to that harness/connector path.
+- Stable board sockets with the moving harness removed deprioritize ALLCAN board replacement.
+- A visually intact cable or connector does not exclude a broken internal strand, loose crimp, or poor pin retention.
+- Identify CANH/CANL by pinout or controlled measurement. Do not infer conductor identity from wire color or media alone.
+
+## Case-Specific Evidence
+
+- `mantis-test-pt-0119` A01 is a `20.7105 s`, `1280x720` video. Full-span `0.5 s` sampling and original-frame checks show `118.5Ω` at `10.000 s` and `64.9Ω` at `10.500 s` while the left fork-arm area is manipulated, followed by further unstable readings.
+- A02 is the recovered `3072x4096` source photo. It shows the module connector/harness layout but no visible break, short, pin identity, or meter result.
+- A03 is a `24.5315 s`, `1080x1920` video. Full-span sampling shows `OL` at `10.999 s` and `0.604Ω` at `11.499 s` while an unplugged harness connector is tested. Complete audio analysis finds separated continuity-tone groups centered near `1.95 kHz`, corroborating intermittent continuity.
+- The source states the ALLCAN-8_580 switch did not move, both board-side sockets stayed stable after harness isolation, CANH continuity remained normal, and CANL continuity became intermittent during fork-arm movement.
+- Replacing the left fork-arm communication belt harness was followed by normal operation on `2026-06-01`, `2026-06-02`, and `2026-06-11`, then closure.
 
 ## Evidence Needed
 
-- Full multimeter video/audio or measurement log showing the resistance jump sequence while moving the fork arm.
-- Clear photo of the disconnected ALLCAN-8_580 and ALLCAN-4_590 connector points.
-- Harness part number, connector pinout, affected CANH/CANL pins, and replacement part record.
-- Post-replacement resistance measurement under repeated fork-arm movement.
-- CAN traffic/log evidence showing whether communication errors disappeared after harness replacement.
+- Powered-off CANH-CANL resistance over complete fork travel, with trigger positions recorded.
+- Authoritative connector pinout and separate CANH/CANL continuity results under movement.
+- Board-side socket readings after both moving-harness ends are disconnected.
+- Post-repair dynamic resistance/continuity plus live CAN traffic or error-counter results.
+- Failed-harness teardown or segment flex test if the exact crimp/strand location matters.
 
 ## Logs And Files To Inspect
 
-- `cases/accepted/mantis-test/0119-Ib0QwUmHuiD6ouk1XrqcyGAynoe-2026-05-27-Mantis-2.6.0-CAN2电阻异常问题.md`: source body.
-- `assets/mantis-test-pt-0119/retry-source-BUxibBVYKohu2SxpnDscKOK2nqb.mp4`: 20.7105s H.264/AAC video; representative frame shows fork-arm manipulation and multimeter reading around `118.5Ω`.
-- `assets/mantis-test-pt-0119/retry-source-RBc2bUEeCortPGxDtInc16HFnkf.mp4`: 24.5315s HEVC/AAC video; representative frame shows disconnected harness/connector measurement and multimeter around `0.37`.
-- Search terms: `Mantis 2.6.0`, `CAN2`, `60Ω`, `120Ω`, `ALLCAN-8_580`, `ALLCAN-4_590`, `左侧货叉臂`, `货叉臂通讯皮带线束`, `CANL`, `CANH`, `阻值跳变`, `蜂鸣`.
+- Meter video at original resolution, including probe placement, display, and mechanism position.
+- Audio or measurement trace for continuity-tone and `OL` transitions.
+- Connector/harness photos for routing, strain points, pin retention, and bend radius; visual normality is not an electrical exclusion.
+- CAN interface error counters, heartbeat/frame-loss logs, or captures aligned to fork-arm motion when protocol impact must be proven.
+- Harness pinout, part number, replacement record, and post-repair test record.
 
 ## Likely Causes
 
-- Left fork-arm communication belt harness has an internal intermittent fault on CANL, exposed only when the fork arm moves.
-- Cable bending, drag-chain motion, connector strain, or internal conductor damage creates intermittent resistance/continuity changes.
-- Because board socket resistance remains stable after disconnecting the harness, ALLCAN board termination is less likely than harness failure.
+- Internal conductor strand fatigue in the moving belt/drag-chain harness.
+- Loose or high-resistance crimp, backed-out pin, or connector retention fault.
+- Excessive bend radius, local strain, or rubbing that opens one CAN conductor only at particular arm positions.
+- Termination-switch actuation or board fault remain alternatives until the switch and isolated board sockets are tested; both were deprioritized in the confirmed case.
 
 ## Exclusion Checks
 
-- Do not blame CAN termination DIP switch if pressing/pushing the fork arm does not touch the ALLCAN-8_580 resistor switch and socket measurements remain stable.
-- Do not replace ALLCAN-8_580 or ALLCAN-4_590 before disconnecting the fork-arm harness and measuring board-side socket resistance.
-- Do not treat a static normal resistance as sufficient; move the fork arm while measuring because the fault is motion-coupled.
-- Do not declare CANH/CANL both faulty if continuity testing shows CANH stable and CANL intermittent.
-- Do not close after replacement without dynamic resistance retest and communication retest under fork-arm motion.
+- The evidence supports an intermittent CANL path because the source identifies CANL; the media alone cannot prove the pin identity.
+- The source phrase `CANL线路短路` should not be reused as an electrical conclusion. The observed topology supports intermittent open/high resistance unless separate short measurements exist.
+- Do not replace ALLCAN boards before comparing isolated board-side socket resistance with harness-side continuity.
+- Do not accept a static `~60Ω` reading or an intact-looking cable as proof that a motion-coupled path is healthy.
+- No raw CAN frames or controller error counters tie each resistance transition to a protocol event.
+- No failed-part teardown identifies the exact strand, crimp, pin, or belt-path location.
+- No post-replacement video proves approximately `60Ω` throughout full travel. No-recurrence follow-up is useful operational evidence, not a substitute for a dynamic electrical retest.
 
 ## Confirmed Examples
 
-- `mantis-test-pt-0119`: Mantis 2.6.0 CAN2 resistance jumped between `60Ω` and `120Ω`. Pushing/pressing the left fork arm reproduced instability. ALLCAN-8_580 termination switch mis-touch was excluded. With both ends of the fork-arm communication belt harness disconnected, board socket resistance at ALLCAN-8_580 and ALLCAN-4_590 was normal and stable during fork movement. The harness continuity test found CANH normal but CANL beeper intermittent while moving the fork arm. Replacing the left fork-arm communication belt harness resolved the issue; follow-up on 2026-06-01, 2026-06-02, and 2026-06-11 reported normal debugging/no abnormality.
+- `mantis-test-pt-0119`: left fork-arm movement changed CAN2 resistance from `118.5Ω` to `64.9Ω`; isolated harness testing changed from `OL` to `0.604Ω` with intermittent continuity tones. The source reports stable board sockets, stable CANH, intermittent CANL, and no termination-switch movement. Harness replacement was followed by three no-recurrence checks and closure.
 
 ## Unresolved Examples
 
-- `mantis-test-pt-0119`: local assets lack the still image referenced in the source, raw CAN logs, full measurement audio/transcript, exact harness part number, and post-replacement measurement video.
+- `mantis-test-pt-0119`: the exact failed strand/crimp/pin, connector pinout, live CAN protocol impact, and post-repair full-travel electrical values remain unknown.
+
+## Verification Checklist
+
+- Power off and record baseline CANH-CANL resistance.
+- Exercise full fork travel and capture the exact position of each transition.
+- Isolate both harness ends and compare board-side versus harness-side behavior.
+- Test CANH and CANL separately using an authoritative pinout.
+- After repair, repeat full-travel resistance and continuity tests.
+- Run live CAN traffic/error-counter checks under repeated motion and retain results.
 
 ## Specialist Routing
 
-- Start with `can-bus` for CAN2 resistance, termination, CANH/CANL continuity, and dynamic measurement under fork-arm motion.
-- Add `mantis-handling` for fork-arm movement, belt/drag-chain routing, mechanical strain, and replacement access.
-- Add `vision-media` for video/photo inspection of movement-coupled measurements and connector state.
+- `can-bus`: termination arithmetic, CANH/CANL isolation, resistance/continuity, live CAN verification.
+- `mantis-handling`: fork-arm travel, belt/drag-chain routing, strain points, connector access, replacement.
+- `vision-media`: correlate movement, meter display, probe placement, connector state, and continuity-tone timing.

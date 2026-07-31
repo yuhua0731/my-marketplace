@@ -13,7 +13,8 @@ Use this as the human-readable entrypoint before specialist routing.
 
 ## Route Order
 
-- Reboot, shutdown, charging, low voltage: embedded-software first, then can-bus/scheduler/network.
+- Reboot, shutdown, or low voltage without a charger context: embedded-software first, then direct power/CAN/network evidence.
+- Robot stationary at a charging coordinate while battery falls: hardware contact/power and embedded telemetry first, then vision-media; scheduler and boost/CAN remain evidence-conditional.
 - Shutdown blocked after robot lock/manual lock: scheduler-traffic first, then embedded state-machine only if logs show command/state failure.
 - DM code loss, deviation, angle, collision precursor: robot-motion first, then embedded/can-bus/media.
 - Disconnect, AP, MQTT, Kafka, RVS, site-wide service symptoms: network-infra first.
@@ -23,45 +24,65 @@ Use this as the human-readable entrypoint before specialist routing.
 - Robot ALLCAN-LED or body state lights stuck on initialization color: embedded-software first, then can-bus/media if state-frame or visual evidence exists.
 - WLED/HLED/light strip, workstation sensor/display/operator station: workstation; do not classify as Ant only because an Ant was nearby.
 
-## Full-box Light Strip Unbound Trolley
+## Full-box Light Strip Target Binding And State Clear
 
 Knowledge file: `docs/m143/knowledge/full-box-light-strip-unbound-trolley.md`
 
 ### First Checks
 
-1. Prove baseline control first.
-   - If WLED presets do not light, diagnose WLED device, power, network, preset ID, or API.
-   - If presets and generic UI trigger are normal, do not start with hardware replacement.
-2. Preserve wall/cell scope.
-   - Record wall `B0` and affected cells such as `B0-1` through `B0-5`.
-   - Compare with A wall/B2 wall or other cells only after B0 evidence is preserved.
-3. Inspect line-rod cart binding.
-   - Missing cart binding can leave a full-box event without a resolved physical target.
-   - The event may execute and temporarily set a color, then clear to off because target/cart mapping is absent.
-4. Inspect workflow target resolution.
-   - Compare full-box event payload, wall/cell ID, trolley/cart ID, WLED device ID, and preset/color command.
-   - Check whether first and second full-box events use different states or cleanup paths.
-5. Verify after binding.
-   - Bind the line-rod cart.
-   - Trigger first and second B0 full-box events and confirm the intended state persists.
+1. Prove the global control baseline.
+   - Confirm the target strip can display more than one color and neighboring
+     strips remain powered.
+   - If direct WLED control fails too, branch to device, power, network, preset
+     ID, or API delivery.
+2. Separate trigger receipt from resulting state.
+   - A trigger-correlated color/off change means some response occurred; it
+     does not prove the correct physical target or persistent state resolved.
+   - Capture backend receipt before calling the sensor healthy.
+3. Resolve the complete target graph.
+   - Check `wall/cell -> line-rod cart -> WLED endpoint -> preset/state` using
+     stable IDs.
+   - A highlighted wall/cell screenshot does not prove cart binding.
+4. Compare event lifecycle and cleanup.
+   - Diff first/second trigger payloads, target IDs, command/ack, timeout, state
+     owner, and cleanup/clear operation.
+   - Transient red followed by off can be a state-clear path as well as an
+     unresolved target.
+5. Verify any binding diagnosis.
+   - Save before/after binding evidence.
+   - Replay both triggers and confirm the documented expected state persists.
 
 ### Evidence
 
-- Binding/config export showing B0 wall/cell to line-rod cart mapping before and after correction.
-- WLED preset list and device ID mapping.
-- Full-box event logs for first and second trigger, including wall/cell/cart target and WLED command result.
-- Video/frame sequence showing red-to-off transition and post-binding retest.
-- Confirmation whether other walls/cells share the same missing binding.
+- B0 wall/cell -> line-rod cart -> WLED endpoint/preset binding export before
+  and after correction.
+- First/second full-box event payloads, target-resolution trace, WLED
+  request/response, and cleanup/state-transition log.
+- Exact mapping between physical strip and B0 cell.
+- Expected persistent state after each event.
+- Post-change two-trigger video and a recurrence window.
 
 ### Exclusions
 
-- Do not replace WLED/light-strip hardware if manual preset and generic UI light-up are normal.
-- Do not classify as generic WLED preset error if the preset works outside the B0 full-box workflow.
-- Do not diagnose full-box sensor failure if the UI event is triggered and the visible issue is the light state after the trigger.
-- Do not close from binding alone; retest first and second B0 full-box triggers.
+- Do not replace the light strip first when the same strip displays green and
+  red and neighboring strips remain lit.
+- Do not call this a generic preset failure solely from the B0 workflow when
+  direct/generic UI control works.
+- Do not call the sensor completely dead when its interaction is followed by a
+  visible state change; still verify backend receipt.
+- Do not treat a highlighted B0 layout image as proof of missing binding.
+- Do not close from `没绑线棒车` alone; require a binding diff and both
+  post-change trigger tests.
 
 ### Examples
 
-- `m143-pt-0121`: WLED presets and UI-triggered full-box light-up are normal, but B0 wall first full-box trigger turns the light strip off and second trigger changes red to off. Source analysis says `没绑线棒车`. Local layout image highlights B0-1 through B0-5; local video representative frame shows the physical light-strip scene.
+- `m143-pt-0121`: revision 138 reports normal WLED preset/generic UI control
+  and B0-specific first-off/second-red-to-off behavior. The original video
+  shows the upper strip green before the first interaction, off afterward,
+  red after the second interaction through 20.1s, and off at 20.2s while
+  neighboring visible strip states remain unchanged.
 
-- `m143-pt-0121`: no raw binding export, WLED preset mapping, event logs, frame-by-frame red-to-off video extraction, fix, or post-binding retest is local.
+- `m143-pt-0121`: source analysis says `没绑线棒车`, but there is no
+  binding/config export, event/command/cleanup log, exact physical-to-logical
+  strip mapping, expected-state definition, applied fix, or post-binding
+  retest. The first exact switch frame is also hidden by camera movement.

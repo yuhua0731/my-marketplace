@@ -1,88 +1,91 @@
 # S321 Loading Belt Scan Stop Position Overlap
 
 source_set: `s321-pt-0137`
-case_count: 1 S321 feeder / scan stop position boundary case
-status: runtime routing rules for scan-success parcels stuck on loading belt because scan-stop and loading-stop positions overlap
+case_count: 1 S321 feeder position-boundary case
+status: runtime guidance with explicit source-claim and verification boundaries
 
 ## Symptoms
 
-- Project/site: `S321-1`.
-- At `13:14:12`, parcel `000158023904` is scanned and robot `K16B08SR` picks it away from the station.
-- At `13:14:14`, parcel `000158096177` is scanned, robot `K16B22SR` reaches the station, but does not pick the parcel.
-- The parcel remains on the loading section / last feeder segment.
-- Source analysis says parcel `1778217254335-12` did not send `0x02` / `包裹过扫描段`.
-- Resolution: configure `上车段停止位置 > 扫码停止位置` by 5 mm and retest.
+- OmniSort `S321-1`: RFID/barcode ingestion succeeds, but a parcel remains on the final feeder/loading section and downstream pickup does not occur.
+- Distinguish three separate milestones: `scan data received`, `parcel crossed scan section` (`0x02 包裹过扫描段`), and `robot pickup`. Success at one milestone does not prove the next.
+- Route low or delayed RFID acquisition to the RFID read-window branch instead.
+
+## Evidence Boundary From The Training Case
+
+- Observed at `13:14:14`: parcel UUID `1778217254335-12` enters the conveyor; UPC `000158096177` is received; barcode `158096177` is attached; `K16B22SR` mission result is success; a repeat read warns that the parcel already has that barcode.
+- Observed in `13:14:13..13:14:26` video: one light-colored parcel remains stationary on the far-left/last visible section while parcels move on the adjacent belt. The video cannot identify barcode, parcel UUID, event state, or robot.
+- Observed in a later `16:45:29` controller sample: target `0.580000 m`, head `0.579878 m`, and positive remainder `0.000122 m` repeat three times. This is compatible with a stop-short boundary but is not proven to be the same `13:14` parcel.
+- Source claim: the effective loading stop equaled the scan stop, parcel state required the head to reach the scan stop, and `0x02` was not emitted.
+- Source proposal: set loading stop greater than scan stop by `5 mm` and retest. No before/after config or retest result is available.
 
 ## Fault Tree
 
-1. Confirm scan success before diagnosing RFID/scanner.
-   - Logs show `RFID-mqtt: receive RFID scan data, upc: 000158096177`.
-   - Logs show `parcel receive scan barcode: 158096177`.
-2. Confirm robot/station assignment is not the first fault.
-   - Logs show `K16B22SR finish mission with result: {"success":true,"code":""}`.
-   - The visible symptom is the parcel left on the feeder, not a simple robot arrival failure.
-3. Inspect conveyor position thresholds.
-   - The package state changes to scan-complete only when the parcel head touches or crosses the scan stop position.
-   - If the loading-belt stop position equals the scan stop position, the package can be controlled to stop just short of the scan threshold.
-4. Detect epsilon trap.
-   - Log evidence at `2026-05-08 16:45:29` shows `package_to_waiting_distance: 0.000122`.
-   - `vpoint_waiting_on_loading_belt_in_meter: 0.580000`.
-   - `head_position_in_m: 0.579878`.
-   - The parcel head is only 0.000122 m short, but still less than the scan-stop boundary, so the package cannot progress to trigger `0x02`.
-5. Fix by separating thresholds.
-   - Configure loading-belt stop position greater than scan stop position.
-   - The source fix uses a 5 mm offset.
-
-## Evidence Needed
-
-- Conveyor configuration values for scan stop position and loading-belt stop position.
-- Logs around scan event, `parcel receive scan barcode`, `0x02` / `包裹过扫描段`, package head position, and waiting/loading-belt target position.
-- Robot mission result and station arrival/pick status for the same parcel ID.
-- Video or camera frame showing the parcel stuck on the last feeder/loading segment.
-- Post-change retest proving a 5 mm offset lets the parcel cross the scan threshold and proceed to pickup.
-
-## Logs And Files To Inspect
-
-- Case body: `cases/accepted/s321/0137-XdVgwWakWiT6hokrmH6c5sJfnfP-2026-05-08-S321-1-扫码成功后-包裹停在供包机最后一段.md`.
-- Screenshot/log image: `assets/s321-pt-0137/retry-image-001-G9xMbTBFeoScV1xLocTcgmw5nyg.png`.
-  - Shows `2026-05-08T13:14:14.358000+0800`, `RFID-mqtt: receive RFID scan data, upc: 000158096177`.
-  - Shows `S321-1-SITE-1-CONVEYOR: 1778217254335-12 parcel receive scan barcode: 158096177`.
-  - Shows `K16B22SR finish mission with result: {"success":true,"code":""}`.
-  - Later shows duplicate scan warning because the parcel already has barcode `158096177`.
-- Screenshot/log crop: `assets/s321-pt-0137/retry-image-002-BQWvbLOaPogd5BxD7fccS7GwnFe.jpg`.
-  - Shows `manualplace_load_2belt_controller.c:95 package_to_waiting_distance: 0.000122`.
-  - Shows `vpoint_waiting_on_loading_belt_in_meter: 0.580000`.
-  - Shows `head_position_in_m: 0.579878`.
-- Video: `assets/s321-pt-0137/retry-source-F1xzb03UIog6dJxZYnPc22RNngh.mp4`.
-  - QuickTime metadata: 2064 x 1160, duration about 13.47 s, size 21687980 bytes.
-  - QuickLook representative frame shows the feeder/station area at `2026-05-08 13:14:19`.
-- Search terms: `s321-pt-0137`, `S321-1`, `000158096177`, `1778217254335-12`, `0x02`, `包裹过扫描段`, `package_to_waiting_distance`, `0.000122`, `vpoint_waiting_on_loading_belt_in_meter`, `0.580000`, `head_position_in_m`, `0.579878`, `上车段停止位置`, `扫码停止位置`, `K16B22SR`.
+1. **Scan acquisition**
+   - Correlate RFID input and parcel barcode assignment for the same UPC/parcel UUID.
+   - If either is absent, stay in scanner, antenna, label, MQTT, or parcel-association branches.
+2. **Physical conveyor state**
+   - Confirm whether the parcel is truly stationary, where it is relative to scan/loading boundaries, and whether adjacent belts still move.
+   - Check obstruction, slipping, sensor/light-curtain sequence, encoder scaling, and commanded motion before assuming a pure state-machine fault.
+3. **Scan-section transition**
+   - Search the same parcel's aligned event window for `0x02 包裹过扫描段` and its state transition.
+   - A source statement that an event was absent is not a negative-log proof; record the searched window and terms.
+4. **Position-ordering invariant**
+   - Compare effective scan-stop, loading-stop, head position, comparison operator, units, quantization, and tolerance.
+   - Equality is unsafe when the controller can settle just below a strict crossing threshold.
+5. **Downstream handoff**
+   - Only after the scan-section transition is proven should robot readiness, pickup command/acknowledgement, parcel ownership, and scheduler state become the leading branch.
 
 ## Likely Causes
 
-- Loading-belt stop position and scan stop position are configured equal or too close.
-- The conveyor controller stops the parcel with the head position just below the scan-complete threshold.
-- The scan-complete state depends on crossing the threshold, so the parcel never emits `0x02 包裹过扫描段`.
-- The robot mission can complete or reach station while the parcel state machine still thinks the parcel has not crossed the scan segment.
+- Highest-value mechanism: scan acquisition succeeds but a position-sensitive scan-section transition remains blocked before pickup.
+- Source-supported branch: loading stop and scan stop are equal or too close for the controller's actual settling error and comparison semantics.
+- Open alternatives: physical obstruction/slip, sensor or encoder sequence error, motion-command failure, parcel association error, or downstream pickup handoff failure.
+
+## Diagnostic Rules
+
+- Treat `scan received`, `0x02 emitted`, and `pickup completed` as independent checkpoints tied by parcel UUID and timestamp.
+- A small positive remainder is not zero: `0.580000 - 0.579878 = 0.000122 m` (`0.122 mm`). Preserve units and comparison semantics.
+- Require a downstream ordering margin between loading stop and scan stop that exceeds the validated positioning uncertainty. Do not generalize the case's proposed `5 mm` without tolerance, package, speed, and geometry evidence.
+- Correlate incident and reproduction windows before transferring numeric findings across them.
+- Validate any offset with effective config, repeated `0x02` emission, pickup completion, no overshoot/interference, and representative package sizes/speeds.
 
 ## Exclusion Checks
 
-- Do not diagnose RFID/scanner failure when logs show `RFID-mqtt` receive and `parcel receive scan barcode`.
-- Do not diagnose robot pickup failure first when the parcel never emits the scan-segment pass event.
-- Do not treat a 0.000122 m gap as zero; threshold comparisons can be strict and keep the state machine blocked.
-- Do not merge with S321 RFID low-read-rate cases; this case has scan success but position threshold failure.
-- Do not claim full closure without post-config retest evidence after the 5 mm offset.
+- Do not call this an RFID read failure when the same parcel has both RFID receive and barcode-assignment evidence.
+- A successful robot mission result does not prove physical pickup, and it does not by itself exclude robot or scheduler faults.
+- The video proves a stationary parcel, not its identity or software state.
+- The later `0.122 mm` sample supports the boundary mechanism but does not prove it occurred on the incident parcel.
+- Do not claim that equal stop positions, missing `0x02`, or the `5 mm` fix is confirmed until raw config/event/retest evidence is obtained.
+
+## Evidence Needed
+
+- Effective scan-stop and loading-stop values, units, comparison operator, positioning tolerance, and firmware/config revision.
+- Raw controller/event logs covering parcel UUID, RFID/barcode assignment, head position, target, `0x02`, state transition, pickup request, and acknowledgement in one aligned window.
+- Camera-to-log time alignment and physical boundary markers.
+- Before/after config dump and repeated post-change tests across representative package length, speed, and placement.
+
+## Logs And Files To Inspect
+
+- Incident-window conveyor and event logs keyed by parcel UUID, UPC, station, and robot.
+- Effective scan/loading stop configuration plus controller comparison/tolerance implementation.
+- Camera sequence spanning parcel entry, stop, scan-section pass, and pickup.
+- Before/after test record containing config, package dimensions, speed, `0x02`, pickup result, and interference/overshoot checks.
+
+## Search Terms
+
+`S321-1`, `000158096177`, `1778217254335-12`, `K16B22SR`, `RFID-mqtt`, `parcel receive scan barcode`, `0x02`, `包裹过扫描段`, `parcelIntoEvent`, `lightCurtain triggered`, `manualplace_load_2belt_controller.c:95`, `package_to_waiting_distance`, `vpoint_waiting_on_loading_belt_in_meter`, `head_position_in_m`, `0.000122`, `0.580000`, `0.579878`, `上车段停止位置`, `扫码停止位置`.
 
 ## Confirmed Examples
 
-- `s321-pt-0137`: parcel `000158096177` / `1778217254335-12` scanned successfully, but because loading-belt stop and scan stop positions were effectively identical, the head stopped at `0.579878 m` while the waiting/scan boundary was `0.580000 m`; `0x02 包裹过扫描段` was not emitted. Source fix is to set loading-belt stop position 5 mm greater than scan stop position.
+- `s321-pt-0137`: `13:14` logs confirm RFID receive/barcode assignment and robot mission-success text; video confirms a stationary parcel; a later `16:45` sample confirms a repeated `0.122 mm` target shortfall.
 
 ## Unresolved Examples
 
-- `s321-pt-0137`: missing raw full controller log, exact before/after config dump, and post-fix retest artifacts. The visible log and source analysis are enough for a high-value diagnostic rule, but final verification evidence is incomplete.
+- `s321-pt-0137`: equal effective stops, missing `0x02`, identity correlation across video/logs, application of `5 mm`, and post-change success remain unconfirmed because raw config/event/retest evidence is absent.
 
 ## Specialist Routing
 
-- Start with `embedded-software` for conveyor controller state machine, threshold comparison, and `0x02` event emission.
-- Add `scheduler-traffic` for parcel/mission state alignment between scan, conveyor, and robot pickup.
-- Add `vision-media` for confirming the parcel is physically stuck on the loading/feeder segment.
+- `embedded-software`: controller threshold comparison, effective config, event/state transition.
+- `scheduler-traffic`: parcel identity/ownership, mission and pickup handoff after the event boundary.
+- `vision-media`: physical stop and camera/log time alignment.
+- No new specialist skill is required; this case fits the existing conveyor state-machine, handoff, and media domains.

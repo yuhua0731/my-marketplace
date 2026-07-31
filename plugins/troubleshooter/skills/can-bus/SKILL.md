@@ -18,6 +18,10 @@ description: Use when diagnosis involves CAN, candump, pcap, CANopen, motor hear
 
 - Align CAN timestamps with NXP/system logs.
 - Identify exact state transition sequence.
+- Treat node state 0/`bootup` plus `CO_EM_HB_CONSUMER_REMOTE_RESET` as a
+  CANopen-node epoch change. Compare it with controller uptime before calling a
+  controller or whole-device reboot, and invalidate dependent positioning or
+  homing state until the current node epoch is re-established.
 - Separate device-reported state from upper state-machine interpretation.
 - For pcapng link type `227`, decode the 16-byte SocketCAN frame directly
   (CAN ID, DLC, payload, interface timestamp). `tcpdump` showing
@@ -45,6 +49,12 @@ description: Use when diagnosis involves CAN, candump, pcap, CANopen, motor hear
   object, not by anonymous channel names. Prefer EDS/DBC or captured SDO PDO
   mapping; if unavailable, mark object labels as inferred from CiA402 layout
   and data behavior.
+- For a motor-direction mismatch, map command axis to CAN node, drive serial,
+  harness, motor, and mechanism before interpreting values. Capture target
+  position/velocity sign and scaling plus event-time SDO upload/download,
+  acknowledgement, save action, reset persistence, and override state for
+  `polarity(0x607E)`. A configuration UI or node number alone is not effective
+  state or physical-component identity.
 - For motor following-error, stall, overtorque, or current-abnormal cases,
   generate a three-panel evidence chart when raw CAN data exists:
   1. position following: demand versus actual position, with units/counts;
@@ -56,6 +66,21 @@ description: Use when diagnosis involves CAN, candump, pcap, CANopen, motor hear
 - For quick stop, inspect whether IO changed, how long it lasted, and whether TPDO mode could miss it.
 - For target-reached events, verify whether the motor moved after the event or repeated an old target.
 - For low-voltage, correlate battery/boost-module evidence with shutdown or lift failure.
+- For a powered-off two-terminator CAN bus, interpret approximately `60Ω` as
+  both `120Ω` termination paths present and approximately `120Ω` as one path
+  missing. If mechanism movement switches between those values, prioritize an
+  intermittent open/high-resistance conductor, crimp, pin, or connector. Do
+  not call it a CANH-CANL short without near-zero differential resistance or
+  independent line-to-ground/line-to-supply evidence.
+- For moving harnesses, record resistance or continuity throughout full
+  mechanism travel, isolate both harness ends, compare board-side sockets, and
+  test CANH/CANL separately using an authoritative pinout. A static normal
+  reading and a visually intact cable do not exclude an internal strand fault.
+- For a mechanical-noise case with a raw CAN CSV, full frame parsing can show
+  capture continuity, heartbeat/SYNC presence, and whether EMCY frames exist.
+  It cannot name torque, position, PD dwell, or retry behavior without the
+  PDO/object dictionary and time alignment to the physical sound window; do
+  not let generic live traffic override direct mechanical localization.
 
 ## Output
 

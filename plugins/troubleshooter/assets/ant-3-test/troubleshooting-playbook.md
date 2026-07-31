@@ -100,10 +100,12 @@ Knowledge file: `docs/ant-3-test/knowledge/allcan4-copper-standoff-insulation-sh
 
 ### First Checks
 
-1. Treat physical spark/smoke as a hardware safety branch first.
+1. Treat physical spark/smoke as a hardware safety branch first and quarantine
+   the affected robot and board.
    - `ant-3-test-pt-0125`: power cabin smoked and ALLCAN-4 was confirmed burned.
    - A replacement ALLCAN-4 sparked again when lift motor rotation began during `init+move`.
-2. Inspect board mounting and insulation before software or CAN protocol.
+2. Inspect both PCB faces, board mounting, insulation, chassis clearance, and
+   carbonized damage before software or CAN protocol.
    - The recorded cause says the ALLCAN-4 fixed-hole position used a copper standoff.
    - The copper standoff pressed through the ALLCAN-4 insulation layer and exposed internal routing.
    - The recorded fix was replacing the copper standoff with nylon material.
@@ -120,6 +122,9 @@ Knowledge file: `docs/ant-3-test/knowledge/allcan4-copper-standoff-insulation-sh
 4. Separate static supply voltage from motion-coupled short.
    - Static input was recorded as `25.0V` and other electrical parts were reported normal.
    - A local short can still appear only during lift motor start, vibration, board flex, or harness movement.
+   - Before powered reproduction, measure named board-to-standoff/chassis
+     continuity and insulation resistance; then capture rail voltage and
+     current at the triggering motion transition.
 5. Treat "can run normally" as risk masking.
    - `ant-3-test-pt-0125` says another Ant sparked during initialization but could run.
    - The source suspected 10 recently debugged Ant robots might all have the same spark symptom.
@@ -130,15 +135,25 @@ Knowledge file: `docs/ant-3-test/knowledge/allcan4-copper-standoff-insulation-sh
      SDO timeout abort, NMT start, and operational recovery.
    - Do not route this primarily as a CAN protocol fault when the source rail
      dip and mounting-short evidence explain the local reset.
+7. Separate corrective action from closure.
+   - Replacing only ALLCAN-4 can reproduce the fault when the metal mounting
+     mechanism remains.
+   - Remove charred boards from service; carbonized material may remain
+     conductive.
+   - Nylon hardware must be followed by repeated loaded `init+move`, insulation
+     and chassis-continuity, rail/current, board-temperature, and no-arc checks.
 
 ### Evidence
 
-- Close-up photo of ALLCAN-4 mounting hole, copper standoff, insulation damage, exposed trace, and burn point.
+- As-found mounting-face and board-underside photos showing copper standoff,
+  screw/washer stack, insulation damage, exposed trace, and chassis clearance.
 - Continuity/insulation-resistance measurement from standoff/frame to the exposed ALLCAN-4 trace or board ground.
 - Oscilloscope or power-rail capture during `init+move` and lift motor start.
 - CAN pcap/candump around the spark, including heartbeat/NMT/state before and after the event.
 - NXP/system logs around lift homing, move command, reset markers, and ALLCAN communication state.
 - Post-fix evidence: nylon standoff installed, repeated `init+move`/lift-motion retest, and same-batch fleet inspection result.
+- Schematic, PCB layout, BOM, and readable component marking for the damaged
+  part and exact short-current path.
 
 ### Exclusions
 
@@ -146,7 +161,12 @@ Knowledge file: `docs/ant-3-test/knowledge/allcan4-copper-standoff-insulation-sh
 - Do not classify shared ALLCAN-4/camera reset as camera decode failure when a 24V dip and mounting short evidence exist.
 - Do not clear the issue only because ALLCAN-4 static input voltage is `25.0V`.
 - Do not treat normal robot operation after sparking as proof of safety.
-- Do not use a missing board photo as confirmed visual evidence; record it as a gap until downloaded.
+- Do not claim that the current video visibly proves the arc or smoke.
+- Do not use the recovered component-side board image as proof of the
+  standoff-to-trace path or exact component identity.
+- Do not reuse a visibly charred board merely because it still functions.
+- Do not treat nylon replacement as verified closure without post-fix
+  insulation, chassis-continuity, loaded-motion, current, and thermal checks.
 - Do not merge this with ALLCAN-DM decode-speed/no-read cases unless evidence shows the same power or mounting short branch.
 - Do not treat `tcpdump: UNSUPPORTED` as an evidence gap for SocketCAN
   linktype `227`; structurally decode CAN ID, DLC, payload, heartbeat, NMT,
@@ -157,10 +177,14 @@ Knowledge file: `docs/ant-3-test/knowledge/allcan4-copper-standoff-insulation-sh
 
 ### Examples
 
-- `ant-3-test-pt-0125`: Ant 3.0 `K7A30AN` smoked in the power cabin after `init+move`; ALLCAN-4 was confirmed burned. After board replacement, ALLCAN-4 sparked again when the lift motor started rotating. Visible follow-up records the cause as a copper standoff pressing through the ALLCAN-4 insulation layer and exposing internal routing. The fix was replacing the copper standoff with nylon material.
+- `ant-3-test-pt-0125`: Ant 3.0 `K7A30AN` smoked in the power cabin after `init+move`; ALLCAN-4 was found burned. After board replacement, the source reports another spark at lift-motor start. The original image independently confirms localized board damage, while the fully reviewed video does not visibly resolve the reported arc. Follow-up records the copper-standoff insulation-puncture mechanism and nylon replacement as the source conclusion and action, not independently measured electrical closure.
 - `ant-3-test-pt-0127`: Ant 3.0 `K7A24AN` showed ALLCAN-4 and Huaray camera communication errors during initialization. The ALLCAN-4 power indicator dropped/restarted and the camera bottom fill light turned off. Source oscilloscope evidence recorded CAN1 24V dropping from `24.4V` to `8.8V` for `10 ms`; final cause was exposed copper near the ALLCAN-4 mounting fixed-hole area shorting through a copper standoff. The recorded action was replacing ALLCAN-4 and replacing the copper standoff with nylon material.
 
-- `ant-3-test-pt-0125`: missing original board image, raw CAN/NXP logs, oscilloscope/power-rail capture, before/after standoff photos, and same-batch fleet retest result.
+- `ant-3-test-pt-0125`: both current-source assets are recovered and reviewed.
+  Remaining gaps are as-found mounting-face/underside evidence, schematic/BOM,
+  continuity or insulation measurement proving the contact path, rail/current
+  capture, raw CAN/NXP logs, nylon-installation evidence, repeated post-fix
+  loaded-motion and thermal checks, and same-batch fleet inspection results.
 - `ant-3-test-pt-0127`: pcap and both videos are fully decoded. Remaining
   gaps are raw oscilloscope export/synchronization, continuity or insulation
   measurement proving the contact path, before/after nylon-installation
@@ -232,188 +256,225 @@ Knowledge file: `docs/ant-3-test/knowledge/bumper-bracket-fastener-fracture.md`
 
 ### First Checks
 
-1. Confirm the actual failed object.
-   - Screw shank fractured.
-   - Threaded insert or standoff pulled out.
-   - Bracket boss or aluminum plate cracked.
-   - Fastener loosened or missing and was reported as broken.
-2. Inspect impact and load path.
-   - Look for bumper contact marks, bracket bending, surrounding deformation, task collision history, transport/drop history, and bumper-trigger records.
-   - A single oblique photo does not prove collision or fatigue.
-3. Inspect assembly process.
-   - Check screw size, grade, thread engagement, washer stack, threadlocker, torque standard, torque record, and witness-paint movement.
-   - Check whether the screw bottoms out before clamping the bracket.
-4. Inspect design and batch risk.
-   - Compare bracket edge distance, boss wall thickness, screw preload, expected bumper impact load, and vibration environment.
-   - If the same fastening location fails on multiple Ant 3.0 units, treat it as design/process fleet risk.
-5. Use logs as supporting context only.
-   - Motion/task logs can support collision/impact timing.
-   - Embedded/CAN/power logs are not primary evidence unless they show aligned bumper, emergency-stop, reset, or motion-event timing.
+1. Identify the failed object.
+   - Screw head or shank fracture, removed/loose fastener, pulled or rotating
+     insert/standoff, damaged thread, cracked boss/bracket, or design feature.
+   - Record the exact location and preserve the joint before disassembly.
+2. Separate fracture mechanisms.
+   - Single impact overload: fresh bumper/contact marks, local deformation, and
+     a matching event history.
+   - Fatigue/vibration: progressive macro features, repeated load history,
+     clamp loss, fretting, or repeat failure at the same location.
+   - Installation torsion or preload error: fracture location near the head or
+     first engaged thread, excessive/low torque, cross-threading, bottoming,
+     inadequate engagement, wrong stack, or tightening-sequence error.
+   - Material/environment: wrong property class, coating/heat-treatment issue,
+     corrosion, or hydrogen embrittlement; require part/lot and fracture or
+     laboratory evidence.
+3. Inspect the joint and load path.
+   - Check screw specification, washer/spacer stack, threadlocker, engagement,
+     counterbore, insert, bracket flatness, alignment, clearance, adjacent
+     fasteners, contact marks, prying, shear, and over-constraint.
+   - Red witness paint proves only a visible mark unless an as-built or
+     before/after reference demonstrates movement. It does not prove torque.
+4. Correlate operational context.
+   - Review collision, bumper trigger, emergency stop, transport/drop,
+     vibration, load, and task history around the earliest confirmed failure.
+   - Logs can prioritize a load branch but cannot determine fracture mode.
+5. Evaluate fleet risk and closure.
+   - Inspect the same location across the same BOM, supplier, assembly lot, and
+     serial range; repeated same-location failure raises design/process risk.
+   - A replacement screw is not closure. Verify the corrected joint under the
+     original impact/vibration/load path and reinspect movement, cracks,
+     loosening, alignment, and torque evidence.
 
 ### Evidence
 
-- Close-up of failed screw, fracture surface, threaded insert, bracket boss, and removed failed part.
-- Screw specification: size, grade, engagement length, washer, threadlocker, and torque standard.
-- Assembly torque record and witness-paint before/after comparison.
-- Collision, bumper-hit, emergency-stop, transport, or vibration history around the failure.
-- CAD/drawing or bracket load path for the bumper bracket.
-- Same-batch Ant 3.0 inspection result.
-- Repair action and post-repair impact/vibration/operation retest.
+- In-situ location map and scaled macro photos of the failed joint, then both
+  fracture halves or recessed remnant without cleaning or grinding.
+- Exact screw/bolt part number, dimensions, property class, coating, thread
+  engagement, washer/spacer stack, threadlocker, and bracket/insert drawing.
+- Approved torque and tightening sequence, calibrated-tool record, assembly
+  traceability, and genuine before/after witness-mark comparison.
+- Collision/bumper/transport/drop/vibration/task history and physical contact
+  or deformation evidence in the same window.
+- Same-position known-good and same-lot inspection results.
+- Repair details and repeated controlled load/impact/vibration/motion retest
+  with measurable acceptance criteria.
 
 ### Exclusions
 
-- Do not route to CAN, ALLCAN, boost, DM camera, or embedded reset unless logs show aligned electrical or software symptoms.
-- Do not confirm collision from the bracket photo alone.
-- Do not confirm over-torque from red paint or screw-head appearance alone.
-- Do not treat a replacement screw as sufficient closure without checking adjacent screws, bracket deformation, and repeat operation.
-- Do not close fleet risk until same-batch Ant 3.0 units or the same bracket location are inspected.
+- Do not route primarily to CAN, ALLCAN, boost, camera, power, or firmware
+  without aligned electrical/software symptoms.
+- Do not infer collision or fatigue from a single overview photo.
+- Do not infer applied torque or fastener movement from red paint alone.
+- Do not classify fracture mode from a blurred or unscaled recessed surface.
+- Do not turn manufacture date, document date, or photo EXIF time into failure
+  time without a source statement or aligned event record.
+- Do not clear fleet risk from one repaired unit without same-position sampling.
 
 ### Examples
 
-- None yet. `ant-3-test-pt-0126` is useful for the physical-structure triage path, but root cause remains unresolved because fracture close-up, torque/process evidence, collision history, repair action, and retest are missing.
+- None. The current reviewed evidence does not confirm the failed object,
+  fracture mode, root cause, corrective attribution, or fleet extent.
 
-- `ant-3-test-pt-0126`: visible text names `K17A14AN` and `保险杠支架固定螺丝断裂`; local images confirm robot identity and bracket fastening area. Missing fracture close-up, torque/process evidence, collision history, repair action, and retest prevent confirmed root cause.
+- An Ant 3.0 bumper-bracket record reports a fixed-screw fracture. Identity and
+  bracket overview images localize one abnormal recessed fastening point, but
+  absent remnants, fracture close-ups, joint/process specifications, aligned
+  event history, comparison units, and retest keep every causal branch open.
 
-## Drive Wheel Slip During Rotation From Floor Depression And Control Tuning
+## Drive-Wheel Slip During In-Place Rotation
 
 Knowledge file: `docs/ant-3-test/knowledge/drive-wheel-slip-rotation-floor-depression-control-tuning.md`
 
 ### First Checks
 
-1. Separate rotation lag from rotation overshoot.
-   - `ant-3-test-pt-0122` 109 runway is a rotation-not-in-place case.
-   - `ant-3-test-pt-0122` 110 runway is a rotation-overshoot case.
-2. For rotation lag, inspect mild slip and control compensation.
-   - The case source says slight rotation slip can be mitigated by tuning rotation-control parameters.
-   - The tradeoff is that actual rotation duration can become longer than the planned duration.
-   - The local log screenshot shows `diff_drive` warnings and negative `heading` error, supporting a lag-behind-target branch.
-3. For overshoot, inspect traction/contact first.
-   - The case source says the 110 runway center floor is depressed and feels slippery.
-   - It records severe drive-wheel slip during startup, then severe deceleration slip from inertia, causing overshoot.
-   - The local floor image shows anti-slip tape and visible floor condition change near the marked test point.
-4. Inspect drive-wheel contact geometry.
-   - The recorded follow-up says to raise drive-wheel height to avoid drive-wheel suspension and prevent slip.
-   - A partly unloaded drive wheel can slip even if motor command, localization, and CAN state are otherwise normal.
-5. Treat firmware update as retest evidence, not root cause by itself.
-   - The case records an NXP firmware update and retest videos.
-   - Without firmware version, parameter diff, and before/after heading/cross-track metrics, do not promote firmware to confirmed root cause.
+1. Surface or tire friction is low.
+   - Dust, oil, coating, wear, tire contamination/hardening, tape material, or a
+     transition edge reduces transferable torque.
+2. Drive-wheel normal load/contact is insufficient.
+   - Floor profile, wheel height/travel, suspension/preload, chassis attitude,
+     or load distribution partly unloads a drive wheel.
+3. Command or control exceeds the available friction envelope.
+   - Startup/deceleration acceleration, jerk, torque, or yaw gains provoke slip
+     or fail to settle after it.
+4. Left/right drive behavior is asymmetric.
+   - Tire diameter/condition, wheel height, motor/gear/bearing drag, encoder
+     feedback, or mechanical looseness differs by side.
+5. Pose/reference behavior contributes to apparent error.
+   - Barcode/pose timing, heading estimation, or reference transitions diverge
+     from physical yaw.
+6. Intervention attribution is confounded.
+   - Firmware, parameters, surface strips, tire/contact, and wheel-height changes
+     cannot be credited without matched one-variable A/B data.
 
 ### Evidence
 
-- Raw motion/control logs around the rotation windows, including `heading`, `cross_track`, `along_track`, target yaw, actual yaw, speed, angular velocity, and controller state.
-- Before/after 109 and 110 runway test metrics after NXP update, control tuning, anti-slip tape, and drive-wheel height adjustment.
-- Floor flatness/depression measurement at the rotation point.
-- Tire/drive-wheel condition, wheel height, load distribution, and contact-force measurement.
-- Video or frame sequence showing wheel slip at startup, steady rotation, and deceleration.
-- Final acceptance result: repeated rotation tests reach target without overshoot and without excessive actual rotation time.
+- Synchronized target/actual pose, yaw, wheel speed, encoder, current/torque,
+  controller-phase, and event-marker data.
+- Exact floor profile/flatness and surface-condition measurements at suspect
+  and known-good points.
+- Tire state plus drive-wheel height, travel, preload/contact force, chassis
+  attitude, and load distribution.
+- Exact firmware/parameter identities and a one-variable matched A/B record.
+- Repeated numeric acceptance results across direction, load, tire, floor, and
+  battery boundaries.
 
 ### Exclusions
 
-- Do not route to QR/DM localization loss first when the case evidence points to wheel slip, floor depression, and drive-wheel contact.
-- Do not route to CAN/ALLCAN power reset unless logs show reset, heartbeat loss, power drop, or communication fault aligned with the rotation window.
-- Do not treat an NXP firmware update as confirmed root cause without before/after metrics.
-- Do not tune controller parameters as the only fix when floor depression or drive-wheel suspension is visible or reported.
-- Do not close without repeated 109/110 runway retest and numeric motion-error comparison.
+- Negative `heading` does not by itself prove wheel slip or low friction.
+- Visible wheel spin proves traction-transfer failure, not whether friction,
+  normal load, command torque, or drive mechanics caused it.
+- An unscaled floor photo does not prove a depression, friction coefficient,
+  wheel suspension, or treatment effectiveness.
+- Do not prioritize CAN/power/reset without aligned heartbeat, voltage, reset,
+  or communication evidence.
+- Do not prioritize localization alone when direct wheel/body mismatch exists,
+  but retain pose/reference checks until synchronized data excludes them.
+- Do not treat firmware update, tape, wheel-height adjustment, or control tuning
+  as successful remediation without controlled implementation and acceptance
+  evidence.
 
 ### Examples
 
-- `ant-3-test-pt-0122`: Ant 3.0 `K17A28AN` slipped during rotation. For 109 runway, source records slight slip and rotation not reaching target; the log screenshot shows negative `heading` error. For 110 runway, source records depressed/slippery floor, severe startup slip, deceleration slip from inertia, and overshoot. Follow-up actions were NXP firmware update, anti-slip tape at the floor depression, and raising drive-wheel height to avoid drive-wheel suspension.
+`ant-3-test-pt-0122`, Ant 3.0 `K17A28AN`: direct media confirms one
+wheel-spin/body-response mismatch, which establishes failed traction transfer
+during that interval.
 
-- `ant-3-test-pt-0122`: final resolution is not explicitly recorded. Local review lacks raw motion logs, complete frame-by-frame slip analysis, wheel-height/floor-flatness measurements, firmware version delta, controller parameter diff, and numeric after-fix retest metrics.
+For the same case, the 109 lag, 110 overshoot, floor-depression mechanism, and
+all remedy attribution remain unconfirmed beyond source claims and a short
+error screenshot. Diagnose traction, normal load, control demand, drive
+asymmetry, and pose reference with synchronized and controlled evidence.
 
-## Lift Home Sensor Sheetmetal Gap Misalignment
+## Lift Home Sensor Gap And Tolerance Misalignment
 
 Knowledge file: `docs/ant-3-test/knowledge/lift-home-sensor-sheetmetal-gap-misalignment.md`
 
 ### First Checks
 
-1. Confirm the sensor state mismatch against physical indicators.
-   - `ant-3-test-pt-0124` MQTT/state screenshot shows `inductiveSensorFront: true` and `inductiveSensorRear: false`.
-   - Source says front origin sensor is triggered and rear origin sensor is not triggered.
-2. Inspect sensor-target gap before software/CAN diagnosis.
-   - Source says front origin sensor to slider gap is small enough to trigger.
-   - Source says rear origin sensor to slider gap is too large and cannot trigger.
-3. Check design margin against stable sensor range.
-   - Follow-up report says design gap is `2.5mm`.
-   - The selected GX-H8A-P sensor maximum working distance is `2.5mm`, but stable detection range is only `0~2.1mm`.
-   - This makes the design effectively zero-margin.
-4. Check sheet-metal and assembly tolerance stack.
-   - Report/table says sheet-metal bending and angle errors can make real gaps vary from about `0.4~2.1mm`.
-   - Too-small gap around `0.3mm` can collide with and damage the sensor probe.
-   - Too-large gap greater than `2.1mm` can cause missed or intermittent trigger.
-5. Check dual-side height datum and coupling slip.
-   - Embedded sheet records front/rear sensor measured heights `23.77mm` and `27mm`.
-   - Report says assembly datum is not unified and dual-side height calibration is missing.
-   - Report also records insufficient coupling clamping redundancy as a contributing factor.
+1. Correlate both sides at the same motion phase.
+   - Record physical sensor indicators, raw controller inputs, MQTT fields, command state, and timestamps together.
+   - A single screenshot proves displayed values, not device identity, sampling alignment, or causal order.
+2. Check geometry and design margin before protocol diagnosis.
+   - Measure both sensor-target gaps, sensor and target heights, bend dimensions/angles, fastener adjustment, and installation datum.
+   - Design to the documented stable detection range with full tolerance and environmental margin; do not use maximum working distance as the nominal target.
+3. Check both gap extremes.
+   - Too large: no trigger or intermittent trigger.
+   - Too small: mechanical contact, probe damage, stuck behavior, or reduced tolerance to runout.
+4. Check dual-side motion and coupling.
+   - Mark and measure coupling/clamp position, lift skew, and side-to-side transition timing.
+   - Coupling slip remains only a hypothesis until position, torque, or witness-mark evidence supports it.
+5. Check the electrical input path if geometry is within specification.
+   - Compare sensor power, indicator, connector, wiring continuity, input channel, raw IO, and MQTT mapping.
+6. Check homing sequence and sample phase last.
+   - Confirm the expected retreat distance and when each sensor should transition; inspect firmware/CAN only when physical and electrical checks do not explain the mismatch.
 
 ### Evidence
 
-- Raw robot/NXP log for lift homing and sensor sampling.
-- Measurement record for front/rear sensor height, sensor-target gap, bend angle, and sheet-metal critical dimensions.
-- Sensor model/spec sheet for stable detection range, not only maximum working distance.
-- Before/after photos of sensor-target gap after rework.
-- Repeated initialization/homing retest proving both sensors trigger consistently.
-- Drawing revision, tolerance control plan, and assembly fixture/calibration work instruction.
+- Approved sensor specification and drawing revision, including stable range, tolerance stack, and environmental margin.
+- Calibrated as-found measurements for both gaps, sensor/target heights, bend geometry, and coupling position.
+- Timestamp-aligned physical indicators, raw input values, MQTT values, command state, and motion position.
+- Controlled gauge/fixture or target-movement test for transition point and hysteresis on each sensor.
+- Before/after measurements and repeated homing under representative load and temperature.
 
 ### Exclusions
 
-- Do not diagnose MQTT reporting or firmware state-machine error if physical front/rear gap explains the state mismatch.
-- Do not route to ALLCAN power, DM camera, or boost-module branches unless logs show aligned power/CAN/camera symptoms.
-- Do not accept max sensing distance as normal design margin; use stable detection range.
-- Do not rework only one side without measuring both front/rear heights and gaps.
-- Do not close without post-rework measurement and repeated homing validation.
+- Do not call different MQTT booleans a reporting or firmware fault until physical indicators and raw inputs are aligned by timestamp.
+- Do not infer exact millimeters or side identity from unscaled or inconsistently captioned photos.
+- Do not treat maximum working distance as a stable nominal design point.
+- Do not claim coupling slip without position, torque, witness-mark, or synchronization evidence.
+- Do not treat a proposed gap range as closure until it is approved by specification/drawing and validated across tolerances.
+- Do not close after a one-side adjustment; verify both sides, no contact, synchronous transitions, and repeated homing.
 
 ### Examples
 
-- `ant-3-test-pt-0124`: after initialization and upward `10mm` movement, front origin sensor triggered while rear origin sensor did not. MQTT showed `inductiveSensorFront: true`, `inductiveSensorRear: false`. Source inspection found the rear sensor gap too large. Follow-up report identified design gap `2.5mm` versus stable range `0~2.1mm`, sheet-metal/assembly tolerance stack, and front/rear height mismatch (`23.77mm` vs `27mm`) as combined causes. Recommendation was to redesign gap to `1.5~2.0mm`, increase machining control, and add unified assembly datum/calibration tooling.
+- `ant-3-test-pt-0124`: the current source records a front-true/rear-false lift-origin mismatch after homing and a `10 mm` retreat. Original photos support asymmetric geometry. A cited report records a nominal `2.5 mm` gap, a quoted stable range of `0~2.1 mm`, side-height values `23.77 mm` and `27 mm`, and recommends `1.5~2.0 mm`; these numbers and the coupling contribution remain report claims because no calibrated as-found record or post-fix validation was supplied.
 
-- `ant-3-test-pt-0124`: no raw robot log, no final drawing revision, no after-rework measurement, and no repeated homing retest record are local.
+- `ant-3-test-pt-0124`: exact device/time correlation, calibrated side measurements, sensor damage, coupling contribution, approved drawing/specification, and repeated post-fix homing remain unknown. The report also has conflicting side labels and internally inconsistent gap ranges, so fresh measurement is required.
 
-## Ant 3.0 Lift Motor Direction And NXP Firmware Mapping
+## Ant 3.0 Lift Direction-Sign Chain And NXP Mapping
 
 Knowledge file: `docs/ant-3-test/knowledge/lift-motor-direction-nxp-firmware.md`
 
 ### First Checks
 
-1. Confirm the physical direction mismatch.
-   - Compare commanded action, expected lift movement, actual lift movement, and motor shaft direction.
-   - Do not diagnose only from clockwise/counterclockwise without mapping it to lift-up/lift-down.
-2. Verify servo/motor parameters.
-   - Check `polarity(0x607E)`, saved-to-servo state, Node ID, software version, homing method, and direction-related profile/homing parameters.
-   - If polarity is not set as expected, correct parameter configuration first.
-3. If polarity is already reversed, inspect NXP firmware direction mapping.
-   - Compare previous/Bate and Ant 3.0.0 firmware direction conventions for the same initialization or lift command.
-   - Inspect whether firmware applies servo polarity before/after its own sign inversion, homing direction, or axis mapping.
-4. Avoid premature hardware rewiring.
-   - Do not swap motor phases, connectors, or mechanical orientation until parameter and NXP mapping are verified.
-   - Firmware fix evidence should be paired with motion retest.
-5. Verify after update.
-   - Run initialization and explicit lift-up/lift-down commands.
-   - Record expected direction, actual direction, motor shaft direction, firmware version/commit, and parameter file.
+- `semantic/reference`: expected operation, homing phase, or shaft viewing end is wrong or ambiguous.
+- `NXP axis sign`: command sign, axis map, version migration, homing/move convention, or duplicate inversion differs.
+- `CANopen effective state`: target sign/scaling, `0x607E`, save/persistence, wrong node, or runtime override differs from displayed UI.
+- `identity/topology`: command, node, drive serial, visible motor label, harness, or mechanism is misidentified.
+- `electromechanical parity`: phase/wiring, mounting, gearbox, belt, screw, coupling, or assembly reverses the sign.
+- `visual ambiguity`: camera motion/viewpoint or missing shaft marker/output datum prevents a valid direction comparison.
+- `intervention attribution`: firmware, parameters, wiring, and mechanism changed together or lack deployed-identity and post-fix proof.
 
 ### Evidence
 
-- Before/after NXP firmware version, branch, or commit.
-- Servo parameter screenshots or exports showing `polarity`, Node ID, software version, homing method, and save state.
-- Video or frame-by-frame observation proving before/after shaft and lift directions.
-- NXP/CAN/motor logs around initialization and lift move command.
-- Wiring or connector evidence only if firmware/parameter mapping does not explain the issue.
+- Exact command, expected/actual output, time, motion phase, load, and limit state.
+- NXP log and CAN trace with target position/velocity sign, units/scaling, node, and response.
+- Event-time SDO upload/download and reset-persistent readback for `0x607E` and related objects.
+- NXP branch/commit/binary hash, deployed identity, and direction-related diff.
+- Authoritative axis/node/drive/motor/mechanism map and drive serials.
+- Fixed-viewpoint shaft-marker and lift-output video synchronized to the command.
+- Wiring/pinout and transmission-parity record.
+- One-variable before/after comparison and repeated acceptance under bounded conditions.
 
 ### Exclusions
 
-- Exclude lift origin sensor gap when there is no front/rear sensor-state mismatch or physical sensor clearance evidence.
-- Exclude drive-wheel slip/rotation tuning; this branch is lift motor direction, not chassis movement.
-- Exclude ALLCAN/power short unless there is spark, smoke, reset, board damage, or voltage-drop evidence.
-- Exclude pure parameter misconfiguration when screenshots show the relevant reverse/polarity setting already enabled.
-- Exclude wiring swap only after firmware direction mapping and saved servo parameter state are confirmed.
+- Do not treat a displayed `polarity=reversed` value as proof of effective incident state or correct end-to-end sign.
+- Do not treat drive `softwareVersion(0x100A)` as NXP firmware identity.
+- Do not call upward or downward motion wrong without the command expectation and clip phase.
+- Do not compare clockwise/counterclockwise across different shaft ends or moving camera viewpoints.
+- Do not map a visible component label to a CAN node without topology.
+- Do not confirm an NXP root cause or fix from a source resolution statement without diff, deployment identity, controlled retest, and acceptance evidence.
+- Do not repeatedly toggle polarity, swap phases/connectors, or add firmware inversions before tracing the chain; masked double inversion can make homing unsafe.
+- Keep lift-origin sensor geometry, chassis traction, and ALLCAN power faults separate unless their own evidence is present.
 
 ### Examples
 
-- `ant-3-test-pt-0123`: after Ant 3.0 configuration and initialization, the lift mechanism motor ran in the opposite direction.
-  - Source says motor reverse setting had already been enabled and NXP firmware version was correct.
-  - Two local servo config screenshots show `softwareVersion(0x100A) 26031501`, `Nodeid(0x2001:01) 3`, and `polarity(0x607E) reversed`.
-  - Source analysis says Bate-version lift-up motor rotation was clockwise, while 3.0.0-version lift-up motor rotation was counterclockwise.
-  - Source resolution says modifying/updating NXP firmware solved the issue.
-  - Local videos are present and representative frames show the lift mechanism/motor environment, but frame-by-frame direction proof and after-fix retest video are not local.
+`ant-3-test-pt-0123` contributes the method, not a confirmed root cause:
 
-- `ant-3-test-pt-0123` lacks firmware diff, raw NXP/CAN logs, frame-by-frame direction analysis, wiring/pinout proof, and after-fix retest logs.
+- Current source says direction was opposite after initialization, compares lift-up shaft direction between `Bate` and `3.0.0`, and says an NXP update solved it.
+- Two original configuration screenshots visibly show different drive serials but matching `Nodeid 3`, `polarity reversed`, `softwareVersion 26031501`, and `homingMethod 35`.
+- One fully decoded clip directly shows upward lift output around `13-15s`, but no command or expected sign.
+- Another fully decoded clip shows `Drive Motor / 0X02`; it does not prove `Nodeid 3`, lift-axis identity, or version-dependent shaft direction.
+
+- `ant-3-test-pt-0123` lacks command/CAN/NXP traces, event-time readback, topology, fixed shaft reference, firmware diff/deployment, and controlled post-fix results; firmware causality and closure remain unknown.

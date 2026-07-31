@@ -1,78 +1,105 @@
-# Rail Power Alarm Flood After Power Cut
+# Rail Power Alarm Lifecycle After Power Cut Or Startup
 
-source_set: `problem-tracking-unknown-pt-0163`
-case_count: 1 focused OmniSort rail-power alarm lifecycle case
-status: runtime routing rules for rail power supply 1/2 alarms after intentional power cut/startup
+status: runtime diagnostic rules for repeated or self-clearing rail-power alarms
+product_line: OmniSort / 慧仓闪电播
 
 ## Symptoms
 
-- After cutting动力电源 and powering on, system probabilistically reports `导轨供电电源1异常，请检查` and `导轨供电电源2异常，请检查`.
-- Source says the alarms self-close without any handling.
-- Source says when power is intentionally cut for equipment inspection, the system reports one alarm every `30S`, causing many records.
-- Screenshot evidence includes `2026-06-08 13:44:41` simultaneous rail power supply 1/2 alarms.
-- Sort Control System event page shows repeated rail power supply 1/2 alarms around `2026-06-16 15:39:00` to `15:39:04`; page footer shows `441-460/174085`.
+- Rail power supply 1 and/or 2 alarms appear during startup, after a commanded power transition, or while power is intentionally off.
+- Alarms self-clear, recur after popup dismissal, or create many event-history rows.
+- Two rail channels can alarm in the same second or form a short burst of duplicate-looking rows.
+- UI history may conflict with operator descriptions of a fixed reporting interval.
 
 ## Fault Tree
 
-1. Confirm expected power state.
-   - If动力电源 is intentionally off for maintenance/test, raw rail-power status may be expected but should be gated or deduplicated.
-   - If rail power should be energized, treat as possible real rail power fault.
-2. Separate true rail fault from transient startup alarm.
-   - True fault: rail supply voltage/current/status remains abnormal after startup stabilization.
-   - Transient: startup sampling occurs before rail power/status debounce is stable, then self-clears.
-   - Alarm-policy defect: repeated polling creates a new event every `30S` during intentional power-off.
-3. Inspect alarm lifecycle.
-   - Check whether backend creates a new alarm row for every poll instead of updating an active alarm.
-   - Check clear/close timing, suppression windows, maintenance mode, and startup grace period.
-4. Verify product/site identity.
-   - Source says `M141-2`; screenshot shows `M123-SITE-2`. Resolve this before assigning project-specific root cause.
-5. Preserve safety behavior.
-   - Suppression/deduplication must not hide real rail power failures after power should be restored.
+1. **Identity and run correlation**
+   - Confirm site, device, controller instance, software revision, clock, and run before merging screenshots, statements, and logs.
+2. **Expected-state gate**
+   - Determine charge-complete, system-started, startup-ready, commanded rail state, operating mode, and intentional-maintenance state.
+3. **Physical rail and IO**
+   - Verify separate voltage/current telemetry and power controls for rail 1/2; localize real low voltage, delayed restoration, wiring, mapping, or hardware faults.
+4. **Trigger persistence**
+   - Check continuous threshold duration, timer reset, startup initialization, hysteresis, and monotonic time.
+5. **Active alarm lifecycle**
+   - Trace one stable alarm key through pending-on, active, acknowledged/dismissed, pending-off, and cleared.
+6. **Duplicate ownership**
+   - Find the first duplicate create across evaluator, concurrent workers, retries, event bus, database, API, and UI rendering.
+7. **Requirement/deployment skew**
+   - Compare field software and configured threshold/clear semantics with the approved requirement revision.
 
 ## Evidence Needed
 
-- Backend alarm/event create/update/clear logs around `2026-06-08 13:44:41` and `2026-06-16 15:39:00`.
-- Rail power supply 1/2 voltage/current/status telemetry around power cut, startup, and self-clear.
-- Startup sequence timing and status debounce rules.
-- Requirement document `SORT设备操作界面新增需求` (`Dga2doPApopCULxHOeaczJpqn8g`).
-- Proof of the stated `30S` reporting interval in backend logs.
-- Product/site confirmation for `M141-2` versus `M123-SITE-2`.
-- Before/after verification showing intentional power-off alarms are deduplicated or gated while real faults still alarm.
+- One correlated site/device/run and authoritative source clock.
+- Rail 1/2 raw voltage/current with exact timestamps and threshold comparisons.
+- Charge-complete, system-started, ready, expected-on, commanded power, and maintenance/mode transitions.
+- Alarm evaluator logs containing timer start/reset, stable alarm key, event ID, and create/update/acknowledge/clear decisions.
+- Database/API rows, message IDs and retry headers, and frontend request/render evidence for the same key and window.
+- Deployed software/configuration and requirement revisions.
+- Before/after acceptance results for startup, real low rail, intentional off, threshold chatter, popup close, recovery, process restart, reconnect, and retry.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/needs-assets/problem-tracking-unknown/0163-CdbXw6hNgiYGIOkwobncdyCHn1f-2026-06-15-每次开机会有概率报-导轨供电电源1-2异常.md`.
-- Screenshot: `assets/problem-tracking-unknown-pt-0163/retry-image-001-Q242bzjuAo3MsYxSo99c3tOxnKe.png`.
-- Screenshot: `assets/problem-tracking-unknown-pt-0163/retry-image-002-KqOtb4dqfo8IYyxg86pcSOrQn9c.png`.
-- Search terms: `M141-2`, `M123-SITE-2`, `导轨供电电源1异常`, `导轨供电电源2异常`, `每隔30S`, `自行关闭`, `Sort Control System`, `报错汇总`, `动力电源`, `设备排查`, `alarm dedup`, `startup grace`, `maintenance mode`.
+- Rail telemetry and digital rail-power control/feedback logs.
+- Startup and charge-complete state-machine logs.
+- Alarm evaluator, active-alarm store, event history, and acknowledgement/clear logs.
+- Event-bus producer/consumer logs with message and idempotency IDs.
+- Frontend API responses and render state.
+- UI screenshots only for exact text, timestamp, site label, page state, and row order; do not use them alone for ownership.
+- Search terms: `导轨供电电源1异常`, `导轨供电电源2异常`, `导轨电压`, `25V`, `30秒`, `pending`, `active`, `ack`, `clear`, `alarm key`, `event id`, `dedup`, `expected-on`, `startup ready`.
 
-## Likely Causes To Test
+## Diagnostic Rules
 
-- Startup sampling or debounce window is too short, producing transient false alarms before rail power status is stable.
-- Intentional power-off maintenance mode is not propagated to alarm policy.
-- Backend event creation lacks active-alarm deduplication and creates a new row each poll.
-- UI shows auto-closed transient alarms with the same severity as persistent real faults.
-- Real rail power supply 1/2 input is slow, intermittent, or unstable after power recovery.
+1. Treat the physical rail condition, expected-on state, active alarm, popup notification, acknowledgement/dismissal, clear transition, and history row as separate objects.
+2. A rule such as rail voltage `<=25V` continuously for more than 30 seconds defines trigger persistence. It does not authorize creating an alarm every 30 seconds or every poll.
+3. Reset pending-on when the signal recovers unless the approved requirement explicitly specifies cumulative timing; apply documented hysteresis around the threshold.
+4. Maintain one active alarm per stable key, normally site/device/subsystem/rail/fault type. Polling, concurrent workers, retries, reconnects, and restarts must update idempotently.
+5. Closing or acknowledging a popup changes notification state only. It must not fabricate physical recovery or clear an active alarm.
+6. Clear the same logical alarm only after the rail remains normal for the documented recovery persistence, such as 30 continuous seconds.
+7. Gate evaluation on explicit charge-complete/system-started/expected-on readiness. An intentional-off policy may suppress or downgrade only when the expected-state signal is authoritative; otherwise preserve one deduplicated active alarm.
+8. Localize the first duplicate transition before assigning embedded, backend, database, network, or frontend ownership.
+9. Test rail 1 and rail 2 independently and together; simultaneous alarms suggest a shared expected-state or common-power branch but do not prove it.
+
+## Likely Causes
+
+- Alarm evaluation begins before startup readiness or expected-on state is valid.
+- Persistence timer is stale, cumulative, not reset, or uses incorrect threshold/hysteresis semantics.
+- Every sample, worker, retry, reconnect, or popup dismissal creates a new event instead of updating one active alarm.
+- Normal recovery is not held for the required clear duration or clear and acknowledgement states are conflated.
+- Transport, storage, API, or frontend duplicates an otherwise correct evaluator transition.
+- Rail power restoration, voltage/current input, connector, or channel mapping is genuinely abnormal.
+- Field software or configuration does not implement the reviewed requirement revision.
 
 ## Exclusion Checks
 
-- Do not suppress alarms when rail power is expected to be energized and remains abnormal after a grace period.
-- Do not classify as confirmed hardware failure from the screenshot alone.
-- Do not diagnose scheduler queue, CAN, or network from the UI event text alone.
-- Do not treat `174085` as the count caused by this issue; it only proves the event table is large.
-- Do not assign to M141 or M123 project until source/screenshot identity conflict is resolved.
+- Repeated UI rows do not prove repeated physical faults or identify the producing layer.
+- An auto-cleared alarm does not prove a false alarm; the condition may have recovered.
+- Popup close is not alarm clear.
+- A large event-table total is not the count of one alarm type.
+- Do not interpret a persistence threshold as an emission cadence.
+- Do not merge evidence from different sites or runs without correlation.
+- Do not suppress a fault when the system authoritatively declares the rail expected-on.
+- Do not assign scheduler, network, embedded, hardware, database, or frontend ownership from alarm text alone.
 
 ## Confirmed Examples
 
-- None yet. `problem-tracking-unknown-pt-0163` establishes the alarm lifecycle triage path, but root cause remains unresolved without backend alarm logs and rail telemetry.
+- A reviewed OmniSort requirement defines separate rail 1/2 telemetry, alarm trigger only after rail voltage remains `<=25V` for more than 30 seconds after charging completes and the system starts, popup close without direct alarm clear, continued operation after alarm, and automatic clear only after voltage remains normal for 30 seconds.
 
 ## Unresolved Examples
 
-- `problem-tracking-unknown-pt-0163`: source reports M141-2 probabilistically raises `导轨供电电源1、2异常` after动力电切断 and startup, then self-closes; screenshots show rail power 1/2 alarms and dense event rows. Missing backend logs, rail telemetry, requirement doc, and site identity resolution keep cause unconfirmed.
+- Field evidence can show simultaneous rail 1/2 rows and a later burst of multiple rows per second while the source describes a fixed interval. Without one correlated site/run, raw telemetry, alarm IDs, evaluator decisions, and deployed revision, this supports lifecycle and duplicate-ownership checks but not a hardware or software root cause.
+
+## Closure Criteria
+
+1. Correlate one physical-condition and alarm-state timeline and identify the first incorrect transition or duplicate creation.
+2. Apply a cause-directed correction to expected-state gating, persistence, idempotency, transport, storage, or rendering.
+3. Prove one create and one clear per alarm key across real low rail, startup, intentional off, threshold chatter, popup dismissal, process restart, reconnect, and retry.
+4. Prove popup dismissal does not clear an active physical fault.
+5. Prove a genuine persistent expected-on fault still alarms at the documented threshold and clears only after the documented recovery condition.
 
 ## Specialist Routing
 
-- `embedded-software`: rail-power status sampling, startup state, debounce, sensor/IO status, and clear timing.
-- `scheduler-traffic`: alarm lifecycle, event deduplication, maintenance-mode gating, UI/backend event policy.
-- `vision-media`: screenshot evidence, UI event timestamp, site label.
-- `network-infra`: only if duplicate events are caused by event transport retries or service reconnects.
+- `alarm-lifecycle`: expected-state gate, persistence, alarm key/idempotency, acknowledgement versus clear, duplicate ownership, and acceptance design.
+- `embedded-software`: telemetry sampling, startup/charge state, timer implementation, IO mapping, and restart behavior.
+- `hardware`: calibrated rail measurements, controls, connectors, restoration timing, and known-good comparison.
+- `vision-media`: exact UI timestamps/site labels/row ordering and backend-versus-render comparison.
+- Add `network-infra` or `scheduler-traffic` only when service, transport, or orchestration evidence supports those branches.

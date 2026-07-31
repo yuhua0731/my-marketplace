@@ -1,73 +1,99 @@
-# Drag Chain Sag Scraping Stainless Bracket
+# Cable Carrier Sag, Support Contact, And Wear-Pad Retrofit
+
+product_line: OmniSort / 慧仓闪电播
+scope: M145 cable-carrier dynamic envelope and support-interface diagnosis
 
 ## Symptoms
 
-- OmniSort / M145 drag chain is reported as too long.
-- The robot reaches the D door area and the drag chain folds downward.
-- The lowered/folded drag chain scrapes a stainless bracket or support.
-- The available video shows the drag-chain path in the rail/frame area, but the exact contact instant is not clearly captured in extracted frames.
+- A long cable carrier folds or sags downward near a local frame/door section.
+- The carrier runs immediately above or on a stainless tray/support and produces scraping or abnormal noise during travel.
+- Contact may appear only in one direction, at one fold position, or under acceleration/deceleration.
+- A low-friction wear pad is proposed or installed beneath the carrier.
 
 ## Fault Tree
 
-1. Confirm the physical interference point first.
-   - Inspect slow-motion video frames and onsite witness marks.
-   - Mark the drag chain and stainless bracket contact side, height, and longitudinal position.
-   - Measure static and dynamic clearance at the D door position.
-2. Check drag-chain geometry.
-   - Verify chain free length, mounting positions, bend radius, cable fill, and support span.
-   - Excess length or unsupported span can let the chain fold downward into the bracket.
-   - Wrong fixed/end mounting can shift the fold point into the local frame envelope.
-3. Check bracket and frame envelope.
-   - Compare the D door stainless bracket with neighboring sections.
-   - Look for protruding edges, low bracket height, local deformation, or installation tolerance.
-   - Confirm whether the bracket is inside the real dynamic motion envelope, not only the CAD static envelope.
-4. Check motion and installation contributors.
-   - Speed, acceleration, vibration, rail tilt, or robot installation skew can increase chain sag near one location.
-   - Repeat passes at normal speed and reduced speed to separate geometry from dynamic excitation.
-5. Validate correction.
-   - Shorten/re-route/support the drag chain or modify the bracket only after contact point is confirmed.
-   - Re-run full-travel passes through D door and inspect for noise, scrape marks, and clearance.
+1. **Event and location correlation**
+   - Confirm robot, coordinate/door, direction, speed/acceleration, load, clock, and exact media run.
+2. **Carrier geometry**
+   - Check free length, fixed/moving ends, unsupported span, fold-point travel, minimum bend radius, and endpoint reserve.
+3. **Cable-pack constraints**
+   - Check fill ratio, cable stiffness, torsion, routing, strain relief, separation, and internal damage.
+4. **Support and installation geometry**
+   - Measure tray/support height, edges, fasteners, rail alignment, deformation, local offset, and tolerance against the real dynamic envelope.
+5. **Motion excitation**
+   - Compare direction, speed, acceleration/deceleration, stop/start, vibration, load, and neighboring transition sections.
+6. **Wear-pad retrofit**
+   - Verify exact part/revision/material, coverage, orientation, tapered lead-in, edge finish, flush countersunk fastening, retention, and snag clearance.
+7. **Secondary degradation**
+   - Inspect carrier/cable abrasion, debris, heat, noise, pad/support wear, snag/jam, and increased drive resistance.
 
 ## Evidence Needed
 
-- Original video or high-frame-rate clip showing the contact instant.
-- Close-up photos of drag-chain and stainless-bracket witness marks.
-- Measured clearance at D door through full travel.
-- Drag-chain length, bend radius, cable fill, and mounting position.
-- Bracket drawing/BOM/version and installed height/offset.
-- Before/after full-travel validation video after any mechanical change.
+- Dynamic forward/reverse video showing the carrier fold and support interface through the exact contact zone.
+- Robot position, direction, speed/acceleration, load and event clock aligned to the video/audio.
+- Measured free length, unsupported span, bend radius, cable fill/torsion, endpoint reserve, fold-point travel and static/dynamic clearance.
+- Close-up witness marks and post-run carrier, cable, tray, pad, fastener and debris inspection.
+- Drawing/BOM/revision/material certificate and installed-part photos proving part, orientation, coverage and fastening.
+- Neighboring-section and known-good M145 geometry comparison.
+- Before/after and endurance evidence under normal and worst permitted travel dynamics.
 
 ## Logs And Files To Inspect
 
-- Motion logs are secondary: use them only to correlate robot position, speed, and repeatability around D door.
-- Search source text and reports for `D门`, `拖链`, `折叠下坠`, `不锈钢支架`, `剐蹭`, `drag chain`, `clearance`, `bend radius`, and `motion envelope`.
-- Inspect installation photos, CAD drawings, bracket BOM, and drag-chain routing drawings before prescribing part changes.
+- Mechanical routing and support drawings, carrier specification, cable-fill list, installed dimensions and tolerance records.
+- Original-resolution video and audio; align visible contact with sound before identifying the noise source.
+- Motion logs only for position/direction/speed/acceleration correlation; they do not replace physical contact evidence.
+- Search terms: `拖链`, `电缆拖链`, `折叠下坠`, `不锈钢托板`, `剐蹭`, `异响`, `拖链垫板`, `UHMW-PE`, `cable carrier`, `moving fold point`, `unsupported span`, `bend radius`, `dynamic envelope`, `countersunk`, `lead-in`, `witness mark`.
+
+## Diagnostic Rules
+
+1. Treat this as a dynamic-envelope problem. Static clearance and handheld inspection cannot validate a moving cable carrier.
+2. Map free length, mounting ends, unsupported span, fold-point travel, bend radius, cable fill/torsion, strain relief, and endpoint reserve before shortening or rerouting.
+3. Compare the affected local section with neighboring sections and a known-good unit to separate carrier geometry from support/rail installation geometry.
+4. A low-friction pad is a sacrificial sliding-interface mitigation. Separately prove that carrier sag, bend radius, travel reserve and snag risk are acceptable.
+5. Verify an installed pad against exact drawing part/revision/material/dimensions, position, coverage and orientation. The tapered lead-in must face carrier entry and all fasteners/edges must remain flush and snag-free.
+6. Synchronize contact video, audio, witness marks, clearance and motion state. An isolated sound or spectrum transient does not identify the interface.
+7. Validate both directions and start/stop at normal and worst permitted dynamics, then endurance-check pad shift, fastener loosening, debris, heat, carrier/cable wear, noise and renewed contact.
+8. Close only after repeated cause-directed passes and post-test inspection. A drawing, installation photo or quiet single pass is not closure.
 
 ## Likely Causes
 
-- Excess drag-chain length or unsupported span causes downward fold/sag.
-- Drag-chain fixed/end mounting makes the fold point occur near the D door bracket.
-- Stainless support or guard intrudes into the real chain dynamic envelope.
-- Installation tolerance, local rail/bracket offset, or vibration makes the issue location-specific.
+- Excess free length or unsupported span moves the fold into the support envelope.
+- Fixed/moving-end placement or insufficient travel reserve makes the fold location-specific.
+- Cable fill, stiffness, torsion or strain relief forces the carrier outward/downward.
+- Local tray height, protruding edge/fastener, rail offset, deformation or installation tolerance reduces clearance.
+- Direction, acceleration/deceleration, vibration or load excites contact only near one section.
+- Wear pad is missing, wrong, shifted, reversed, too short, poorly retained or has a snagging edge/fastener.
 
 ## Exclusion Checks
 
-- Do not call embedded/CAN/scheduler root cause without logs showing abnormal commanded motion or state transitions.
-- Do not prescribe shortening the chain until bend radius, cable fill, and full-travel margin are checked.
-- Do not blame the stainless bracket alone if the same bracket geometry works at other sections but this chain is longer or unsupported.
-- Do not treat a single static photo as proof of clearance; the failure is reported during motion near D door.
-- If the video does not show contact clearly, keep the branch as likely mechanical interference and record missing contact/witness-mark evidence.
+- A handheld clip without carrier travel does not prove the dynamic contact instant.
+- Audio without synchronized visible contact does not identify scraping.
+- A drawing proves a proposal, not manufacture, installation or successful repair.
+- Installing a pad does not prove excess carrier length was the root cause or geometry is acceptable.
+- Do not shorten the carrier until bend radius, cable fill, endpoint reserve and both travel limits are verified.
+- Do not blame the support alone without local/neighbor and known-good comparison.
+- Generated image descriptions do not override visible drawing dimensions.
+- Do not assign embedded, CAN or scheduler ownership without synchronized abnormal motion-command/state evidence.
 
 ## Confirmed Examples
 
-- `m145-pt-0159`: source says M145 drag chain is long; near D door, the drag chain folds downward and scrapes a stainless bracket. Local video is available and shows the drag-chain path near the rail/frame/bracket area.
+- A reviewed M145 source reports a long carrier sagging onto a lower stainless support near D door and proposes a black UHMW-PE pad. The drawing names `拖链垫板` part `M145-K01-120A`, shows a tapered lead-in and countersunk mounting pattern, and visibly specifies 550 mm overall length, 490 mm outer hole-center span and 30 mm end offset.
 
 ## Unresolved Examples
 
-- `m145-pt-0159`: extracted frames do not clearly show the exact scrape instant, measured clearance, wear marks, or final corrective action.
+- Available handheld video shows the carrier immediately above/on the lower support but no robot/carrier travel or unambiguous contact. No installed pad, measurement, before/after pass or endurance evidence proves the proposed retrofit.
+
+## Closure Criteria
+
+1. Identify the first contact point and supported geometry branch with a synchronized dynamic pass.
+2. Apply the cause-directed routing/support/pad correction and verify exact installation.
+3. Pass repeated forward/reverse and start/stop runs at normal and worst permitted dynamics without snag, abnormal noise or renewed hard contact.
+4. Confirm bend radius, endpoint reserve, carrier/cable freedom and acceptable dynamic clearance.
+5. After endurance, find no pad movement, fastener loosening/protrusion, debris, heat, cable/carrier damage or progressive wear beyond defined limits.
 
 ## Specialist Routing
 
-- `vision-media`: inspect video frames, contact point, witness marks, and clearance photos.
-- `robot-motion`: correlate position/speed/repeatability only if motion dynamics may worsen contact.
-- `embedded-software`: only if logs suggest abnormal motion commands or state-machine behavior contributed.
+- `mechanical-structure`: carrier/support geometry, dynamic envelope, pad design/installation, fastening, wear and endurance.
+- `vision-media`: synchronized contact/noise, witness marks and drawing-versus-installation comparison.
+- `robot-motion`: correlate position, direction and dynamics when they modulate contact.
+- Add `embedded-software` only for proven abnormal motion commands or state transitions.

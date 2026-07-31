@@ -1,63 +1,124 @@
-# WINS/WRS Product And Barcode Route Configuration Drift
+# WINS/WRS Integration Contract Drift And Effective Route Verification
 
 ## Symptoms
 
-- Mini WRS product master sync or product barcode/UPC sync fails after interface address or request-body changes.
-- Old Wiki/Excel interface document paths no longer match the deployed service.
-- Product master sync may work after using the config file's latest route, while barcode/UPC request body remains uncertain.
+- Mini WRS product-master or product barcode/UPC synchronization fails after
+  interface address, route, or request-body changes.
+- Historical Wiki/Excel paths differ from current
+  `WINS_ROUTES_SYNC_PRODUCT_*` values.
+- Product-master synchronization may be reported normal after using a newer
+  configured route while the barcode/UPC body remains unresolved.
 
 ## Fault Tree
 
-- Confirmed branch: stale interface documentation.
-  - `minisort-test-pt-0040` source says old product master and barcode/UPC sync addresses and request content became invalid.
-  - The screenshot shows old paths `/databus/api/publish/tjqcs/syncMatBasicInfo` and `/databus/api/publish/tjqcs/synMatAliasCode`.
-- Confirmed branch: active route keys are in WINS/WRS config.
-  - The screenshot shows `WINS_URL=http://10.66.140.244:10021` and `WINS_ROUTES_BASE_PATH=/`.
-  - Product master route is `WINS_ROUTES_SYNC_PRODUCT_BASIC_INFO=syncCommodityMessageFromWins`.
-  - Barcode route is `WINS_ROUTES_SYNC_PRODUCT_BARCODES=syncCommodityBarcodeMessage`.
-- Confirmed branch: product master endpoint can be restored from current config.
-  - Source resolution says querying the config file's latest address made product master request normal.
-- Blocked branch: barcode/UPC payload schema.
-  - Source explicitly says barcode information request-body content still needs confirmation.
+- Split the incident into independent product-master and barcode transactions.
+  - Bind each to environment, caller, request ID, timestamp, method, URL,
+    payload, response, service log, persistence, and downstream effect.
+  - Success of one contract does not validate the other.
+- Establish contract provenance.
+  - Record historical and current owner, version, effective date, environment,
+    method/path/schema, deprecation window, and compatibility policy.
+  - A stale document claim is not a runtime trace.
+- Reconstruct configuration precedence.
+  - Compare deployment environment, config file, secret/config service,
+    target override, code default, and cached value.
+  - Read back the running process's effective base URL, base path, and route.
+    A screenshot of `.env` text proves file content only.
+- Verify effective endpoint construction.
+  - Join authoritative base URL, base path, and route with explicit slash,
+    proxy/rewrite, method, headers, authentication, and content-type rules.
+  - Capture the actual request URL rather than inferring it from red arrows or
+    route-key names.
+- Validate product-master and barcode schemas separately.
+  - Preserve field casing, required fields, semantic mappings, multiplicity,
+    identity/uniqueness, validation errors, response, persistence, and
+    downstream consumption.
+- Verify source-build-runtime identity.
+  - Record config/source diff, commit, artifact, target, process start,
+    restart/reload, effective-value readback, rollback, and test result.
+- Protect sensitive evidence.
+  - Redact credentials, tokens, and internal endpoints from reusable knowledge
+    and externally shared output.
 
 ## Evidence Needed
 
-- Current deployed `.env` or config source for WRS/WINS integration.
-- Product master and barcode/UPC HTTP method, path, body, response status, and response body.
-- Backend logs for both sync routes.
-- Version/deployment record showing when route names or request schemas changed.
-- Updated external interface document or WINS owner confirmation for barcode/UPC payload.
+- Sanitized running-config readback with environment, process, artifact, and
+  config revision identity.
+- Product-master request: method, effective URL, headers/auth context,
+  content type, body, status/response, correlation ID, WINS/WRS logs,
+  persistence, and downstream result.
+- Barcode/UPC request with the same complete transaction evidence.
+- Versioned owner-approved schemas for both contracts, including field casing,
+  required fields, validation, idempotency, and error semantics.
+- Config/source diff, deployment/reload record, rollback path, and
+  stale/current-route negative and positive tests.
+- Updated sanitized integration document with owner, effective date,
+  environments, deprecation window, and compatibility statement.
 
 ## Logs And Files To Inspect
 
-- `cases/accepted/minisort-test/0040-EKKWwZgDeijY1qkRdaAcULzcnfb-2026-04-11-Mini-WRS商品主档同步信息和条码UPC下发失败.md`: source body.
-- `assets/minisort-test-pt-0040/001-image-672dcfe83c84.png`: screenshot of stale interface document and current `.env` WINS route keys.
-- Search terms: `WINS_URL`, `WINS_ROUTES_BASE_PATH`, `WINS_ROUTES_SYNC_PRODUCT_BASIC_INFO`, `syncCommodityMessageFromWins`, `WINS_ROUTES_SYNC_PRODUCT_BARCODES`, `syncCommodityBarcodeMessage`, `商品资料同步接口`, `条码信息接口`, `UPC`.
+- Search for `WINS_ROUTES_BASE_PATH`,
+  `WINS_ROUTES_SYNC_PRODUCT_BASIC_INFO`,
+  `syncCommodityMessageFromWins`,
+  `WINS_ROUTES_SYNC_PRODUCT_BARCODES`,
+  `syncCommodityBarcodeMessage`, request/correlation IDs, validation errors,
+  response statuses, and config-load/reload markers.
+- Compare intended config with effective process values and actual request
+  URLs. Do not copy secrets or internal endpoint values into case answers.
+- Preserve both historical contract paths when correlating old callers:
+  `/databus/api/publish/tjqcs/syncMatBasicInfo` and
+  `/databus/api/publish/tjqcs/synMatAliasCode`.
 
 ## Likely Causes
 
-- Runtime route names changed while external interface documentation still points to older `/databus/api/publish/tjqcs/...` paths.
-- Integration owner updated product master route but barcode/UPC body schema was not yet confirmed or documented.
-- Environment-specific `WINS_URL` and `WINS_ROUTES_*` values differ from historical documentation.
+- Contract/documentation drift between historical callers and current WINS/WRS
+  route configuration.
+- Deployment-specific config precedence or stale running process values.
+- Correct route with an outdated or still-unknown payload schema.
+- Proxy/rewrite, authentication, validation, or backend processing failure
+  after endpoint construction.
 
 ## Exclusion Checks
 
-- Do not diagnose robot, feeder, scanner, grid, same-SKU, or locked-sowing logic when the evidence is only WINS/WRS interface configuration drift.
-- Do not call barcode/UPC sync fixed after only product master sync succeeds.
-- Do not compare old path names alone; resolve the effective endpoint from `WINS_URL`, `WINS_ROUTES_BASE_PATH`, and the route key.
-- Do not publish internal IP/port values outside internal troubleshooting material.
+- Do not classify this as scanner decode, feeder, robot, grid, same-SKU, or
+  locked-sowing failure without their defining evidence.
+- Do not call a pictured config file the effective running config.
+- Do not treat a manual arrow as packet or causal evidence.
+- Do not infer method, full URL, headers, authentication, or body from route
+  values alone.
+- Do not assume a historical path is invalid in every environment.
+- Do not call differing endpoints a network outage without measured
+  reachability or transport evidence.
+- Do not call product-master success independently verified from a source
+  statement alone.
+- Do not call barcode/UPC fixed while its body and transaction result remain
+  unconfirmed.
+- Do not expose credentials or internal endpoints.
 
 ## Confirmed Examples
 
-- `minisort-test-pt-0040`: Mini WRS product master sync and barcode UPC sync failed because old document addresses/request content changed. Screenshot links old product master `/databus/api/publish/tjqcs/syncMatBasicInfo` and barcode `/databus/api/publish/tjqcs/synMatAliasCode` to current WINS route config. Product master now routes through `syncCommodityMessageFromWins`, barcode through `syncCommodityBarcodeMessage`; source says product master request is normal after checking config, while barcode request body remains pending confirmation.
+- `minisort-test-pt-0040`: one composite image visibly contains two historical
+  POST/JSON contract panes and a `.env`-style pane with separate product-master
+  and barcode route values. The source attributes the failure to not using the
+  latest configured address and says the product-master request became normal.
+  The image does not prove loaded runtime values or an HTTP transaction.
 
 ## Unresolved Examples
 
-- `minisort-test-pt-0040`: no raw HTTP logs, request/response bodies, code diff, deployment record, or confirmed barcode/UPC payload schema is local.
+- `minisort-test-pt-0040`: barcode request-body confirmation remains
+  explicitly pending. Product-master and barcode requests/responses, running
+  config, schemas, logs, config/deployment identity, compatibility policy, and
+  post-change acceptance evidence are absent.
 
 ## Specialist Routing
 
-- `scheduler-traffic`: WRS/WINS business integration, return/order/product sync ownership, route and endpoint semantics.
-- `embedded-software`: only if backend service code or deployment config must be reviewed.
-- `network-infra`: only if `WINS_URL` reachability, service port, DNS/IP, or firewall behavior is implicated.
-- `vision-media`: screenshot evidence of config/document mismatch.
+- `backend-application`: contract, transaction correlation, effective config,
+  validation, persistence, and response semantics.
+- `release-deployment`: config/source/artifact/process identity, reload,
+  rollback, and post-deploy proof.
+- `scheduler-traffic`: WRS/WINS business ownership and downstream sync
+  semantics.
+- `network-infra`: measured reachability, proxy, firewall, DNS/IP, timeout, or
+  transport branch only.
+- `vision-media`: screenshot transcription, annotation boundaries, and
+  sensitive-evidence redaction.

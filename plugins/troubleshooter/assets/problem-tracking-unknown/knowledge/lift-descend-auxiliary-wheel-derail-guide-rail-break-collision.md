@@ -1,83 +1,100 @@
-# Lift Descend Auxiliary Wheel Derail With Guide Rail Break And Collision
+# Lift Wheel And Guide Containment Failure With Secondary Collision Risk
 
 source_set: `problem-tracking-unknown-pt-0093`
-case_count: 1 OmniFlow lift-module mechanical derail/collision case
-status: runtime routing rules for descending-end lift shelf auxiliary-wheel derailment, guide-rail break, and robot secondary collision
+case_count: 1 CS002 dual-motor lift case
+status: runtime rules for source-reported auxiliary-wheel derailment, guide damage, and secondary robot collision; initiating sequence, root cause, repair, and closure remain unconfirmed
 
 ## Symptoms
 
-- In `CS002` dual-motor test library, at `2026-05-29 22:02:05`, the lift descending-end shelf/layer-board auxiliary wheel derailed during operation.
-- Source text says the derailment directly broke the guide rail and damaged surrounding mechanical structures.
-- A robot collided with the failed shelf/layer board during operation and the system stopped.
-- Local image/video show post-incident lift descending-end mechanism, chain/toothed-belt path, guide/rail area, auxiliary wheel/bracket area, and a removed metal guide/rail-like part.
+- Source context: `2026-05-29 22:02:05`, `CS002` dual-motor test library operation.
+- Source claims a descending-end layer-board auxiliary wheel derailed, directly broke a guide rail and damaged nearby structure, then a moving robot struck the failed layer board and shutdown followed.
+- Current JPEG and complete 11.767-second MOV show only post-incident wheel/guide/carriage-like geometry. They do not record wheel departure, rail fracture, robot impact, or shutdown.
+- The source analysis and solution sections are empty.
+
+## Evidence Boundary
+
+- JPEG: directly shows paired dark rollers on metal arms, a longitudinal guide/contact structure with visible scuffing, fasteners, and a person holding a separate narrow metal strip with a reddish-brown edge.
+- The held strip is not identified by labels, as-found mapping, dimensions, or fracture evidence. Do not call it the broken guide rail or classify corrosion/fatigue/impact from appearance.
+- MOV: all 353 frames were decoded. It shows guide/roller structure, toothed belt/rack, indicator lights, a black carriage/layer-board-like assembly, and a yellow roller while a hand grips/gestures near the assembly.
+- The MOV has no powered travel, derailment, fracture transition, visible robot, collision, or shutdown state. One audio track contains no transcribable speech in two recognition passes.
 
 ## Fault Tree
 
-1. Treat the auxiliary-wheel/guide-rail constraint as the first branch.
-   - The source explicitly names `层板辅助轮脱轨` and `导向轨道断裂`; start from physical containment before scheduler or robot-motion branches.
-   - Inspect whether the auxiliary wheel is captured in the guide channel across the full descending-end travel.
-   - Check wheel bearing free play, axle retention, bracket deformation, rail lip damage, rail gap, and bolt-row looseness.
-2. Separate primary derailment from secondary collision damage.
-   - The guide rail may have fractured because the wheel escaped first, or it may have loosened/fractured first and then allowed derailment.
-   - Compare fracture surfaces, fresh scrape marks, bent brackets, wheel-edge gouges, and robot impact marks.
-   - Do not treat every damaged part as root cause; mark likely primary/secondary order.
-3. Check alignment and load path.
-   - Inspect layer-board straightness, lift frame squareness, rail parallelism, chain/toothed-belt synchronization, shelf support clearance, and loaded/no-load travel.
-   - Reproduce only after mechanical isolation and guarding; a failed guide path can create repeat collision risk.
-4. Add robot/scheduler branch only after the mechanical failure path is bounded.
-   - The robot collision is operationally important, but current evidence says the layer board had already failed.
-   - Review robot command, occupancy, interlock, E-stop, and position logs to determine whether the robot should have been prevented from entering the failed area.
-5. Keep root cause open without aligned logs and measurements.
-   - Current local media is post-incident and does not show the derailment moment.
-   - Do not conclude wheel wear, rail loose fasteners, assembly misalignment, overload, or control timing without measurements/logs.
+1. Preserve and identify the failed object.
+   - Isolate lift, robot, stored energy, and falling/collision zones before handling or cycling.
+   - Preserve wheel, guide, separate pieces, orientation, fasteners, debris, witness marks, fracture surfaces, and robot marks.
+   - Identify the exact wheel, guide/lip, support, bracket, axle, bearing, fastener, or layer-board feature before assigning cause.
+2. Test wheel-escape-first.
+   - Measure engagement depth, flange/lip overlap, side/vertical clearance, bearing and axle play, bracket compliance, rail gap, and full-stroke minimum capture.
+   - Check misalignment, obstruction, asymmetric load, lateral force, and worn/damaged contact surfaces.
+3. Test guide-failure-first.
+   - Inspect guide/support/fastener loosening, deformation, fracture, hole elongation, preload, assembly stack, material/process condition, and prior repair.
+   - Map fresh versus old surface condition, material transfer, scrape direction, bent geometry, and wheel damage.
+4. Test dual-motor skew and load path.
+   - Correlate left/right motor command, position/encoder, following error, current/torque, speed, alarm, limit, CAN state, layer-board skew, load, and stroke position.
+   - Measure frame squareness, rail parallelism, layer-board flatness, and dual-side height throughout travel.
+5. Resolve collision order and escalation.
+   - The source places robot impact after mechanical failure, but synchronized marks/logs are required to exclude collision-first or collision-amplified damage.
+   - Independently verify how a lift structural fault inhibits robot-zone occupancy, reservation, commands, and motion.
+6. Keep fracture mode open.
+   - Overload, fatigue, installation stress, corrosion, material defect, and secondary impact remain unresolved without preserved macro/micro evidence and load history.
+
+## Diagnostic Rules
+
+- `failed object first`: a separately held piece or damaged area is not identified by appearance alone.
+- `capture margin`: measure wheel/guide overlap and clearance over the complete stroke on both sides, under unloaded and loaded geometry, against approved tolerances and known-good units.
+- `sequence discrimination`: use fracture/witness/transfer/scrape/bend evidence plus synchronized logs to distinguish wheel-first, guide-first, and collision-first/amplified branches.
+- `dual-drive correlation`: a dual-motor lift requires left/right command, position, current, torque, following-error, and skew evidence before accepting or excluding synchronization-induced lateral load.
+- `secondary containment`: robot interlock/occupancy failure can worsen damage without being the initiating mechanical cause; diagnose it as a separate barrier.
+- `media boundary`: post-incident handheld media defines inspection targets, not incident sequence, dimensions, fracture mode, or powered motion.
+- `repair acceptance`: validate both directions over full stroke at no-load, rated, asymmetric, and worst-permitted load with measured capture margin, skew, currents, vibration/noise, fastener retention, repeated cycles, and robot-zone inhibit.
 
 ## Evidence Needed
 
-- Close-up photos of both auxiliary wheels, wheel bearings, axles, brackets, rail lips, rail ends, bolt rows, fracture surfaces, and impact/scrape marks.
-- Measurement of guide rail straightness, rail gap, wheel-to-rail engagement, bracket deformation, fastener torque, frame squareness, and layer-board flatness.
-- Lift controller/driver logs around `2026-05-29 22:02:05`: position, speed, encoder, current/torque, alarms, E-stop, and any limit/interlock state.
-- Robot/RMS/scheduler logs for the collision window: robot ID, command, path, occupancy/interlock state, collision/safety-stop event, and stop reason.
-- Maintenance and assembly history: prior adjustments, rail replacement, fastener witness marks, endurance/load test context, and known tolerance changes.
-- Controlled post-repair retest showing the auxiliary wheel stays captured under loaded and unloaded descending-end travel.
+- As-found close-ups of both wheel/guide interfaces, bearings, axles, brackets, rail lips/ends/supports, fasteners, separate pieces, fracture surfaces, debris, material transfer, scrape direction, and robot marks before cleanup.
+- Drawing/BOM/revision, dimensions, tolerances, rail straightness/parallelism, wheel engagement, side/vertical clearance, bearing play, bracket deformation, frame squareness, layer-board flatness, dual-side height/skew, and fastener torque.
+- Load and context: payload distribution, obstruction/debris, direction, speed, acceleration, stroke position, temperature, endurance cycles, assembly/maintenance history, supplier/lot, prior adjustment, and known-good comparison.
+- Synchronized lift traces around `2026-05-29 22:02:05`: both motor commands, position/encoder, speed, current/torque, following error, alarms, limits, interlocks, safety stop, and CAN state.
+- Robot/RMS/scheduler traces: robot ID, pose/path, command, occupancy/reservation, lift-safe state, collision/bumper event, stop reason, and inhibit timing.
+- Repair record and controlled full-stroke/load/endurance plus robot-zone interlock retest.
 
 ## Logs And Files To Inspect
 
-- `cases/needs-assets/problem-tracking-unknown/0093-HkwUwqGEVi4OoPkM2BRc9JCZn7e-2026-06-03-测试库下降端提升机层板辅助轮脱轨.md`
-- `assets/problem-tracking-unknown-pt-0093/001-image-284e029db11e.jpg`
-  - JPEG, `1080 x 1440`.
-  - Shows the lift descending-end mechanism, chain/toothed-belt area, guide/rail region, wheel/bracket components, and a hand holding a metal guide/rail-like piece.
-- `assets/problem-tracking-unknown-pt-0093/002-source-DwHNbyJrHoZDT7xyXBMcpnoynhb.MOV`
-  - QuickTime/H.264, `11.767s`, `540 x 960`.
-  - Inspected frames at `0s`, `2s`, `4s`, `6s`, `8s`, and `11.6s`.
-  - Frames show a post-incident close/wide view of the descending-end guide path, auxiliary wheel/bracket area, bolt row, chain/toothed-belt path, and nearby robot body; they do not show the derailment moment.
-- Search terms: `problem-tracking-unknown-pt-0093`, `CS002`, `双电机测试库`, `下降端提升机`, `层板辅助轮脱轨`, `导向轨道断裂`, `故障层板`, `机器人撞击`, `辅助轮`, `导向轨`, `guide rail`, `auxiliary wheel`, `derail`, `collision`.
+- Current issue packet, original JPEG, and complete MOV/audio for source wording and media boundaries.
+- Lift controller/driver logs, dual-motor encoder/current/torque traces, safety/limit/interlock history, and CAN capture.
+- Robot/RMS/scheduler command, pose, occupancy, reservation, collision, stop, and inhibit logs aligned to the same clock.
+- Mechanical drawing/BOM/revision, assembly/torque records, maintenance history, teardown images, measurements, failed-part preservation record, repair record, and retest report.
+- Search terms: `CS002`, `双电机测试库`, `下降端提升机`, `层板辅助轮脱轨`, `导向轨道断裂`, `故障层板`, `机器人撞击`, `wheel guide capture`, `engagement margin`, `dual motor skew`, `following error`, `zone inhibit`.
 
 ## Likely Causes
 
-- Auxiliary wheel escaped the guide rail because rail/wheel engagement, bracket alignment, bearing/axle retention, or rail lip integrity was insufficient.
-- Guide rail or fasteners loosened/deformed/fractured first, reducing capture and allowing the layer-board auxiliary wheel to leave the guide path.
-- Lift frame, layer-board, chain/toothed-belt synchronization, or loaded travel alignment drifted enough to overload the wheel/rail constraint.
-- The robot collision likely amplified damage after the layer board failed, but current evidence does not prove whether robot scheduling/interlock behavior was a root cause or only a consequence.
+- Open source-aligned branch: wheel/guide capture margin was lost through geometry, play, deformation, alignment, load, or obstruction, allowing wheel escape and subsequent damage.
+- Open reverse-order branch: guide/support/fastener failure reduced capture before wheel departure.
+- Open dual-drive/load-path branch: left/right skew, frame/layer-board distortion, or asymmetric load created lateral overload.
+- Open collision branch: robot impact may have amplified damage; synchronized evidence is required before excluding it as an initiator.
+- Exact cause and fracture mode are unknown; these branches are investigation priorities, not confirmed diagnoses.
 
 ## Exclusion Checks
 
-- Do not route first to scheduler traffic only because a robot collided; source names a mechanical derailment and guide-rail break before the robot impact.
-- Do not diagnose robot localization/path planning as root cause without robot/RMS logs proving the robot entered a healthy lift area incorrectly.
-- Do not diagnose motor, encoder, CAN, or lift software first unless current/torque/position/alarm logs align with the mechanical event.
-- Do not merge with the dust-cover-drop/noise branch; this case involves auxiliary-wheel derailment and guide-rail break, not only cover displacement/noise.
-- Do not call root cause confirmed from post-incident images/video alone; they prove damage context and inspection targets, not the initiating failure.
+- Do not call the held strip the broken guide rail or classify fracture/corrosion/fatigue from the JPEG alone.
+- Do not claim the MOV shows derailment, rail break, powered lift motion, a robot, collision, or shutdown.
+- Do not infer dimensional engagement, alignment, or clearance from oblique media without a fixed datum and measurements.
+- Do not route first to scheduler, localization, robot path, motor, encoder, CAN, or firmware without evidence that precedes mechanical containment loss.
+- Do not accept the source's event order as independently confirmed.
+- Do not merge with `problem-tracking-unknown-pt-0091`, which concerns cover displacement/noise after endurance.
+- Do not call the case repaired or resolved without a documented correction and controlled retest.
 
 ## Confirmed Examples
 
-- None. `problem-tracking-unknown-pt-0093` confirms a reusable fault-localization pattern and inspection order, but not a final initiating root cause.
+- `problem-tracking-unknown-pt-0093`: current media confirms a post-incident wheel/guide/carriage-like inspection context and a separate held metal strip; it does not confirm the initiating sequence or root cause.
 
 ## Unresolved Examples
 
-- `problem-tracking-unknown-pt-0093`: `CS002` dual-motor test library reported descending-end lift shelf auxiliary-wheel derailment, guide-rail break, surrounding mechanical damage, and robot collision/stop. Local image and video support the post-incident mechanical area and guide/wheel inspection targets. Missing derailment-moment video, lift/robot logs, measurements, teardown findings, repair action, and retest keep root cause unresolved.
+- `problem-tracking-unknown-pt-0093`: source reports auxiliary-wheel derailment, guide/structure damage, robot collision, and shutdown in CS002. Missing as-found identity/fracture mapping, measurements, synchronized lift/robot traces, repair, and retest keep all causal branches unresolved.
 
 ## Specialist Routing
 
-- Start with `vision-media` for image/video confirmation of the guide path, wheel/bracket position, rail break, scrape marks, and collision context.
-- Add `robot-motion` or handling/mechanical review for lift travel, layer-board alignment, wheel/rail engagement, frame squareness, and loaded/no-load movement.
-- Add `scheduler-traffic` only for the secondary collision/interlock branch: robot path, occupancy, stop reason, and whether robot entry should have been blocked after the mechanical failure.
-- Add `embedded-software` and `can-bus` only if lift drive logs, current/torque, encoder state, limit sensors, or CAN alarms align with the derailment window.
+- Start with `mechanical-structure` for failed-object identity, wheel/guide capture, fracture/load path, dual-side geometry, preservation, and repair acceptance.
+- Add `vision-media` for direct-versus-source-claim boundaries and calibrated before/after documentation.
+- Add `scheduler-traffic` and `robot-motion` only for the secondary robot-zone occupancy, interlock, path, collision, and stop branch.
+- Add `embedded-software` and `can-bus` only when synchronized motor/encoder/sensor/alarm/CAN evidence exists.

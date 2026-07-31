@@ -1,72 +1,114 @@
-# M137 ALLCAN-DM Center Offset Default After Mainboard Replacement
+# M137 ALLCAN-DM Center Offset After Mainboard Replacement
 
 source_set: `m137-pt-0154`
 case_count: 1 focused M137 station forced-discharge alignment case
-status: runtime routing rules for ALLCAN-DM center-offset default causing scan failure and arrival oscillation
+status: runtime guidance with source-claim and media-evidence boundaries
 
 ## Symptoms
 
-- M137 station forced discharge after an exception causes the robot to move a short distance sideways after reaching the station.
-- Robot and lift module become misaligned.
-- The behavior may appear as arrival oscillation or slight lateral drift.
-- The case is especially relevant after mainboard replacement or camera/ALLCAN-DM configuration restore.
+- After a station exception, forced discharge reaches station 1 and then reportedly moves the robot a short distance left.
+- Robot and lift module are left out of alignment.
+- The source describes scan failure and post-arrival oscillation after mainboard replacement.
+
+## Evidence Boundary
+
+- Current Feishu revision `76` states that mainboard replacement reset the ALLCAN-DM center-offset configuration to its default and that setting the offset to `10` pixels resolved the issue.
+- Treat that causal chain and remedy as a field-source conclusion. No before/after configuration dump, DM decode frame, motion log, board record, or repeated post-fix run is available.
+- The 9.434-second MOV was reviewed across the complete visual span. A small object moves along the conveyor and the scene has a brief global blur/viewpoint shift near `4.87s`, stabilizing by about `6.6s`.
+- The video has no readable DM code, setting, command, coordinate, or fixed external reference. It cannot distinguish camera motion from robot/platform motion, quantify lateral displacement, or independently prove repeated oscillation.
+- The `10`-pixel value is specific to this source and project. It is not a universal OmniSort calibration value.
 
 ## Fault Tree
 
-1. Check ALLCAN-DM center-offset config first after board replacement.
-   - `m137-pt-0154`: source analysis says mainboard replacement caused robot ALLCAN-DM center-offset config to return to default.
-   - Default center offset made scan failure more likely and caused the robot to oscillate after arrival.
-   - Updating the ALLCAN-DM center-offset config to `10` pixels resolved the issue.
-2. Confirm physical alignment symptom.
-   - Source says station 1 triggered an exception; during forced discharge, the robot moved left a short distance after arriving.
-   - This caused robot and lift module position mismatch.
-3. Separate DM offset from generic dirty-floor/no-read cases.
-   - There is no source evidence of dirty floor code.
-   - The known fix is a center-offset calibration value, not floor-code replacement.
-4. Keep scheduler context for forced-discharge reproduction.
-   - Forced discharge may expose arrival-path and scan-window sensitivity that normal running does not show.
-   - Collect command labels and station/slot context before changing software flow.
+1. Configuration migration or calibration loss after hardware replacement.
+   - Compare the project baseline with the stored and effective ALLCAN-DM center-offset values.
+   - Confirm that the active process and board loaded the intended configuration.
+2. Vision/localization instability.
+   - Align DM frames, decode quality, center error, scan updates, target pose, and actual pose around station arrival.
+   - Determine whether loss or bias caused a corrective motion after arrival.
+3. Forced-discharge command or state transition.
+   - Reconstruct the exception, forced-discharge command, station target, and motion-state sequence.
+   - Separate commanded lateral motion from localization correction.
+4. Physical station or lift alignment.
+   - Measure robot-to-lift geometry and final tolerance only after target pose and effective calibration are known.
+5. Configuration application or communication.
+   - Use embedded/CAN evidence only to verify config loading, ALLCAN-DM telemetry, or communication state; ALLCAN naming alone does not prove a CAN fault.
+6. Media attribution.
+   - Global video motion without a fixed reference can come from camera movement, stabilization, robot/platform motion, or a combination.
+
+## First Checks
+
+1. Record robot ID, station, event time, forced-discharge command, target pose, actual pose, and final alignment.
+2. After mainboard/camera/storage/configuration replacement, compare project baseline, stored center offset, and effective runtime center offset.
+3. Capture DM images/decode results and scan counters before and after arrival.
+4. Reproduce the same station-1 exception/forced-discharge path while synchronizing commands, pose, scan updates, and a fixed-reference video.
+5. Only then decide whether to change calibration, scheduler flow, or mechanical geometry.
+
+## Diagnostic Rules
+
+- Preserve and restore project-specific DM calibration through board, camera, storage, firmware, or configuration-image replacement.
+- A stored value is not enough; verify the active runtime value and decode behavior.
+- For post-arrival lateral correction or oscillation, inspect vision/calibration and target-versus-actual pose before moving lift hardware.
+- Treat `10` pixels only as the source-reported M137 remedy; obtain the applicable project baseline before reuse.
+- A video with global motion and no external reference cannot quantify robot displacement or prove oscillation.
+- Closure requires the same forced-discharge path to finish with stable decode, stable final pose, and measured robot-to-lift alignment.
 
 ## Evidence Needed
 
-- Before/after ALLCAN-DM center-offset config, including default value and final `10` pixel value.
-- DM image/decode logs around station 1 forced discharge at about `2026-06-11 10:59`.
-- Robot localization/motion logs showing arrival, sideways correction, oscillation, and final pose.
-- RCS/WRS command timeline for exception trigger and forced-discharge path.
-- Mainboard replacement record and config restore checklist.
-- Post-fix video or repeated forced-discharge verification after setting the offset to `10` pixels.
+- Previous calibrated, reset/default, stored, and effective center-offset values plus configuration key/path.
+- DM image/decode logs and scan-failure counters around `2026-06-11 10:59`.
+- Robot target/actual pose, lateral correction, and localization/motion logs.
+- RCS/RMS/WRS exception and forced-discharge command timeline.
+- Mainboard ID, replacement record, software image, and config-restore checklist.
+- Robot-to-lift alignment measurement and allowed tolerance.
+- Fixed-reference pre/post video and repeated post-fix forced-discharge result.
 
 ## Logs And Files To Inspect
 
-- `cases/accepted/m137/0154-J5gxwRqFsiXzVjk8glBcFlmEnEe-2026-06-11-M137-站点-1-触发异常执行强排后-机器人与提升模组位置偏移-未对齐.md`
-- `assets/m137-pt-0154/retry-source-Urv6bJqmWoTj6jxsHIVcrFnsnUe.mov`
-  - H.264/AAC, `9.433999999999999s`, `720x1280`, `3532976` bytes.
-  - Representative frames show station/lift-conveyor area and a small sample/parcel moving near the belt centerline; frames do not quantify robot lateral offset.
-- Search terms: `M137`, `站点1`, `强排`, `往左再走一小段`, `位置没对齐`, `ALLCAN-DM`, `中心偏移`, `默认值`, `主板更换`, `扫码失败`, `到位后震荡`, `10像素`.
+- ALLCAN-DM configuration baseline, persisted config, effective runtime dump, and load/startup logs.
+- DM original frames, decode output, center error, scan counters, and scan-failure records around `2026-06-11 10:59`.
+- Robot command, target pose, actual pose, localization, and motion-state logs.
+- RCS/RMS/WRS exception and forced-discharge command timeline.
+- Mainboard replacement and configuration-restore records.
+- Fixed-reference pre/post video and robot-to-lift alignment measurements.
 
 ## Likely Causes
 
-- ALLCAN-DM center-offset calibration was lost or reset to default during mainboard replacement.
-- Default offset reduced DM scan reliability at station arrival, causing post-arrival correction/oscillation.
-- Forced-discharge station path exposed the calibration error because robot/lift alignment tolerance was tight.
+- Source conclusion: mainboard replacement reset or lost the project-specific ALLCAN-DM center-offset calibration.
+- Source conclusion: the resulting default setting reduced scan reliability and triggered post-arrival correction.
+- Open alternatives: forced-discharge command flow, ineffective config loading, station geometry, or camera/viewpoint motion can produce overlapping symptoms and require synchronized evidence.
 
 ## Exclusion Checks
 
-- Do not blame lift mechanical alignment before checking robot camera center-offset after mainboard replacement.
-- Do not merge with dirty floor-code loss unless there is image/log evidence of floor-code contamination or low scan count unrelated to center offset.
-- Do not treat `system_area: CAN` as proof of CAN fault; this is primarily vision/localization calibration.
-- Do not close without repeated station-1 forced-discharge verification after the offset is set to `10` pixels.
+- Do not infer dirty floor-code contamination without DM imagery or scan evidence.
+- Do not classify the case as generic CAN failure from stale metadata or the ALLCAN name.
+- Do not mechanically realign the lift before verifying robot target/actual pose and effective DM calibration.
+- Do not publish `10` pixels as a universal product setting.
+- Do not claim the current MOV proves robot-only left movement, repeated oscillation, or its amplitude.
+- Do not treat a source-reported successful setting change as full causal closure without before/after and repeated-run evidence.
+
+## Search Terms
+
+`m137-pt-0154`, `M137`, `站点1`, `触发异常`, `强排`, `往左再走一小段`, `提升模组和机器人位置没对齐`, `10点59分`, `ALLCAN-DM`, `中心偏移`, `默认值`, `主板更换`, `扫码失败`, `到位后震荡`, `10像素`, `effective config`, `calibration migration`.
 
 ## Confirmed Examples
 
-- `m137-pt-0154`: M137 station 1 exception forced discharge caused the robot to move left after arrival and misalign with the lift module. Source analysis says mainboard replacement left ALLCAN-DM center offset at default, increasing scan failure and arrival oscillation. Updating center offset to `10` pixels solved the problem.
+- `m137-pt-0154`: the source reports station-1 forced-discharge misalignment after mainboard replacement, attributes it to default ALLCAN-DM center offset, and says changing the setting to `10` pixels resolved the issue. Full-span video review supports a station/conveyor motion event but does not independently prove the configuration cause, robot-only lateral motion, or repeated oscillation.
 
 ## Unresolved Examples
 
-- `m137-pt-0154`: missing DM images/logs, exact before/after config dump, robot motion logs, forced-discharge command timeline, mainboard replacement record, and post-fix verification video.
+- `m137-pt-0154`: exact previous/default/effective values, DM decode evidence, target/actual pose, measured alignment, camera-motion attribution, semantic audio, and repeated post-fix acceptance remain unavailable.
+
+## Unknowns
+
+- Exact previous/default/effective configuration values and load path.
+- Mainboard identity and restore procedure.
+- DM scan evidence, commanded target, actual displacement, and alignment tolerance.
+- Whether the visible global shift is camera motion, robot/platform motion, or both.
+- Semantic audio content and repeated post-fix result.
 
 ## Specialist Routing
 
-- Start with `robot-motion` and `vision-media` for DM center offset, scan failure, arrival pose, and oscillation.
-- Add `scheduler-traffic` for exception and forced-discharge command sequence.
-- Add `embedded-software` / `can-bus` only to verify config application, ALLCAN-DM telemetry, or camera/CAN communication state.
+- Start with `robot-motion` and `vision-media` for calibration, DM decode, target/actual pose, and fixed-reference motion evidence.
+- Add `scheduler-traffic` for exception and forced-discharge command sequencing.
+- Add `embedded-software` and `can-bus` only to verify configuration application or communication state.

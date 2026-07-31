@@ -13,7 +13,8 @@ Use this as the human-readable entrypoint before specialist routing.
 
 ## Route Order
 
-- Reboot, shutdown, charging, low voltage: embedded-software first, then can-bus/scheduler/network.
+- Reboot, shutdown, or low voltage without a charger context: embedded-software first, then direct power/CAN/network evidence.
+- Robot stationary at a charging coordinate while battery falls: hardware contact/power and embedded telemetry first, then vision-media; scheduler and boost/CAN remain evidence-conditional.
 - Shutdown blocked after robot lock/manual lock: scheduler-traffic first, then embedded state-machine only if logs show command/state failure.
 - DM code loss, deviation, angle, collision precursor: robot-motion first, then embedded/can-bus/media.
 - Disconnect, AP, MQTT, Kafka, RVS, site-wide service symptoms: network-infra first.
@@ -86,123 +87,173 @@ Knowledge file: `docs/m135/knowledge/estop-button-harness-pinout-reversed.md`
 
 ### First Checks
 
-1. Treat signal inversion as physical contact/pinout evidence first.
-   - Pressed -> no alarm and released -> continuous alarm is a classic NO/NC or pin assignment inversion pattern.
-   - Check button contact, connector pinout, terminal crimp position, and wire color before changing software logic.
-2. Inspect harness connector and drawing.
-   - Source says the feeder emergency-stop button harness mating connector side was abnormal.
-   - Source says checking the harness drawing found a drawing error.
-   - Old drawing copy-modification is a high-risk path for stale or swapped pin definitions.
-3. Verify at every layer.
-   - Button contact continuity.
-   - Harness connector pin state.
-   - Controller/NXP9352 DI readback.
-   - RCS emergency-stop alarm state.
-4. Escalate to IO table/RCS only after physical wiring is proven correct.
-   - If pinout and contact state are correct but RCS remains inverted, inspect DI polarity, IO definition, and software mapping.
+1. Separate safety action from diagnostic indication.
+   - Verify hazardous-energy removal/STO or contactor action and restart inhibition independently from the RCS alarm.
+   - Correct stopping does not prove channel diagnostics or RCS mapping; a missing RCS alarm does not prove the safety stop failed.
+2. Test contact selection.
+   - Verify exact button/contact-block model and approved contact semantics before assigning NO/NC expectations.
+   - Wrong contact pair or orientation can invert the state, but the reported pattern alone does not prove it.
+3. Test connector cavity and terminal mapping.
+   - Preserve keyed orientation, manufacturer cavity marks, mating-face versus wire-side view, terminal insertion, retention, endpoints, and pin definitions.
+   - Connector fit, wire color, or copied label is not identity proof.
+4. Test both safety channels.
+   - Check channel 1/2 for swap, cross-connect, common short, wrong safety input, wire break, and discrepancy detection.
+   - A machine may stop while losing required short, break, or channel-discrepancy diagnostics.
+5. Test harness integrity.
+   - Isolate poor crimp, open/intermittent conductor, insulation fault, short, and connector retention under safe controlled conditions.
+6. Test the safety controller and reset chain.
+   - Verify input mode, discrepancy timing, reset, EDM, STO/contactor, restart interlock, and power-cycle behavior.
+7. Test auxiliary DI/RCS mapping.
+   - Trace any auxiliary contact or standard DI through controller/NXP9352/CAN mapping, polarity, and RCS interpretation only after the physical safety chain is measured.
+8. Test the device.
+   - Retain welded/damaged contact, incompatible block, or mechanical latch/reset failure until isolated.
+9. Test design/change control.
+   - Diff copied source/target drawings and reconcile approved design, harness/BOM, physical build, work instruction, fixture, WIP, inventory, and field units.
 
 ### Evidence
 
-- Harness drawing and connector pinout before/after correction.
-- Photos of emergency-stop button terminals, mating connector, and re-crimped terminal positions.
-- Continuity or voltage readings for pressed and released states at the button, connector, and controller DI.
-- RCS/NXP9352 DI readback or alarm screenshots showing pressed -> alarm and released -> normal after repair.
-- Old drawing source and diff proving which copied pin definition was wrong.
+- Approved safety specification/risk assessment, schematic, harness drawing, connector pinout, old/new diff, BOM, and work instruction.
+- Original button/contact-block, connector, terminal, crimp, cavity, orientation, and as-built photos.
+- Per-channel continuity/insulation/voltage matrix from button through each connector to safety input and any auxiliary diagnostic branch.
+- Safety relay/PLC channel, discrepancy, reset, EDM, STO/contactor, restart-inhibit, and fault-detection records.
+- Controller DI, NXP9352/CAN mapping, and synchronized RCS alarm evidence where that auxiliary path exists.
+- Exact rework record and repeated post-change tests for press, latch, reset, restart, wire break, short/cross-short, channel discrepancy, power cycle, and correct RCS indication.
+- Affected drawing revision, harness lot, unit serials, WIP/inventory, and field containment evidence.
 
 ### Exclusions
 
-- Do not diagnose RCS emergency-stop software logic until button contact and harness pinout are measured.
-- Do not merge with stale IO-table cases unless the evidence is nonexistent point definition or copied IO table residue.
-- Do not treat this as a failed emergency-stop button until NO/NC contact usage and connector pin positions are checked.
-- Do not close the case without live pressed/released retest at both controller DI and RCS alarm layers.
+- Do not call connector pinout reversal confirmed from the RCS symptom or source narrative.
+- Do not equate no RCS alarm with failed safe stop, or successful stopping with correct channel diagnostics/RCS indication.
+- Do not assume generic normally-closed semantics without the approved design and exact contact block.
+- Do not merge with copied IO-table residue unless approved/physical point inventory and controller-effective mapping support that branch.
+- Do not replace the button before contact, connector, harness, and safety-input isolation.
+- Do not call re-crimp, drawing correction, or prevention text a deployed and safety-validated fix.
 
 ### Examples
 
-- `m135-pt-0169`: pressing the emergency-stop button produced no RCS emergency-stop alarm, while releasing/resetting the button caused continuous emergency-stop reporting. Source analysis found an abnormal feeder emergency-stop button harness mating connector, then a harness drawing error, and corrected it by re-crimping the terminal connector.
+- `m135-pt-0169`: confirmed only as a revision-130 source record reporting pressed/no-RCS-alarm and released/continuous-RCS-emergency-stop behavior. The same body claims connector abnormality, drawing error, and terminal re-crimp; this heading does not confirm those claims or the actual safety response.
 
-- `m135-pt-0169`: missing harness drawings, connector photos, pin numbers, continuity measurements, DI readback, RCS screenshots, and post-recrimp retest logs.
+- `m135-pt-0169`: actual safe-stop behavior, channel states, exact pin/contact defect, drawing/as-built diff, rework implementation, affected scope, and post-rework safety validation remain unknown.
 
-## IO Definition Table Retains Stale Emergency/Pause Signals
+## Copied IO Definition Retains Nonexistent Site Points
 
 Knowledge file: `docs/m135/knowledge/io-definition-table-stale-emergency-pause-signals.md`
 
 ### First Checks
 
-- Confirmed branch: logical IO definition mismatch before hardware fault.
-  - Case `m135-pt-0168` source says the physical site has no matching abnormal-point emergency-stop/pause buttons.
-  - The reviewed screenshot of `M135_IO地址变量表_V01.xlsx` still maps DI01-DI04 under `ALL_CAN-4`, `1#9352 BUS-2`, CAN-ID `1` to `暂停（黄）NO反馈` and `急停（红）NO反馈` for abnormal slot and feeder entries.
-- Confirmed branch: copied project table residue.
-  - Source analysis says the M135 IO definition table was created from another project's IO definition table copy.
-  - The stale abnormal-slot emergency-stop/pause signals were missed during editing.
-- Likely branch: stale IO definitions create nonexistent safety/pause points in the system model.
-  - The system may display or expect IO points that cannot exist physically.
-  - Troubleshooting can be misdirected toward wiring or NXP9352 hardware if the definition table is not checked first.
-- Blocked branch: runtime effect.
-  - No original `.xlsx`, upload log, controller import log, DI readback, or post-upload retest is available, so the case cannot prove whether this caused runtime alarms, UI-only mismatch, or upload validation failure.
+1. **Artifact identity and revision**
+   - Establish project, approved baseline, workbook hash/revision, author/reviewer,
+     target controller/node, bus, CAN-ID, import generation, and deployed version.
+2. **Approved physical design**
+   - Determine required safety inputs, pause inputs, sensors, indicators, spares,
+     and future-reserved points from approved drawings, BOM, safety design, and IO list.
+3. **Actual physical site**
+   - Inventory buttons, contacts, harnesses, cabinet labels, controller channels,
+     and wiring. Classify each point as installed, absent, spare, reserved, or mislabeled.
+4. **Workbook provenance and row diff**
+   - Compare the target workbook with both the approved blank template and the
+     source-project table. Mark inherited, modified, missing, duplicated, and
+     target-specific rows.
+5. **Logical mapping**
+   - Validate location, node, bus, CAN-ID, channel, input/output direction,
+     function, NO/NC/feedback semantics, monitoring area, remark, and termination.
+6. **Import and effective-state boundary**
+   - Prove parse/schema validation precedes activation. Record upload target,
+     result, checksum, effective version, controller readback, and rollback point.
+7. **Runtime effect**
+   - Correlate effective mapping with live IO, alarms, UI objects, safety behavior,
+     restart persistence, and event logs. A stale draft row may never have been deployed.
+8. **Physical-defect neighbor**
+   - If an approved point exists but pressed/released behavior is wrong, inspect
+     contact mode, connector pinout, terminal crimp, wiring, and controller input.
 
 ### Evidence
 
-- Original IO definition `.xlsx` and diff against the standard blank template.
-- Physical IO point inventory or现场点位复核表 for M135.
-- NXP9352 upload/import logs and controller DI mapping after upload.
-- Before/after IO table and post-upload retest confirming nonexistent emergency/pause points are removed.
+- Original workbook, full sheet/row inventory, file hash, formulas/validation,
+  revision history, author/reviewer, and approved baseline.
+- Approved project drawing, BOM, safety design, IO point list, cabinet labels,
+  and signed physical point survey.
+- Source-project workbook, standard blank template, and deterministic row diff.
+- NXP9352/controller import request, parser/schema result, response, target,
+  checksum, effective version, and mapping readback.
+- Live input/output states and alarm/UI behavior for suspect rows and valid controls.
+- Corrected workbook, reviewed diff, deployment record, restart test, recurrence
+  window, and rollback result.
 
 ### Exclusions
 
-- Do not start with wiring repair or NXP9352 hardware replacement until the IO definition table is compared with the physical point inventory.
-- Do not trust project-copied IO tables without searching for stale site-specific rows, CAN-ID/channel residues, and device remarks.
-- Do not treat a screenshot-only table as full version proof; request the original `.xlsx` and upload logs for release-quality closure.
-- Exclude physical button absence only with现场点位复核; exclude logical table residue only after a clean blank-template rebuild and controller import verification.
+- Do not call every neighboring IO row stale when only one point group is named.
+- Do not mark another CAN-ID or indicator-output table erroneous because it is
+  adjacent to suspect inputs.
+- Do not infer physical absence from a spreadsheet screenshot.
+- Do not infer copy provenance from a screenshot without source-table history or diff.
+- `需重新制作并上传` is not proof that rebuild, upload, readback, or correction occurred.
+- Do not replace a controller, repair wiring, or change software polarity before
+  logical and physical mappings are reconciled.
+- Do not remove safety points without approved design and fail-safe semantics.
+- Pressed/released inversion belongs to contact/pinout/wiring diagnosis unless
+  nonexistent logical definitions or copied-table residue are also proven.
+- RCS JSON upload and derived-grid corruption require active JSON/DB mutation evidence.
+- LED firmware/programming mismatch requires state, version, and flash evidence.
 
 ### Examples
 
-- `m135-pt-0168`: M135 IO table contains abnormal-slot pause/emergency-stop definitions, while the source says the library body has no corresponding physical abnormal-point buttons. Source analysis attributes the problem to copying another project's IO definition table and missing stale emergency/pause rows.
+- A screenshot-level example can directly show one node's CAN-ID and visible
+  DI rows for abnormal-point pause/emergency signals beside feeder inputs, plus
+  a second node's indicator outputs. This confirms displayed definitions only;
+  it does not prove which rows are stale or deployed.
 
-- `m135-pt-0168`: original `.xlsx`, NXP9352 upload log, controller DI mapping readback, and post-upload retest are missing, so runtime impact remains unproven.
+- When the source says abnormal-point rows came from another project but only a
+  screenshot exists, keep physical absence, provenance, deployment, runtime
+  impact, correction, and closure unconfirmed until the required artifacts exist.
 
-## RCS Config Upload Invalid JSON And DB Corruption
+## RCS Config Import Non-Atomic Failure And Derived Grid Inconsistency
 
 Knowledge file: `docs/m135/knowledge/rcs-config-upload-invalid-json-db-corruption.md`
 
 ### First Checks
 
-1. Confirm the uploaded file.
-   - Parse the uploaded JSON with a strict parser before relying on UI validation.
-   - Search for trailing commas, missing `positionMap`, missing `sites`, invalid array/object shape, and schema mismatches.
-2. Confirm whether upload mutated active state before full validation.
-   - Inspect code order around upload: parse/schema validation, backup, active-file write, DB cleanup, and DB rebuild.
-   - If the active file is copied before `JSON.parse` or schema validation, an invalid file can corrupt runtime state even when the API returns an error.
-3. Confirm runtime corruption.
-   - Check whether `rcs_config.json` is empty or invalid after the failed upload.
-   - Check startup logs for `local rcs_config is empty`, `GridModel.init`, and `Cannot read properties of undefined (reading 'version')`.
-4. Confirm derived DB state.
-   - If a valid config restores access but the overview is wrong, inspect derived grid/layout tables before assuming frontend rendering fault.
-   - Deleting `sort_sys/grid` can be recovery evidence, but it is not the validation strategy.
-5. Fix import as a transaction.
-   - Parse and schema-validate uploaded content before replacing active config.
-   - Keep old config until the new config is valid.
-   - Roll back active file and DB changes on any failure.
-   - Rebuild derived DB state only after a valid config object is committed.
+1. Freeze the chronology and version identity.
+   - Record installed package/commit, running process start time and version, upload request IDs, restart, correct import, DB recovery, and UI recovery.
+   - An update without restart creates a separate version-activation branch; a code screenshot or later commit is not running-version proof.
+2. Validate the immutable upload input.
+   - Strict-parse the staging file, then validate schema and semantic invariants such as `positionMap`, `sites`, references, IDs, and ranges.
+   - In `m135-pt-0164`, the original JSON has trailing commas before the closing `walls` and `sites` arrays and fails strict parsing at line 62 column 5.
+3. Separate every state layer.
+   - Capture staging bytes, active-file bytes/hash, backup, parsed object, in-memory/local config, derived DB version, and UI projection independently.
+   - `local rcs_config is empty` is an application result; it does not prove a zero-byte file.
+4. Inspect mutation order and rollback.
+   - Validation must finish before active-path replacement or derived-state cleanup.
+   - The supplied 0164 code window backs up and copies to the active path before `JSON.parse`; caller-side shape checks occur later. This is a non-atomic pattern, but the screenshot does not identify the deployed build.
+5. Reconcile derived grid state.
+   - If valid config restores access but the overview is wrong, compare config version/provenance with `sort_sys/grid` and UI/API readback.
+   - Recovery after deleting grid records suggests regeneration involvement, not that the DB was the initiating root cause.
+6. Test retries, concurrency, and crash boundaries.
+   - Serialize or version-gate imports, make retries idempotent, and ensure a failure cannot publish a mixed file/DB/in-memory version.
 
 ### Evidence
 
-- Uploaded config file and strict JSON parse result.
-- Active `rcs_config.json` before upload, after failed upload, and after correct upload.
-- Backend logs around `POST /api/system/upload-config`, restart, and RCS init.
-- Code path for upload, including order of backup, copy/write, parse, schema validation, cleanup, and DB rebuild.
-- DB dump or query for `sort_sys/grid` or equivalent derived grid/layout collections before and after recovery.
-- Fix commit/diff and regression test proving invalid input does not mutate active config or DB state.
+- Exact uploaded file, strict parse result, schema/semantic validator output, request ID, and upload response.
+- Staging, active, and backup config paths, byte lengths, SHA-256 values, timestamps, permissions, and contents before/after each transition.
+- Running process start time, package/build identity, branch/commit, API version, and source line corresponding to the deployed handler.
+- Full logs spanning update, upload, parse, file/DB mutation, exception, rollback, restart, correct upload, grid recovery, and UI readback.
+- `sort_sys/grid` or equivalent derived-record queries/dumps with config version/provenance before and after import/recovery.
+- Fix commit diff, deployed artifact identity, post-restart readback, and failure-matrix regression results.
 
 ### Exclusions
 
-- Do not blame frontend overview rendering until active config and derived grid DB state are proven valid.
-- Do not treat upload API error as proof that no state changed; inspect active config and DB.
-- Do not delete DB records before preserving the corrupted config and DB evidence needed for root-cause analysis.
-- Do not accept lenient JSON behavior if production uses strict `JSON.parse`.
-- Do not close as "operator uploaded wrong file" without proving upload failure is atomic and rollbacks active state.
+- Do not equate `local rcs_config is empty` with a zero-byte `rcs_config.json`.
+- Do not claim the displayed code was running without package/process/commit identity.
+- Do not call `sort_sys/grid` the root cause merely because deleting it preceded recovery.
+- Do not treat DB deletion, a successful page load, or an API error as proof of atomicity or closure.
+- Do not count byte-identical uploaded JSON attachments as independent corroboration.
+- Do not close as operator error; invalid input must not mutate active state.
+- Do not blame frontend rendering until active config, in-memory config, derived DB, and API projection are version-coherent.
+- Do not treat commit `6271140` as verified fix without diff, deployment/readback, and regression proof.
 
 ### Examples
 
-- `m135-pt-0164`: two local config JSON attachments fail strict JSON parsing because of trailing commas. Source says the UI reported upload error, but the wrong file was written to the central controller and `rcs_config.json` became empty. Startup screenshot shows `GridModel.init` failing with `Cannot read properties of undefined (reading 'version')`. Upload screenshot shows `UPLOAD_CONFIG_ERROR` and `Unexpected token '}' ... is not valid JSON`. Code screenshot shows backup/copy before `JSON.parse`, exposing a state-mutation-before-validation failure. Deleting `sort_sys/grid` restored the UI, and source says commit `6271140` fixed the bug.
+- `m135-pt-0164`: the two source-visible JSON attachments are byte-identical and strict-invalid because of two trailing commas. A startup screenshot shows `GridModel.init` reading undefined `version`; a later UI screenshot shows a reachable but wrong overview. A code screenshot contains backup and active copy before strict parse, while shape checks occur after the call. A next-day screenshot shows two `UPLOAD_CONFIG_ERROR` parse failures followed by application-level empty-config warnings. These observations support the transactional-import diagnosis and its evidence-preservation checks.
 
-- `m135-pt-0164`: the exact fix diff for `6271140`, full backend logs, active/backup file contents after failure, and before/after `sort_sys/grid` dumps are not local. The durable conclusion is the transactional config-import fault pattern, not a fully audited code-level patch.
+- `m135-pt-0164`: the source says the active file became empty, deleting `sort_sys/grid` restored the UI, and commit `6271140` fixed the defect. Active/backup bytes, DB before/after state, full logs, deployed code identity, commit diff, rollback, and regression are absent. Keep exact file-emptying, DB causality, and fix closure unconfirmed.
+- The June 15 startup/UI captures and June 16 upload/restart capture lack a complete shared chronology; treat June 16 as a possible reproduction until linked by source evidence.

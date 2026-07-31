@@ -35,9 +35,13 @@
   - At `2026-05-05T16:30:01Z`, A3778 fails future-state check: `CoordY` expected `102000`, actual `103721.218750`.
   - At `2026-05-05T16:30:01Z`, A3778 reports `COMPLETE_FAILURE` for `DIFF402_ERROR#MOVER_MOTOR#DM code lost` plus `FUTURE_STATE_NOT_MATCH#CoordY`; the following spin command is cancelled.
   - A Wormhole screenshot at `2026-05-06T00:29:58+0800` shows `lan1: Link is Down` and `br-lan: port 1(lan1) entered disabled state`, aligning the robot-local DM timeout with the NXP-Wormhole physical link branch.
+  - The `1.560s` `Trajectory_completed` line immediately before failure is the DM-loss braking/short-stop trajectory near `CoordY=103721`, not successful completion of the requested MOVE to `CoordY=102000`.
+  - Current revision `241` exposes a recovered whiteboard: its post-event photograph labels `J37A71AN`, `J37A75AN`, `J37A69AN`, and `J37A78AN` in one lineup. It supports final identity/geometry only.
+  - The 51.534-second monitoring video was sampled every five seconds and every 0.5 seconds from local `00:30:26-00:30:31`; no labeled or unambiguous collision is visible, so it cannot confirm or refute the source-reported `00:30:28` A3769/A3778 impact.
 - Confirmed branch: MQTT/control-plane visibility can lag the robot-side failure.
-  - In `test-floor-traffic-pt-0107`, A3778 logs `MQTT client disconnected -116` at `2026-05-05T16:30:06Z`, reconnects at `16:30:38Z`, then reports `Missing block(s)` and `NoRead status ongoing`.
-  - The command-status screenshot shows external `COMPLETE_FAILURE` visible at local `2026/5/6 00:30:39`, after robot-side failure at `00:30:01`.
+  - In `test-floor-traffic-pt-0107`, A3778 generates local `COMPLETE_FAILURE` at `16:30:01Z`, logs `MQTT client disconnected -116` at `16:30:06Z`, fails 19 reconnect attempts in the inspected window, and reconnects at `16:30:38Z`.
+  - The external status payload is timestamped `16:30:38.993Z` and RCS processes it at `16:30:39.022`; therefore the source statement that A3778 failed only after the local `00:30:28` impact conflates local terminal generation with upstream visibility. The attached robot log does not prove whether the first terminal payload reached the broker before disconnect.
+  - After reconnect, eight `Missing block(s)` warnings, eight `ENET_GetRxFrameSize return: 4001` errors, and heartbeat responses coexist with the same `NoRead` episode that began at uptime `545756189ms`. No matching recovery appears before the four-hour log ends at `985300` occurrences.
 - Likely branch: scheduler/traffic logic must be checked as the secondary safety layer.
   - The direct initiating fault is A3772 localization/link loss, but A3767 still received or continued a route into the occupied conflict area.
   - Determine whether scheduler knew A3772 was failed near `N3`, whether reservation/future-state occupancy was released incorrectly, and whether the blind spot/route segment had conflict protection.
@@ -47,6 +51,8 @@
   - These narrow samples do not establish a whole-site/AP outage and do not prove the robot-local camera Ethernet segment healthy.
   - This does not exclude DM camera local link failure on A3772 `lan1`.
 - Media boundary for this case: the local video is useful as 2F test-area scene/time evidence, but the source says the collision point is a monitoring blind spot. The recovered whiteboards show post-collision lineup and source-reported route geometry; neither proves dynamic order or scheduler state by itself.
+- Boundary rule for terminal timing: a robot-local `COMPLETE_FAILURE` line proves status generation, not broker/RCS delivery. Keep local sensor/motion failure, MQTT delivery/ack, upstream processing, scheduler occupancy, and physical contact on separate clocks.
+- Boundary rule for recovery: `Trajectory_completed`, `MQTT client connected!`, heartbeat response, and `Missing block(s)` each prove only their named layer. Require valid barcode coordinates plus a matching NoRead recovery and successful requested motion before calling localization recovered.
 
 ## Evidence Needed
 
@@ -55,6 +61,7 @@
 - A3767 command timeline and scheduler decision logs around `2026-04-08T17:59:37Z` to confirm when the route to `N3` was issued.
 - A3778 robot logs before first stop: `A3778-S55772`, DM/barcode, `lan1`, MQTT disconnect/reconnect, future-state, and command status.
 - A3769 command timeline and scheduler decision logs around local `2026-05-06 00:30:01` to `00:30:39` to confirm why it entered A3778's stopped/conflict area.
+- Broker ingress/QoS acknowledgement and RCS/RMS receipt timestamps for the A3778 terminal payload generated locally at `16:30:01Z`.
 - RCS/RMS/SAS reservation state for `N1`, `N2`, `N3`, and the relevant corridor before and after A3772 failure.
 - Full camera coverage of the blind spot if physical collision sequence matters; recovered whiteboards provide only post-collision layout and a source-authored route sketch.
 - Hardware swap results: DM camera cable, camera, Wormhole board, switch port, and whether the fault follows the robot or component.
@@ -81,6 +88,7 @@
   - `assets/test-floor-traffic-pt-0107/004-image-9ee980e47f4f.png`
   - `assets/test-floor-traffic-pt-0107/005-image-1e8a3ce431a0.png`
   - `assets/test-floor-traffic-pt-0107/006-image-5e6be3e5b2a6.png`
+  - `assets/test-floor-traffic-pt-0107/009-whiteboard-collision-position.png`
 - Search terms:
   - `DM code lost`, `DM LOST`, `FUTURE_STATE_NOT_MATCH`, `CoordY`, `robotCommandLabel`, `COMPLETE_FAILURE`, `A3772-S44142`, `A3767-S46169`, `A3778-S55772`, `A3769`, `gvsp poll timeout`, `gvcp poll timeout`, `MQTT client disconnected -116`, `Missing block(s)`, `NoRead status ongoing`, `lan1`, `Link is Down`, `Link is Up`, `N1`, `N3`
 
@@ -99,19 +107,21 @@
 - Do not use successful ping to robot IPs to exclude DM camera link loss; inspect robot-local `lan1`, barcode heartbeat, GVSP/GVCP, and DM read logs.
 - Do not blame scheduler first if robot logs show `DM LOST` and `FUTURE_STATE_NOT_MATCH` before the collision; scheduler is the secondary collision-prevention branch.
 - Do not treat `MQTT client connected!` after recovery as proof the movement was safe; compare failure time, reconnect time, and command-status publish time.
-- Do not treat `Missing block(s)` after reconnect as root cause by itself; it is usually recovery/stale stream evidence after local link loss.
+- Do not treat `Missing block(s)`, heartbeat response, or MQTT reconnect as camera/localization recovery. In pt-0107, the same NoRead episode persists to the end of the attached log despite all three signals.
+- Do not treat a local `COMPLETE_FAILURE` as proof the broker or scheduler saw it at that time; require publish/QoS acknowledgement and broker/RCS timestamps.
+- Do not treat a short braking trajectory's `Trajectory_completed` as completion of the requested MOVE; compare its endpoint with the original target and future-state check.
 - Do not claim physical link root cause from one event alone; confirm with cable/camera/board swaps and whether lan1 flapping follows the component.
 - Do not use blind-spot video or post-collision whiteboards as proof of dynamic collision order; use robot and scheduler timelines, while media supports scene and geometry only.
 
 ## Confirmed Examples
 
 - `test-floor-traffic-pt-0008`: A3772 reports DM loss and future-state mismatch at `2026-04-08T17:59:36Z` to `17:59:37Z`; A3767 then collides with the stopped robot near `N3` according to the source analysis.
-- `test-floor-traffic-pt-0107`: A3778 reports `DM LOST` at `2026-05-05T16:29:59Z`, `FUTURE_STATE_NOT_MATCH#CoordY` and `COMPLETE_FAILURE` at `16:30:01Z`, MQTT disconnect at `16:30:06Z`, reconnect at `16:30:38Z`, then `Missing block(s)`/`NoRead` after reconnect. Source says A3769 hit A3778 during this stale/failure window.
+- `test-floor-traffic-pt-0107`: A3778 reports `DM LOST` at `2026-05-05T16:29:59Z`, short-stops and generates `FUTURE_STATE_NOT_MATCH#CoordY` / `COMPLETE_FAILURE` at `16:30:01Z`, disconnects MQTT at `16:30:06Z`, and reconnects at `16:30:38Z`; external status appears around `16:30:39Z`, while the same NoRead episode remains active to the `20:00:07Z` file end. Source says A3769 hit A3778 around `16:30:28Z`, but current video does not visibly confirm that impact.
 
 ## Unresolved Examples
 
 - `test-floor-traffic-pt-0008`: A3772 `lan1` continues to flap after DM camera cable swap, and A3778/A3772 Wormhole board swap was planned. Final component-level root cause is not confirmed in the visible case.
-- `test-floor-traffic-pt-0107`: final component-level cause of A3778 `lan1` down is not confirmed; scheduler/RCS logs for A3769 are still needed to prove the secondary collision-prevention failure.
+- `test-floor-traffic-pt-0107`: final component-level cause of A3778 `lan1` down is not confirmed; broker-delivery proof and scheduler/RCS logs for A3769 are still needed to explain delayed visibility and prove the secondary collision-prevention failure; no valid localization recovery or loaded acceptance is present.
 
 ## Specialist Routing
 

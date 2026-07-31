@@ -40,6 +40,12 @@ runtime_knowledge: `component-test/knowledge/motor-drive-emergency-stop.md`
    - Treat it as a separate power/reset branch, not proof that the later E-stop immediately rebooted the controller.
 6. Check regenerative energy independently.
    - pt-0077 source attributes its alarm to descending-load back EMF/DC-bus voltage above threshold and records `90V` without versus `82V` with a protection module.
+   - Treat both voltages as source-reported values until probe location, instrument bandwidth, grounding, scaling, waveform, peak duration, and repeated identical-condition runs are available.
+   - An 8V reduction is about 8.9%, but it does not establish safe margin: the source says the overvoltage warning remained and gives no drive limit, alarm threshold, insulation limit, clamp behavior, or module rating.
+   - Identify the protection device before naming it a brake resistor, chopper, clamp, capacitor, or suppressor. Verify connection node, polarity/isolation, pulse-energy and peak-power rating, clamp voltage, duty cycle, thermal rise, fuse/protection coordination, mounting/retention, creepage, failure mode, and effect on the safety chain.
+   - Separate energy absorption from stop/hold sequencing. Align E-stop input, STO/enable, quick-stop/controlword, commanded/actual speed, DC-link voltage/current, brake command, coil current and mechanical engagement.
+   - Do not raise an overvoltage threshold merely to remove the warning; prove the physical peak, component margin and stopping behavior remain acceptable under vendor-approved settings.
+   - The reported 4cm travel is a safety metric. Compare calibrated travel and stop time against a risk-assessed clearance envelope; a supplier statement that some slide is normal is not acceptance evidence.
    - pt-0079 does not prove a calibrated WECON overvoltage alarm or DC-bus peak. Do not import the pt-0077 cause solely because both cases involve descending E-stop.
 
 ## Evidence Needed
@@ -51,6 +57,8 @@ runtime_knowledge: `component-test/knowledge/motor-drive-emergency-stop.md`
 - NXP event window plus SDO client transaction/callback traces and expected statusword condition.
 - Node-4 wiring/connector/termination checks under motion and a controlled node/drive swap if permitted.
 - For regenerative cases, protection-module rating, wiring, clamp/dissipation data, alarm threshold, and repeated waveform captures.
+- For regenerative cases, preserve identical load, start height, direction, speed, acceleration/deceleration, supply voltage, trigger point, ambient/temperature, instrument/probe setup, and firmware/parameter export for each A/B run.
+- Calibrated stop time/distance, minimum clearance, risk-assessed acceptance limit, brake command/coil/engagement timing, and repeated worst-case loaded results.
 
 ## Logs And Files To Inspect
 
@@ -68,6 +76,8 @@ runtime_knowledge: `component-test/knowledge/motor-drive-emergency-stop.md`
 - Mechanical brake/holding torque margin insufficient for loaded descent.
 - Separate ARM-node quick-stop/EMCY behavior during whole-machine E-stop.
 - In regenerative cases, DC-bus energy above drive/protection limits.
+- Measurement-path error or non-equivalent A/B runs can make apparent peak reduction non-causal; validate the measurement chain before sizing or declaring margin.
+- Protection device may be electrically effective but unsuitable because of pulse-energy, thermal, insulation, mounting, retention, or safe-failure limitations.
 
 ## Exclusion Checks
 
@@ -84,16 +94,21 @@ runtime_knowledge: `component-test/knowledge/motor-drive-emergency-stop.md`
 - Do not associate a reset with an event unless timestamps place it in that event sequence.
 - Firmware/config files prove contents, not installation; require runtime version evidence.
 - Do not import the pt-0077 overvoltage cause into pt-0079 without calibrated WECON alarm/voltage evidence.
+- Do not call `82V` controlled or safe from the source statement alone; the source also says the warning remains and provides no rating or repeated waveform.
+- Do not treat `90V -> 82V` as a fix. It is a source-reported reduction without same-condition proof, waveform duration, or final loaded closure.
+- Do not infer the protection-module topology from its name, and do not reinterpret it as a braking resistor without exact part/wiring data.
+- Do not raise alarm thresholds to hide the symptom without proving drive/component margin and the physical safe-stop envelope.
+- Do not accept the reported 4cm travel as normal solely from a supplier statement; compare it with a documented hazard-clearance and stopping-distance limit.
 
 ## Confirmed Examples
 
-- `component-test-pt-0077`: source-reported regenerative overvoltage during 30KG descending E-stop, about 4cm slide, and `90V` versus `82V` comparison with a protection module. Final loaded closure remains absent.
+- `component-test-pt-0077`: revision 303 source reports 30KG descending E-stop overvoltage, about 4cm slide, and `90V` versus `82V` with a protection module. The source contains no media/log assets, asks for comparison evidence, says the warning remains, and gives no module/drive/measurement specification; only the bounded investigation pattern is confirmed.
 - `component-test-pt-0079`: current Feishu revision 673 and all 27 visible evidence items were reviewed. Baseline drive settings and speed plot confirm unsafe behavior; four NXP/CAN pairs reproduce the same node-specific shutdown sequence.
 - `component-test-pt-0079`: all four CAN captures show continuous bus operation, immediate SDO download responses from FOOT nodes 1-3, no matching shutdown response from FOOT_RIGHT node 4, and ARM-node 5/6 EMCY `0x3121`.
 
 ## Unresolved Examples
 
-- `component-test-pt-0077`: exact drive thresholds, protection-module sizing, raw waveforms, and repeated loaded post-fix result remain missing.
+- `component-test-pt-0077`: exact drive/motor/brake/module identity and ratings, measurement method, A/B condition equivalence, E-stop/STO/brake timing, waveform, parameter change, calibrated stop-distance acceptance, final mounting, and repeated loaded post-change result remain missing.
 - `component-test-pt-0079`: cause of node-4 SDO no-response and the application timeouts despite node 1-3 SDO responses remains unresolved.
 - `component-test-pt-0079`: no synchronized trigger/motion video, official parameter semantics for the exact firmware, or repeated 30KG post-change safety result exists.
 
@@ -102,10 +117,12 @@ runtime_knowledge: `component-test/knowledge/motor-drive-emergency-stop.md`
 - Root cause is not confirmed. The operationally sufficient conclusion is that the original loaded E-stop behavior is unsafe and remains unclosed.
 - `Pn00A=3000` is the strongest empty-load parameter lead, while node-4 SDO no-response and NXP timeout handling are independently confirmed abnormal branches. Current evidence cannot rank one as the initiating cause.
 - Final closure requires a synchronized, repeated 30KG test with the actual parameter/firmware export and aligned drive/CAN/application traces.
+- For pt-0077 specifically, `82V` plus a remaining warning is not closure. Final acceptance also requires a qualified protection-device installation, calibrated safe stopping distance, and repeated worst-case electrical/thermal tests.
 
 ## Specialist Routing
 
+- `hardware`: DC-link measurement, regenerative-energy path, drive/module ratings, protection topology, thermal/insulation/mounting and electromagnetic-brake electrical timing.
+- `mantis-handling`: vertical load, brake/holding margin, lower-limit clearance, calibrated stop distance and loaded retest.
+- `embedded-software`: E-stop/STO/enable/quick-stop sequence, SDO callback/state handling, timeout ownership, reset alignment and firmware/runtime version.
 - `can-bus`: SocketCAN decode, SDO request/response, heartbeat, EMCY, node-4 isolation.
-- `embedded-software`: SDO callback/state handling, timeout ownership, reset alignment, firmware/runtime version.
-- `mantis-handling`: vertical load, brake/holding margin, lower-limit clearance, loaded retest.
 - `vision-media`: synchronized E-stop/motion review and drive plot evidence boundaries.

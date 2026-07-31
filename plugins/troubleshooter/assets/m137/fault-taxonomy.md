@@ -7,7 +7,7 @@
 - Primary specialists: `scheduler-traffic`, `embedded-software`
 - Secondary specialists: `vision-media`
 - Runtime knowledge: `m137/knowledge/shuttle-mode-shutdown-disabled-grids-load-complete-state-gate.md`
-- Pattern: in M137 shuttle/test-robot mode, shutdown waits for all robots to become `到达站点`. If the affected robots are on disabled-grid layers, they can remain in `装货完成` with no active task and never satisfy the shutdown gate. During shutdown, only in test robot mode, no-task robots in `装货完成` may need to be treated as `到达站点`; verify disabled layers, task table, and robot state before diagnosing power or motion hardware.
+- Pattern: M137 shutdown can fail to converge when the coordinator requires `到达站点`, grid filtering leaves no legal shutdown target, or a test-mode robot remains represented as `装货完成`. Reconstruct each robot's target eligibility, physical pose, task/command ownership, mode, state contract, and blocker reason. Treat `装货完成` as shutdown-equivalent only under a fresh, generation-scoped, idle and physically safe predicate; do not mutate operational state from one status field or read the UI `0/2` supply count as robot-arrival progress.
 
 ## `omnisort.m137.allcandm_center_offset_default_after_mainboard_replacement`
 
@@ -16,7 +16,7 @@
 - Primary specialists: `robot-motion`, `vision-media`
 - Secondary specialists: `scheduler-traffic`, `embedded-software`, `can-bus`
 - Runtime knowledge: `m137/knowledge/allcandm-center-offset-default-after-mainboard-replacement.md`
-- Pattern: after mainboard replacement, ALLCAN-DM center-offset config returns to default; during station forced discharge the robot can scan poorly, oscillate after arrival, move slightly sideways, and misalign with the lift module. Restore calibrated center offset, for this case `10` pixels, before treating it as lift mechanical alignment or generic CAN failure.
+- Pattern: after mainboard replacement, the source reports that ALLCAN-DM center-offset config returned to default; during station forced discharge the robot then scanned poorly, corrected after arrival, and misaligned with the lift module. Verify the project baseline plus stored/effective runtime value and DM decode before mechanical changes. `10` pixels is the source-reported M137 remedy, not a universal product setting; the current video does not independently prove robot-only oscillation.
 
 ## `omnisort.m137.safety_light_curtain_recovery_task_state_not_cleared`
 
@@ -25,4 +25,4 @@
 - Primary specialists: `scheduler-traffic`, `embedded-software`
 - Secondary specialists: `vision-media`
 - Runtime knowledge: `m137/knowledge/safety-light-curtain-recovery-task-state-not-cleared.md`
-- Pattern: when a package at the lift module triggers `安全光栅` / safety-light-curtain recovery, do not reuse feeder-section "lift can continue" assumptions. If the lift module cannot run, clear robot current task, package info, and grid-task state during recovery; otherwise robots remain occupied, feeder assignment starves, and the system may require restart.
+- Pattern: when a parcel at the lift module triggers `安全光栅` / safety-light-curtain recovery, keep alarm acknowledgement, physical obstruction, lift readiness, parcel disposition, and logical ownership separate. Choose a generation-scoped resume or abort path; never blindly clear state. An abort must safely reconcile robot task, parcel owner, grid reservation, station/lift state, and pending scheduler work atomically or idempotently before releasing resources. Stale ownership can starve feeder assignment, while restart success and `已验证通过` do not prove causal closure.

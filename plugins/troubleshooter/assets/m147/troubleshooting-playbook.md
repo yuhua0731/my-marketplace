@@ -13,7 +13,8 @@ Use this as the human-readable entrypoint before specialist routing.
 
 ## Route Order
 
-- Reboot, shutdown, charging, low voltage: embedded-software first, then can-bus/scheduler/network.
+- Reboot, shutdown, or low voltage without a charger context: embedded-software first, then direct power/CAN/network evidence.
+- Robot stationary at a charging coordinate while battery falls: hardware contact/power and embedded telemetry first, then vision-media; scheduler and boost/CAN remain evidence-conditional.
 - Shutdown blocked after robot lock/manual lock: scheduler-traffic first, then embedded state-machine only if logs show command/state failure.
 - DM code loss, deviation, angle, collision precursor: robot-motion first, then embedded/can-bus/media.
 - Disconnect, AP, MQTT, Kafka, RVS, site-wide service symptoms: network-infra first.
@@ -23,81 +24,105 @@ Use this as the human-readable entrypoint before specialist routing.
 - Robot ALLCAN-LED or body state lights stuck on initialization color: embedded-software first, then can-bus/media if state-frame or visual evidence exists.
 - WLED/HLED/light strip, workstation sensor/display/operator station: workstation; do not classify as Ant only because an Ant was nearby.
 
-## Concave Parcel Multi-Parcel Detection
+## Single-Parcel Multi-Parcel Alarm: Geometry, Sensor Edges, And Belt-Speed Chain
 
 Knowledge file: `docs/m147/knowledge/concave-parcel-multi-parcel.md`
 
 ### First Checks
 
-- Confirmed branch: product geometry can mimic multi-parcel evidence.
-  - In `m147-pt-0147`, the source says a concave parcel entered station 2 lift at `15:45:25` and reported conveyor multi-parcel.
-  - The source also says the upper-car light curtain triggered only once.
-  - Downloaded video thumbnail shows a long carton with a concave/damaged edge profile, not an obvious second parcel.
-- Likely branch: detection window or downstream sensor pair interprets the concavity as two objects.
-  - Check whether multi-parcel logic uses multiple light curtains, duration gaps, height profile, or lift entry timing.
-- Blocked branch: full video timeline and sensor logs.
-  - Videos are downloaded, but no matching IO/sensor timestamp log is present in the case.
+1. Correlate one event.
+   - Align station, timestamp, package ID, camera creation time, popup, raw controller/package logs, configuration revision, and recovery action.
+2. Establish physical item count.
+   - Review complete camera coverage for a true second item, overlap, unseen item, one physical item, and stale tracked-item state.
+3. Trace the sensor and alarm chain.
+   - Identify upstream, lift-entry, and multi-parcel channels; capture raw edges, polarity, mapping, debounce/window, blind zones, contamination/alignment/wiring, and the exact alarm predicate.
+   - A lamp color is not a named IO edge.
+4. Trace transport speed and length estimation.
+   - Follow `command/duration -> coefficient -> effective config -> motor RPM -> reducer -> roller/effective radius -> belt speed -> parcel displacement -> measured length/sensor window -> alarm decision`.
+   - Distinguish belt stop, parcel stop, slip, sensor termination, and state-machine termination.
+5. Test parcel geometry as a variable.
+   - Record calibrated dimensions, mass, support, concavity depth/profile, surface, skew, orientation, human contact, and approved envelope.
+   - Repeat the same parcel in controlled orientations and compare normal/minimum known-good parcels.
+6. Inspect package state and duplicate logic.
+   - Check package identity, occupancy lifecycle, state transitions, timeouts, stale cache, and duplicate/multi-parcel decision inputs.
+7. Prove or reject the cited M145 mechanism locally.
+   - Verify M147 mechanical revision, roller/reducer identity, command, effective coefficient/readback, aligned physical speeds, residual slip/load, and measured parcel displacement.
+8. Validate the correction.
+   - Record exact change and deployed identity; repeat deformed, rotated, normal, and minimum parcels while checking sensor edges, length, speed, transfer, overshoot/slip, and recurrence.
 
 ### Evidence
 
-- Full IO timeline for upper-car light curtain, lift-entry light curtain, multi-parcel sensor, and conveyor speed.
-- Parcel size, concavity direction, edge deformation, and orientation during entry.
-- Alarm timestamp and whether the same parcel repeats the alarm under rotated orientation.
-- Video frame sequence synchronized with sensor timestamps.
+- Raw feeder/lift/controller and package-tracking logs around `15:45:25`, package ID, alarm predicate, and complete pre/post state sequence.
+- Named sensor map and raw edge timeline for upstream, lift-entry, and multi-parcel channels; polarity, debounce/window, mapping, and synchronized video.
+- Calibrated parcel dimensions, mass, support, concavity profile, orientation, approved envelope, repeatability, rotated A/B, and known-good comparisons.
+- M147 command/duration, coefficient names/values/units/formulas, config source/precedence/revision, apply/reload and effective readback.
+- M147 motor RPM/current, reducer assignment, roller drawing/diameter/revision, repeated belt speed, slip/load/tension, parcel displacement, and measured length.
+- Exact correction, deployed build/config/mechanical identity, repeated post-fix tests, side effects, affected scope, and recurrence result.
 
 ### Exclusions
 
-- Exclude true two-parcel condition only if upstream and lift-entry sensor timelines both show one continuous object and video confirms one parcel.
-- Exclude pure software false alarm only after checking parcel orientation and sensor timing.
-- Exclude upstream light curtain as sole evidence; the multi-parcel decision may use a downstream sensor or duration heuristic.
+- Do not call concavity the root cause from the title and visible profile.
+- Do not infer one clean light-curtain pulse from an indicator color; require named raw IO.
+- Do not confirm M145's roller/coefficient mechanism on M147 from the citation alone.
+- Do not copy the M145 ratio or coefficient remedy without M147 hardware/configuration/speed evidence and acceptance limits.
+- Do not replace sensors before separating physical occupancy, channel mapping, transport, and package-state branches.
+- Do not route first to scheduler/site dispatch unless physical/sensor/transport evidence is valid and stale service-side duplicate state or post-recovery assignment remains.
+- Do not declare a true two-parcel event when reviewed media shows one item; retain unseen/stale-item uncertainty instead.
+- Do not treat parcel removal, UI recovery, a proposed change, or one successful run as verified closure.
 
 ### Examples
 
-- None. `m147-pt-0147` remains `needs-assets` because IO logs were not present.
+- `m147-pt-0147` confirms one visible deformed parcel and an exact station-2 `供包机多包` alarm at `2026-06-16 15:45:25`. It confirms the count/state contradiction and the need to separate item count, sensor edges, transport/length modeling, geometry, and package state.
 
-- `m147-pt-0147`: station 2 concave parcel caused multi-parcel alarm; source claims upper-car light curtain triggered once, but root cause needs IO timeline confirmation.
+- `m147-pt-0147` lacks raw IO/logs, calibrated parcel geometry, M147 command/configuration/mechanical/speed evidence, exact correction, and retest. Revision 83's M145 same-cause statement remains a cross-case hypothesis.
 
-## M147 Lift-entry Belt Coordinate Boundary Causes Package-not-found And Light-curtain Alarm
+## M147 Lift-entry Belt Coordinate Boundary And Package Ownership Divergence
 
 Knowledge file: `docs/m147/knowledge/lift-entry-belt-coordinate-boundary.md`
 
 ### First Checks
 
-1. Confirm this is a lift-entry/package-tracking boundary fault, not a simple light-curtain false trigger.
-   - UI screenshot shows the exact alarm `提升机移动时上车段光幕传感器触发` at `2026-06-18 10:10:13`.
-   - Source text says the upper-car light curtain did not false-trigger; it was stably triggered.
-2. Inspect package-tracking coordinates at the same timestamp.
-   - Local log screenshot shows `pack_num: 7, package not found on belt`.
-   - The same screenshot shows `belt_start: 2.042000`, `belt_end: 3.062000`, `package_length: 0.243600`, and `package_tail: 3.062833`.
-3. Compare configured belt end with package tail and upstream boundary configuration.
-   - Source analysis says the upper-car segment tail coordinate is `3.063`, while belt end coordinate is `3.062`.
-   - The package tail `3.062833` is just beyond `belt_end: 3.062000`, so the tracker can judge the package tail outside the belt even though the light curtain remains physically triggered.
-4. Separate configuration boundary mismatch from sensor hardware failure.
-   - If a package is physically at lift entry and light curtain is stably triggered, but package tracing says not found on belt, prioritize coordinate/config consistency.
-5. Confirm package discharge/clearance state.
-   - Source note says package 7 did not discharge correctly from the feeder (`7号包裹没有正确排出供包机`).
+1. Correlate the event before assigning cause.
+   - Align popup time, package ID, package-tracing failures, coordinate values, and loading-controller states.
+2. Separate real parcel occupancy from false light-curtain input.
+   - A physically present parcel can keep the curtain active while software tracking has already lost belt ownership.
+   - A false input has no corroborating object and requires IO-edge, alignment, contamination, or wiring checks.
+3. Inspect package ownership at the belt boundary.
+   - Compare `package_tail` with `belt_start` and `belt_end` in the same timestamp window.
+   - Record the signed delta. Here, `3.062833 - 3.062000 = 0.000833` coordinate units.
+4. Reconcile effective coordinate configuration.
+   - Compare segment head/tail, belt start/end, measurement/calibration points, package-length/offset inputs, lift handoff boundary, units, configuration revision, and runtime readback.
+5. Inspect boundary semantics and handoff ordering.
+   - Check inclusive/exclusive comparison, precision, rounding, tolerance, and ownership transfer across `LOADING_IDLE`, `LOADING_LIFT_MOVE`, and `LOADING_PACKAGE_INTO`.
+6. Check parcel motion and geometry.
+   - Verify incomplete discharge, slip, skew, measured length, tracking offset, physical retention, or a parcel held at the curtain.
+7. Close with an identified correction and retest.
+   - Repeat normal and near-end parcels through the same site and prove ownership persists until handoff completes.
 
 ### Evidence
 
-- Raw feeder/conveyor logs around `2026-06-18 10:10:12` to `10:10:14`, not only screenshots.
-- Running configuration values for upper-car segment tail coordinate, belt start/end, scan/measure points, and lift-entry handoff point.
-- IO timeline for upper-car light curtain and lift-entry sensors at the same timestamp.
-- Video/frame sequence showing package 7 entering the lift and whether it remains on the feeder belt.
-- Post-config-change retest with `pack_num` trace showing no `package not found on belt` and no `提升机移动时上车段光幕传感器触发` alarm.
+- Raw feeder/lift logs around the event, including configuration loading and complete pre/post state transitions.
+- Effective running coordinates, units, configuration revision, write/apply/reload result, and readback for segment, belt, measurement, and handoff boundaries.
+- Source/build identity or instrumentation showing inclusive/exclusive comparison, precision, rounding, and tolerance.
+- Upper-car light-curtain IO waveform or timestamped input-edge trace.
+- Video or frame sequence showing parcel position, geometry, discharge, and curtain occupancy.
+- Exact corrected value and a post-change normal/near-boundary retest.
 
 ### Exclusions
 
-- Do not diagnose light-curtain false trigger if source/video says the curtain is stably triggered by the parcel.
-- Do not replace the light-curtain sensor before comparing package tail and belt-end coordinates.
-- Do not route to concave-parcel multi-parcel unless evidence shows multiple detection windows or package geometry split; this case's key evidence is coordinate boundary mismatch.
-- Do not route to same-floor site dispatch unless robot/site reassignment logs appear; this case is feeder/lift-entry package tracking.
-- Do not close from UI popup alone; require coordinate/log evidence or a post-config-change retest.
+- Do not diagnose a pure light-curtain false trigger when the parcel is independently shown to occupy the curtain; without IO evidence, keep hardware truth bounded rather than calling it proven.
+- Do not replace or realign the sensor before comparing package tail, belt end, segment boundary, and effective runtime configuration.
+- Do not choose `3.063`, `3.062`, or a software tolerance as the repair without configuration semantics and a retest.
+- Do not make no-scan mode causal from one incident.
+- Do not route to concave/multiple-parcel handling without geometry or multi-object evidence.
+- Do not route to scheduler/site-dispatch recovery unless the unresolved symptom occurs after recovery as robot assignment or no-repick behavior.
+- Do not treat parcel removal and UI recovery as proof of root-cause elimination.
 
 ### Examples
 
-- `m147-pt-0145`: M147 Mini Pro site 2 parcel entered the lift at `2026-06-18 10:10:13` and UI reported `提升机移动时上车段光幕传感器触发`. Source analysis says upper-car segment tail coordinate `3.063` and belt end `3.062` are inconsistent. Local log screenshot shows `pack_num: 7, package not found on belt`, `belt_end: 3.062000`, and `package_tail: 3.062833`, supporting a coordinate-boundary mismatch rather than pure sensor false trigger.
+- `m147-pt-0145`: the UI records the lift-moving upper-car light-curtain alarm at `2026-06-18 10:10:13`; source text says the curtain was stably occupied; the same event window repeatedly reports package 7 not found on belt and shows `package_tail: 3.062833` beyond `belt_end: 3.062000`. This confirms the reusable physical-occupancy/software-ownership divergence and prioritizes coordinate-boundary diagnosis.
 
-- `m147-pt-0145`: local evidence lacks raw text logs, running config file, IO waveform/sensor timeline, video of package 7 entering the lift, exact corrected value, and post-fix retest.
+- `m147-pt-0145`: exact coordinate units, effective configuration, comparison semantics, light-curtain IO, physical parcel sequence, corrected field/value, and post-fix retest are absent. Coordinate mismatch is strongly supported, but the exact root cause and fix are not confirmed.
 
 ## Lift Error Force-discharge Recovery No Repick
 
@@ -105,42 +130,62 @@ Knowledge file: `docs/m147/knowledge/lift-error-force-discharge-recovery-no-repi
 
 ### First Checks
 
-1. Preserve the initial lift-entry fault.
-   - If logs show `package not found on belt`, `package_tail`, `belt_end`, or segment-tail mismatch, use `lift_entry_belt_coordinate_boundary` for the first alarm.
-   - If IO logs show true light-curtain blockage, inspect parcel position, sensor state, and lift motion timing.
-2. Freeze the two-site state before recovery.
-   - Record station 1 parcel, station 2 parcel, lift-module states, robot IDs, site missions, shuttle dispatch records, and parcel ownership.
-3. Inspect force-discharge recovery ordering.
-   - Recovery should clear the failed site without corrupting the other site's active mission or robot assignment.
-   - Backward force-discharge can change parcel physical state before service state catches up.
-4. Inspect stopped robots.
-   - `K24A15MN` at station 1 and `K24A17MN` at station 2 must each be explainable: idle, assigned, blocked, waiting for parcel, or stopped by active error.
-   - If neither robot is eligible for receiving, inspect stale locks, station occupancy, shuttle dispatch info, and mission state.
-5. Re-trigger or repair dispatch.
-   - After recovery, the system should either resume receiving for remaining parcels or explicitly expose the blocking state.
-   - Silent stopped robots with parcels still present point to stale recovery state.
+1. Split the episode.
+   - Diagnose the initial light-curtain alarm separately from the later
+     backward-recovery no-repick failure.
+   - Keep obstruction, IO, coordinate/package tracking, and lift-state causes
+     open for the first alarm.
+2. Audit recovery direction parity.
+   - Compare forward and backward handler selection, guards, callbacks,
+     cleanup, and terminal conditions.
+   - Forward recovery success cannot prove backward recovery coverage.
+3. Freeze both stations under one recovery generation.
+   - Record parcels, lift states, robot states, station/site missions,
+     reservations, dispatch owners, operation ID, and recovery generation.
+4. Require explicit convergence.
+   - Explain each robot as ready, assigned, blocked, released, or failed.
+   - Recovery must yield exactly one continued receiving assignment or an
+     explicit reason-coded safe block, not silent stopped robots.
+5. Verify deployed closure.
+   - Confirm the exact `adc2f43` change and deployed build.
+   - Test forward and backward force-discharge with one and then two occupied
+     stations; reject orphan/duplicate parcel, mission, reservation, and
+     dispatch state.
 
 ### Evidence
 
-- RCS/scheduler logs around `09:32:10` to `09:33:10`.
-- Feeder/lift package-tracking logs and IO timeline for upper-car light curtain and lift movement.
-- Operation log for backward force-discharge and error recovery.
-- Parcel IDs, destination grids, station/site UUIDs, robot IDs, and shuttle dispatch state before and after recovery.
-- UI screenshots or video showing station 1/station 2 parcels and robot positions.
-- Post-fix or workaround evidence proving dispatch resumes after the recovery sequence.
+- RCS/scheduler and feeder/lift logs around `09:32:10` to `09:33:10`.
+- Backward force-discharge operation, callback, acknowledgement, cleanup, and
+  terminal-state trace.
+- Parcel/task/station/lift/robot/reservation/dispatch snapshots before and
+  after recovery.
+- Light-curtain IO, package-tracking log, and physical parcel position for the
+  first alarm.
+- `adc2f43` repository, diff, build identity, deployment record, and
+  forward/backward one-/two-station retest.
 
 ### Exclusions
 
-- Do not stop at light-curtain hardware diagnosis unless IO evidence proves the light curtain is wrong and dispatch state recovers correctly.
-- Do not use only `lift_entry_belt_coordinate_boundary` when the unresolved symptom is robots stopped and no robot continues receiving after recovery.
-- Do not use only `multi_site_same_floor_dispatch` unless logs show pre-recovery site-to-site reassignment is the primary failure.
-- Do not blame robot hardware without command/state logs showing valid commands and failed motion.
+- Do not call the whole incident a light-curtain hardware fault from alarm text.
+- Do not claim stale parcel/site/shuttle ownership as the exact root without
+  state traces.
+- Do not blame robot hardware without command, acknowledgement, state, and
+  physical-motion evidence.
+- Do not claim `adc2f43` was deployed or fixed recurrence without build and
+  retest evidence.
+- Do not collapse this into coordinate-boundary or generic multi-site
+  dispatch; the distinguishing evidence is omitted backward recovery handling.
 
 ### Examples
 
-- `m147-pt-0143`: at `09:32:10`, M147 no-scan infeed sent a left-side parcel to station 2 and `K24A15MN` went to station 2. The parcel entering the lift triggered `提升机移动时上车段光幕传感器触发`; both station 1 and station 2 lift modules had parcels. At `09:33:10`, after backward force-discharge and station 2 lift-error recovery, `K24A15MN` moved to station 1 and stopped, `K24A17MN` stopped at station 2, and no robot continued receiving.
+- `m147-pt-0143`: the source records the exact two-minute episode above and
+  names the forward-only/backward-missing Mini Pro recovery handling fixed by
+  `adc2f43`.
 
-- `m147-pt-0143`: no local logs, screenshots, videos, parcel IDs, robot state dumps, scheduler state, fix, or retest evidence are available. Treat this as a recovery-state diagnostic pattern, not a confirmed code root cause.
+- `m147-pt-0143`: exact state residue, initial alarm cause, code diff, deployed
+  build, and post-fix behavior are unavailable; do not convert the
+  source-named branch omission into a more specific stale-owner or closure
+  claim.
 
 ## Multi-Site Same-Floor Dispatch
 
@@ -148,39 +193,85 @@ Knowledge file: `docs/m147/knowledge/multi-site-same-floor-dispatch.md`
 
 ### First Checks
 
-- Confirmed branch: standby wall assumption fails on M147 multi-wall layout.
-  - In `m147-pt-0146`, K24A14MN should pick site 2 parcel `1781686035666-1` at `M147-SITE-2`, but standby point selection used the first configured managed wall.
-  - The case analysis states M147 has multiple walls on one side and previous logic assumed the first managed wall must be the standby wall.
-  - Fix commit: `e17c711: fix: 修正添加机器人的时候选取待机点错误的问题`.
-- Confirmed branch: simultaneous same-floor arrivals expose site filtering / ordering error.
+- Confirmed branch: subject-unaware reservation filtering removes the current valid site.
   - In `m147-pt-0148`, site 2 parcel `1781768354310-21` arrived at `2026-06-18T15:39:24.170000+0800`; site 1 parcel `1781768360147-20` arrived at `15:39:27.927000+0800`.
-  - K24A14MN reached site 2 at `15:39:27.958000+0800`, then `dispatchingShuttleOnShuttleArrive` reassigned it toward site 1.
-  - The source analysis says the filtered candidate sites contained only site 1, and points to an incorrect `hasShuttleDispatching` judgment.
-- Likely branch: parcel-arrival ranking is computed after an incorrect site filter.
-  - If filtering removes the current valid site, sorting by `arriveDate` cannot recover the correct target.
-- Blocked branch: raw log window mismatch.
-  - Downloaded gzip logs are available, but the directly searched timestamps did not align cleanly with the source analysis window; use the source screenshots/text as the primary evidence for this distilled rule.
+  - At `15:39:27.959`, `siteDataRaw` contained both sites. Current site 2's `dispatchShuttleInfo` contained `K24A14MN` on `HT2`, while `siteDataFiltered` retained only site 1.
+  - The visible filter ends with `!site?.hasShuttleDispatching({ trackName: this?.originPoint?.trackName })` and exposes no subject-robot exclusion.
+- Confirmed consequence: moving the reservation reverses the sole candidate.
+  - After `K24A14MN` moved to site 1, site 1 contained its dispatch entry and only site 2 survived. The same relationship reversed after every arrival.
+  - The raw log contains 2,218 strictly alternating cross-site moves from `15:39:28.006` through `16:17:52.198`, followed by urgent stop/destroy/reinitialization.
+- Confirmed downstream impact: both parcels stalled.
+  - Site 2 stalled at `15:40:24.171`; site 1 stalled at `15:40:27.927`.
+- Excluded primary branch: arrival-date sorting.
+  - Site 2 was earlier by 3.757 seconds. Sorting received a one-site list after filtering and could not compare the two parcels.
+- Blocked closure branch: exact correction and deployment.
+  - The source solution and follow-up sections are empty. No diff, build, deployment, post-change trace, or retest proves closure.
 
 ### Evidence
 
-- Exact site arrival timeline: parcel UUID, `arriveDate`, `siteUuid`, `trackName`, `targetFloor`, `sampleWallId`, and assigned `shuttleUuid`.
-- Robot action timeline: `pre_arrive_load_point`, `dispatchingShuttleOnShuttleArrive`, `goto load point`, `setDispatchShuttleInfo`, `hasShuttleDispatching`.
-- Area configuration: managed walls, standby wall, standby point, `originPoint`, and wall order in config.
-- For simultaneous arrivals, preserve both site states before any filter/sort.
+- One immutable pre-filter snapshot containing parcel UUID, millisecond `arriveDate`, readiness, destination, site, track, current robot, occupancy, dispatch entries, and reservation owners for every candidate.
+- A candidate rejection ledger naming each predicate, observed value, expected value, subject robot, competing owner, and decision epoch.
+- Robot lifecycle from `pre_arrive_load_point` through `dispatchingShuttleOnShuttleArrive`, `siteDataRaw`, `siteDataFiltered`, `sortedSitesData`, `setDispatchShuttleInfo`, target acknowledgement, physical arrival, and terminal state.
+- Exact source/build identity for the filter and `hasShuttleDispatching`, plus the deployed correction and both arrival-order retests.
 
 ### Exclusions
 
-- Exclude robot hardware fault if robot receives and executes `goto load point` commands but is redirected by service logic.
-- Exclude pure path blockage only after checking whether the path request was generated from the correct standby/site target.
-- Exclude parcel sensor fault if both parcels have valid `parcel arrive`, `isArrive`, and destination records.
-- Do not decide from a single site log; compare both `M147-SITE-1` and `M147-SITE-2` at the same timestamp.
+- Exclude robot hardware as primary when targets succeed and the robot reaches both sites repeatedly.
+- Exclude parcel detection when both parcels have valid `parcel arrive`, destination, track, readiness, and later stall records.
+- Do not call arrival sorting the root cause when the earlier/current site was removed before sorting.
+- Do not treat urgent stop, destroy, or reinitialization as a fix without a deployed identity and post-change trace.
+- Do not use a short unsynchronized video to prove scheduler identity or command causality.
+- Route first-managed-wall or wrong-standby evidence to `omnisort.m147.multi_wall_standby_selection`; it is a separate mechanism.
 
 ### Examples
 
-- `m147-pt-0146`: multi-wall M147 layout caused wrong standby point selection; fix removed the first-wall-as-standby limitation.
-- `m147-pt-0148`: simultaneous site arrivals on HT2 made K24A14MN switch between site 2 and site 1; source analysis points to incorrect site filtering / `hasShuttleDispatching`.
+- `m147-pt-0148`: both HT2 parcels were visible in `siteDataRaw`, but the current site disappeared from `siteDataFiltered` whenever it contained `K24A14MN` in its dispatch map. Reservation transfer then reversed the sole candidate, producing 2,218 alternating moves and two stalled parcels.
+- `m147-pt-0148`: site 2 arrived first. The source sentence saying site 1 arrived earlier conflicts with direct timestamps and must not be repeated as fact.
 
-- `m147-pt-0148`: exact code fix is not recorded in the source case.
+- `m147-pt-0148`: exact incident code revision, correction, deployed build, reason for the 16:17 restart, recurrence result, and acceptance retest are not recorded.
+
+## M147 Multi-Wall Standby Selection
+
+Knowledge file: `docs/m147/knowledge/multi-wall-standby-selection.md`
+
+### First Checks
+
+1. Establish separate video/operator and scheduler-log event windows; correlate only with stable parcel, robot, site, and request IDs.
+2. Inspect the effective area schema: managed-wall set, list order, side, site index, direction, origin track, config version, and reload time.
+3. Determine whether standby is explicit, topology-derived, or silently selected from the first managed wall.
+4. Validate that the selected standby/load target belongs to the intended site/side/track and is reachable from the robot's current point.
+5. Reconstruct both sites' parcel ownership, shuttle occupancy, reservations, opposite-site leave decisions, and dispatch state at one timestamp.
+6. Trace target generation, send, acknowledgement/rejection reason, retry, timeout, physical arrival, load, and terminal state.
+7. Only after target validity is proved, branch to robot motion, feeder/lift IO, parcel transfer, or hardware.
+8. Verify the deployed correction with wall-order permutation, simultaneous-site, restart/reload, replay, and repeated parcel tests.
+
+### Evidence
+
+- Parcel ID, robot ID, site UUID, target floor/track/offset, request ID, and synchronized timestamps.
+- Effective managed-wall list, explicit/derived standby identity, area key, site index, direction, origin point, config source/version, reload time, and readback.
+- Standby candidate set, topology/reachability result, selected point, and rejection reason for every other candidate.
+- `parcel arrive`, `onLockMission`, `setDispatchShuttleInfo`, `goto load point`, target request/response, physical arrival, load, and terminal-state timeline.
+- Per-site occupancy, reservations, locks, parcel ownership, opposite-shuttle state, and leave/cancel decisions.
+- Planner path/conflict reason, robot pose, feeder/lift IO, and synchronized media only after the generated target is verified.
+- Pre/post code or config identity, deployed build, wall-order permutation results, repeat count, and recurrence result.
+
+### Exclusions
+
+- `path blockage` is downstream evidence until target/site/standby validity is proved.
+- Non-pickup alone does not establish robot hardware failure when scheduler target generation is already invalid or conflicting.
+- A parcel visible on a feeder does not establish sensor failure without synchronized IO and package-state evidence.
+- A `parcel arrive` record in another reproduction window cannot explain unsynchronized video.
+- No-scan mode is context unless scan-mode comparison or mode-specific code proves causality.
+- Do not merge this branch with same-floor candidate filtering: first-wall standby coupling and `hasShuttleDispatching` candidate exclusion are distinct mechanisms.
+- A source-named commit is not deployment or closure proof without diff, build identity, and retest.
+
+### Examples
+
+- In `m147-pt-0146`, direct screenshots show standby lookup using `areaInfo.walls[0]`, ordered left/right wall lists beginning with A0/A3, K24A10MN associated with A3-2 during a site-1 request, cross-site leave handling, repeated target attempts, two stalled parcel flows, timeout, and reset.
+- The source concludes that M147's same-side multi-wall layout violated the old first-managed-wall standby assumption and names `e17c711` as the correction. Exact diff, deployed build, and post-fix acceptance remain unverified.
+
+- The 15:55 video and 16:46-16:50 log screenshots lack shared parcel/robot identity and remain separate reproductions.
+- The exact corrected standby-selection algorithm, runtime configuration after deployment, wall-order invariance, and recurrence result are not available.
 
 ## Photoelectric Height-Limit Harness Label And DIO Misconnection
 

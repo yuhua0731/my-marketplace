@@ -5,7 +5,7 @@
 - `omnisort.m141.leisai_lift_homing_sdo_retry`
   - Product line: OmniSort / 慧仓闪电播.
   - Typical symptom: one lift module fails to home during startup while the other side homes normally, often with no UI alarm.
-  - Primary evidence: `PDO disable failed`, repeated `PDO enable failed`, `base_motor_PDO_enable(), id: 15`, `timeout in can_bus_SDO_write()`, `base_motor_SDO_set_homing_speed(), id: 15`, and bounded retry/retest result.
+  - Primary evidence: preserve node/side/attempt scope across `PDO disable failed`, repeated `PDO enable failed`, UDP loss/recovery, `homing complete`, and later `timeout in can_bus_SDO_write()` / `base_motor_SDO_set_homing_speed()`. The screenshot proves distinct operation failures, not one causal chain; the source-reported retry and non-recurrence remain unverified without diff/build/raw retest.
   - Primary specialists: `can-bus`, `embedded-software`, `robot-motion`, `vision-media`.
   - Knowledge: `knowledge/leisai-lift-homing-sdo-retry.md`.
 
@@ -31,14 +31,21 @@
 
 - `omnisort.m141.motor_alarm_processing_state_stale_after_restart`
   - Product line: OmniSort / 慧仓闪电播.
-  - Typical symptom: after drive-power cut, reset, and restart, the UI still shows an earlier `电机报错` with the old occurrence time; the alarm can remain in `处理中` and cannot be cleared by forced close.
-  - Primary evidence: UI screenshot with current time later than restart, old occurrence time such as `2026-06-09 13:42:48`, robot ID such as `K22A89MN`, alarm text `异常：电机报错`, and source analysis that newer version fixes stuck processing-state alarms.
-  - Primary specialists: `embedded-software`, `scheduler-traffic`, `vision-media`; add `robot-motion` only if current telemetry proves a fresh motor fault.
+  - Typical symptom: after reset/restart, the UI still shows an alarm whose occurrence time predates the boot epoch; source text may describe `处理中` or failed forced close.
+  - Primary split: establish current physical condition separately from alarm storage/API/UI lifecycle; the old timestamp prioritizes residue but does not prove physical recovery.
+  - Primary evidence: alarm key/event ID and transition history, boot epoch, motor/controller telemetry, close/force-close request and response, storage/API/UI state for the same event, and fixed-build restart regression.
+  - Primary specialists: `alarm-lifecycle`, `embedded-software`, `vision-media`; add `scheduler-traffic` only for proven task/wave binding and `robot-motion` only for a current physical fault.
   - Knowledge: `knowledge/motor-alarm-processing-state-stale-after-restart.md`.
 
 ## Evidence Status
 
 - Treat ping success as IP-layer evidence only; it does not prove feeder service, TCP port, or application handshake health.
+- Treat a three- or seven-packet ping sample as momentary reachability only;
+  preserve latency spread and require a longer test before claiming link
+  stability.
+- When an alarm predates the visible log tail, do not infer startup order from
+  the tail. Align process start/restart, listener bind, per-feeder connect, and
+  aggregate-alarm timestamps.
 - Treat M141/M135/M141-2/M141-3 label mismatches as blocking evidence until the active site, config, and physical feeder mapping are reconciled.
 - Treat motor/CAN heartbeat loss during intentional incoming-power cut as consequence until it persists after power and safety-state refresh.
 - Treat old motor alarms after restart as alarm-lifecycle residue when occurrence time predates restart; verify alarm row status and close history before diagnosing a fresh motor fault.

@@ -1,87 +1,93 @@
-# M147 Lift-entry Belt Coordinate Boundary Causes Package-not-found And Light-curtain Alarm
+# M147 Lift-entry Belt Coordinate Boundary And Package Ownership Divergence
 
 source_set: `m147-pt-0145`
-case_count: 1 M147 Mini Pro lift-entry belt-coordinate boundary case
-status: runtime routing rules for feeder/lift-entry alarms where the package tail is just outside the configured belt end, so package tracing cannot find the package on the belt and the UI reports a lift-moving upper-car light-curtain trigger
+case_count: 1 M147 Mini Pro lift-entry case
+status: runtime knowledge for a real/stable entry-light-curtain obstruction concurrent with package tracking rejecting the parcel at the configured belt-end boundary; exact correction remains unverified
 
 ## Symptoms
 
-- M147 / Mini Pro runs in no-scan feeding mode.
-- At `2026-06-18 10:10:13`, a parcel is fed toward site 2.
-- When the parcel enters the lift module, UI reports `提升机移动时上车段光幕传感器触发`.
-- Field/source note says the upper-car light curtain is not a false trigger; it is stably triggered while the parcel enters the lift.
-- Log screenshot shows repeated `package_tracing.c:130 pack_num: 7, package not found on belt`.
+- M147 / Mini Pro in no-scan feeding mode sends a parcel toward site 2.
+- UI reports `提升机移动时上车段光幕传感器触发` while the parcel enters the lift module.
+- Field text says the upper-car light curtain is stably triggered by the parcel rather than falsely triggered.
+- The same event window repeatedly reports `package_tracing.c:130 pack_num: 7, package not found on belt`.
+- Logged values show `belt_end: 3.062000` and `package_tail: 3.062833`; source analysis separately reports upper-car segment tail `3.063` versus belt end `3.062`.
 
 ## Fault Tree
 
-1. Confirm this is a lift-entry/package-tracking boundary fault, not a simple light-curtain false trigger.
-   - UI screenshot shows the exact alarm `提升机移动时上车段光幕传感器触发` at `2026-06-18 10:10:13`.
-   - Source text says the upper-car light curtain did not false-trigger; it was stably triggered.
-2. Inspect package-tracking coordinates at the same timestamp.
-   - Local log screenshot shows `pack_num: 7, package not found on belt`.
-   - The same screenshot shows `belt_start: 2.042000`, `belt_end: 3.062000`, `package_length: 0.243600`, and `package_tail: 3.062833`.
-3. Compare configured belt end with package tail and upstream boundary configuration.
-   - Source analysis says the upper-car segment tail coordinate is `3.063`, while belt end coordinate is `3.062`.
-   - The package tail `3.062833` is just beyond `belt_end: 3.062000`, so the tracker can judge the package tail outside the belt even though the light curtain remains physically triggered.
-4. Separate configuration boundary mismatch from sensor hardware failure.
-   - If a package is physically at lift entry and light curtain is stably triggered, but package tracing says not found on belt, prioritize coordinate/config consistency.
-5. Confirm package discharge/clearance state.
-   - Source note says package 7 did not discharge correctly from the feeder (`7号包裹没有正确排出供包机`).
+1. Correlate the event before assigning cause.
+   - Align popup time, package ID, package-tracing failures, coordinate values, and loading-controller states.
+2. Separate real parcel occupancy from false light-curtain input.
+   - A physically present parcel can keep the curtain active while software tracking has already lost belt ownership.
+   - A false input has no corroborating object and requires IO-edge, alignment, contamination, or wiring checks.
+3. Inspect package ownership at the belt boundary.
+   - Compare `package_tail` with `belt_start` and `belt_end` in the same timestamp window.
+   - Record the signed delta. Here, `3.062833 - 3.062000 = 0.000833` coordinate units.
+4. Reconcile effective coordinate configuration.
+   - Compare segment head/tail, belt start/end, measurement/calibration points, package-length/offset inputs, lift handoff boundary, units, configuration revision, and runtime readback.
+5. Inspect boundary semantics and handoff ordering.
+   - Check inclusive/exclusive comparison, precision, rounding, tolerance, and ownership transfer across `LOADING_IDLE`, `LOADING_LIFT_MOVE`, and `LOADING_PACKAGE_INTO`.
+6. Check parcel motion and geometry.
+   - Verify incomplete discharge, slip, skew, measured length, tracking offset, physical retention, or a parcel held at the curtain.
+7. Close with an identified correction and retest.
+   - Repeat normal and near-end parcels through the same site and prove ownership persists until handoff completes.
 
 ## Diagnostic Rules
 
-- For `提升机移动时上车段光幕传感器触发`, first decide whether the light curtain is truly triggered by a package or is a false trigger.
-- If the curtain is stably triggered and `package_tracing` says `package not found on belt`, inspect belt coordinate boundaries before replacing the sensor.
-- Compare `belt_start`, `belt_end`, segment tail/head coordinates, `package_tail`, `package_length`, and package tracking state in the same timestamp window.
-- A millimeter-level mismatch can matter: `package_tail: 3.062833` is outside `belt_end: 3.062000`, while source configuration says related tail coordinate is `3.063`.
-- Treat `package not found on belt` as a coordinate/tracking consistency clue when it appears repeatedly for the same `pack_num`.
-- Verify the correction by rerunning a parcel through site 2 and confirming package tracing keeps the parcel within the belt interval until lift handoff is complete.
+- The alarm text alone does not distinguish a real obstruction from a false sensor trigger; establish physical occupancy first.
+- If a real/stable curtain trigger coincides with repeated `package not found on belt`, prioritize package-boundary and handoff consistency before replacing the sensor.
+- Compare all coordinate values in one event window and preserve exact precision. Do not round values before evaluating a boundary failure.
+- Do not call `0.000833` millimetres. It is `0.000833` coordinate units until the effective configuration proves the unit; if the unit is metres, it corresponds to about 0.833 mm.
+- A source or offline configuration value is not the effective value. Capture configuration revision, application/reload result, and runtime readback.
+- Near a boundary, inspect comparison semantics, numeric precision, tolerance, package length/offset computation, and state-transition order.
+- Treat no-scan mode as context unless a mode comparison or mode-specific code/log path proves causality.
+- The popup instruction to remove all feeder parcels is operational recovery, not root-cause correction.
+- Close only with the exact change plus repeated normal and near-boundary parcels showing no package loss, stable ownership through lift handoff, and no alarm recurrence.
 
 ## Evidence Needed
 
-- Raw feeder/conveyor logs around `2026-06-18 10:10:12` to `10:10:14`, not only screenshots.
-- Running configuration values for upper-car segment tail coordinate, belt start/end, scan/measure points, and lift-entry handoff point.
-- IO timeline for upper-car light curtain and lift-entry sensors at the same timestamp.
-- Video/frame sequence showing package 7 entering the lift and whether it remains on the feeder belt.
-- Post-config-change retest with `pack_num` trace showing no `package not found on belt` and no `提升机移动时上车段光幕传感器触发` alarm.
+- Raw feeder/lift logs around the event, including configuration loading and complete pre/post state transitions.
+- Effective running coordinates, units, configuration revision, write/apply/reload result, and readback for segment, belt, measurement, and handoff boundaries.
+- Source/build identity or instrumentation showing inclusive/exclusive comparison, precision, rounding, and tolerance.
+- Upper-car light-curtain IO waveform or timestamped input-edge trace.
+- Video or frame sequence showing parcel position, geometry, discharge, and curtain occupancy.
+- Exact corrected value and a post-change normal/near-boundary retest.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/m147/0145-RJC3w6W3oio2IrkBV8NcOXVXnYd-2026-06-12-M147-迷你播Pro-2号站点包裹进入提升模组时报错.md`.
-- Local image: `assets/m147-pt-0145/retry-image-001-QuuNbxtAYophN9xGYW1cdgzWnVg.jpg`.
-  - 2472 x 1348 JPEG.
-  - Shows UI alarm at `2026-06-18 10:10:13`: `提升机移动时上车段光幕传感器触发`; recovery instruction says to remove all feeder parcels before recovery.
-- Local image: `assets/m147-pt-0145/retry-image-002-CT0ZbHaoroq71dxv9JpcoPJOnHd.png`.
-  - 2694 x 902 PNG.
-  - Shows repeated `package_tracing.c:130 pack_num: 7, package not found on belt`.
-  - Shows `belt_start: 2.042000`, `belt_end: 3.062000`, `package_length: 0.243600`, `package_tail: 3.062833`, `centered_tail_position: 2.430200`, `package_to_waiting_distance: 0.388200`, and state transition `LOADING_PACKAGE_INTO`.
-- Search terms: `m147-pt-0145`, `M147`, `迷你播Pro`, `2号站点`, `上包不扫码模式`, `包裹进入提升模组`, `提升机移动时上车段光幕传感器触发`, `上车段光幕`, `package_tracing.c:130`, `pack_num: 7`, `package not found on belt`, `belt_start`, `belt_end`, `package_tail`, `package_length`, `LOADING_PACKAGE_INTO`, `上车段尾部坐标`, `皮带结束坐标`, `3.063`, `3.062`, `7号包裹`.
+- Alarm: `提升机移动时上车段光幕传感器触发`.
+- Package trace: `package_tracing.c:130`, `pack_num`, `package not found on belt`.
+- Coordinates: `belt_start`, `belt_end`, `package_length`, `package_tail`, segment head/tail, measurement points, handoff boundary, units, tolerance.
+- Derived position: `centered_tail_position`, `center_offset_in_m`, `package_to_waiting_distance`, motor position.
+- States: `LOADING_IDLE`, `LOADING_LIFT_MOVE`, `LOADING_PACKAGE_INTO` and adjacent entry/exit transitions.
+- Physical/IO: upper-car light curtain, entry/exit sensors, parcel occupancy, belt motion, slip, skew, incomplete discharge.
 
 ## Likely Causes
 
-- Upper-car segment tail coordinate and feeder belt end coordinate are inconsistent by a small amount.
-- Package tracking requires the package tail to remain within belt start/end boundaries, but package 7's tail lands just past the configured belt end after tracking.
-- The light curtain is physically/stably triggered because the package is at lift entry, but software tracking can no longer associate the package with the belt.
-- The resulting state mismatch surfaces as a lift-moving upper-car light-curtain alarm and package-not-found trace.
+- Effective segment/belt/handoff boundaries are inconsistent, so a physically present parcel is outside the software belt interval.
+- Package-tail computation, precision, comparison semantics, or state-transition ordering rejects a near-end parcel prematurely.
+- Parcel slip, skew, length/offset error, or incomplete discharge moves the tracked tail beyond the configured boundary.
+- Sensor hardware is secondary when physical occupancy is real and coordinate evidence is present; it becomes primary only when the input contradicts the object state.
 
 ## Exclusion Checks
 
-- Do not diagnose light-curtain false trigger if source/video says the curtain is stably triggered by the parcel.
-- Do not replace the light-curtain sensor before comparing package tail and belt-end coordinates.
-- Do not route to concave-parcel multi-parcel unless evidence shows multiple detection windows or package geometry split; this case's key evidence is coordinate boundary mismatch.
-- Do not route to same-floor site dispatch unless robot/site reassignment logs appear; this case is feeder/lift-entry package tracking.
-- Do not close from UI popup alone; require coordinate/log evidence or a post-config-change retest.
+- Do not diagnose a pure light-curtain false trigger when the parcel is independently shown to occupy the curtain; without IO evidence, keep hardware truth bounded rather than calling it proven.
+- Do not replace or realign the sensor before comparing package tail, belt end, segment boundary, and effective runtime configuration.
+- Do not choose `3.063`, `3.062`, or a software tolerance as the repair without configuration semantics and a retest.
+- Do not make no-scan mode causal from one incident.
+- Do not route to concave/multiple-parcel handling without geometry or multi-object evidence.
+- Do not route to scheduler/site-dispatch recovery unless the unresolved symptom occurs after recovery as robot assignment or no-repick behavior.
+- Do not treat parcel removal and UI recovery as proof of root-cause elimination.
 
 ## Confirmed Examples
 
-- `m147-pt-0145`: M147 Mini Pro site 2 parcel entered the lift at `2026-06-18 10:10:13` and UI reported `提升机移动时上车段光幕传感器触发`. Source analysis says upper-car segment tail coordinate `3.063` and belt end `3.062` are inconsistent. Local log screenshot shows `pack_num: 7, package not found on belt`, `belt_end: 3.062000`, and `package_tail: 3.062833`, supporting a coordinate-boundary mismatch rather than pure sensor false trigger.
+- `m147-pt-0145`: the UI records the lift-moving upper-car light-curtain alarm at `2026-06-18 10:10:13`; source text says the curtain was stably occupied; the same event window repeatedly reports package 7 not found on belt and shows `package_tail: 3.062833` beyond `belt_end: 3.062000`. This confirms the reusable physical-occupancy/software-ownership divergence and prioritizes coordinate-boundary diagnosis.
 
 ## Unresolved Examples
 
-- `m147-pt-0145`: local evidence lacks raw text logs, running config file, IO waveform/sensor timeline, video of package 7 entering the lift, exact corrected value, and post-fix retest.
+- `m147-pt-0145`: exact coordinate units, effective configuration, comparison semantics, light-curtain IO, physical parcel sequence, corrected field/value, and post-fix retest are absent. Coordinate mismatch is strongly supported, but the exact root cause and fix are not confirmed.
 
 ## Specialist Routing
 
-- Start with `embedded-software` for package tracking, coordinate config, and lift-entry state machine.
-- Add `vision-media` for UI/log screenshot and package/lift-entry visual confirmation.
-- Add `scheduler-traffic` only if parcel handoff to robot/station assignment becomes involved after package tracking succeeds.
+- Start with `embedded-software` for package tracking, effective configuration, numeric boundary semantics, and lift-entry state transitions.
+- Add `vision-media` for popup/log screenshots and physical parcel/light-curtain evidence.
+- Add `scheduler-traffic` only when the remaining symptom is post-recovery robot assignment, site dispatch, or no-repick behavior.

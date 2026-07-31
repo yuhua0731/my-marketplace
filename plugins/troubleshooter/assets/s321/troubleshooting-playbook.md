@@ -29,45 +29,41 @@ Knowledge file: `docs/s321/knowledge/loading-belt-scan-stop-position-overlap.md`
 
 ### First Checks
 
-1. Confirm scan success before diagnosing RFID/scanner.
-   - Logs show `RFID-mqtt: receive RFID scan data, upc: 000158096177`.
-   - Logs show `parcel receive scan barcode: 158096177`.
-2. Confirm robot/station assignment is not the first fault.
-   - Logs show `K16B22SR finish mission with result: {"success":true,"code":""}`.
-   - The visible symptom is the parcel left on the feeder, not a simple robot arrival failure.
-3. Inspect conveyor position thresholds.
-   - The package state changes to scan-complete only when the parcel head touches or crosses the scan stop position.
-   - If the loading-belt stop position equals the scan stop position, the package can be controlled to stop just short of the scan threshold.
-4. Detect epsilon trap.
-   - Log evidence at `2026-05-08 16:45:29` shows `package_to_waiting_distance: 0.000122`.
-   - `vpoint_waiting_on_loading_belt_in_meter: 0.580000`.
-   - `head_position_in_m: 0.579878`.
-   - The parcel head is only 0.000122 m short, but still less than the scan-stop boundary, so the package cannot progress to trigger `0x02`.
-5. Fix by separating thresholds.
-   - Configure loading-belt stop position greater than scan stop position.
-   - The source fix uses a 5 mm offset.
+1. **Scan acquisition**
+   - Correlate RFID input and parcel barcode assignment for the same UPC/parcel UUID.
+   - If either is absent, stay in scanner, antenna, label, MQTT, or parcel-association branches.
+2. **Physical conveyor state**
+   - Confirm whether the parcel is truly stationary, where it is relative to scan/loading boundaries, and whether adjacent belts still move.
+   - Check obstruction, slipping, sensor/light-curtain sequence, encoder scaling, and commanded motion before assuming a pure state-machine fault.
+3. **Scan-section transition**
+   - Search the same parcel's aligned event window for `0x02 包裹过扫描段` and its state transition.
+   - A source statement that an event was absent is not a negative-log proof; record the searched window and terms.
+4. **Position-ordering invariant**
+   - Compare effective scan-stop, loading-stop, head position, comparison operator, units, quantization, and tolerance.
+   - Equality is unsafe when the controller can settle just below a strict crossing threshold.
+5. **Downstream handoff**
+   - Only after the scan-section transition is proven should robot readiness, pickup command/acknowledgement, parcel ownership, and scheduler state become the leading branch.
 
 ### Evidence
 
-- Conveyor configuration values for scan stop position and loading-belt stop position.
-- Logs around scan event, `parcel receive scan barcode`, `0x02` / `包裹过扫描段`, package head position, and waiting/loading-belt target position.
-- Robot mission result and station arrival/pick status for the same parcel ID.
-- Video or camera frame showing the parcel stuck on the last feeder/loading segment.
-- Post-change retest proving a 5 mm offset lets the parcel cross the scan threshold and proceed to pickup.
+- Effective scan-stop and loading-stop values, units, comparison operator, positioning tolerance, and firmware/config revision.
+- Raw controller/event logs covering parcel UUID, RFID/barcode assignment, head position, target, `0x02`, state transition, pickup request, and acknowledgement in one aligned window.
+- Camera-to-log time alignment and physical boundary markers.
+- Before/after config dump and repeated post-change tests across representative package length, speed, and placement.
 
 ### Exclusions
 
-- Do not diagnose RFID/scanner failure when logs show `RFID-mqtt` receive and `parcel receive scan barcode`.
-- Do not diagnose robot pickup failure first when the parcel never emits the scan-segment pass event.
-- Do not treat a 0.000122 m gap as zero; threshold comparisons can be strict and keep the state machine blocked.
-- Do not merge with S321 RFID low-read-rate cases; this case has scan success but position threshold failure.
-- Do not claim full closure without post-config retest evidence after the 5 mm offset.
+- Do not call this an RFID read failure when the same parcel has both RFID receive and barcode-assignment evidence.
+- A successful robot mission result does not prove physical pickup, and it does not by itself exclude robot or scheduler faults.
+- The video proves a stationary parcel, not its identity or software state.
+- The later `0.122 mm` sample supports the boundary mechanism but does not prove it occurred on the incident parcel.
+- Do not claim that equal stop positions, missing `0x02`, or the `5 mm` fix is confirmed until raw config/event/retest evidence is obtained.
 
 ### Examples
 
-- `s321-pt-0137`: parcel `000158096177` / `1778217254335-12` scanned successfully, but because loading-belt stop and scan stop positions were effectively identical, the head stopped at `0.579878 m` while the waiting/scan boundary was `0.580000 m`; `0x02 包裹过扫描段` was not emitted. Source fix is to set loading-belt stop position 5 mm greater than scan stop position.
+- `s321-pt-0137`: `13:14` logs confirm RFID receive/barcode assignment and robot mission-success text; video confirms a stationary parcel; a later `16:45` sample confirms a repeated `0.122 mm` target shortfall.
 
-- `s321-pt-0137`: missing raw full controller log, exact before/after config dump, and post-fix retest artifacts. The visible log and source analysis are enough for a high-value diagnostic rule, but final verification evidence is incomplete.
+- `s321-pt-0137`: equal effective stops, missing `0x02`, identity correlation across video/logs, application of `5 mm`, and post-change success remain unconfirmed because raw config/event/retest evidence is absent.
 
 ## S321 RFID Small Tag Belt Transfer Read Window
 
@@ -75,43 +71,44 @@ Knowledge file: `docs/s321/knowledge/rfid-small-tag-belt-transfer-read-window.md
 
 ### First Checks
 
-1. Confirm whether the fault is before or after scan acquisition.
-   - This branch is for low read-rate or delayed RFID acquisition.
-   - If logs already show `RFID-mqtt` receive and `parcel receive scan barcode`, use the scan-state/position branch instead.
-2. Compare static and dynamic read behavior.
-   - Static/top-down placement success but dynamic horizontal transfer delay points to read-window geometry.
-   - Investigate antenna field exposure time, tag orientation, package edge position, and transfer speed before blaming RCS scheduling.
-3. Inspect tag/package variables.
-   - Small `5cm x 3cm` tag.
-   - Transparent garment bag, folds, glare, and tag near the package surface/edge.
-   - Supplier feedback says RFID tag quality varies and some garments contain silver thread that may affect reads.
-4. Evaluate mitigation candidates.
-   - Tilting the RFID reader did not solve the low read-rate in this case.
-   - A fixed wait after unread scan can reduce efficiency and still fail when the tag is outside the readable field.
-   - Moving the RFID reader/read gate to the throwing/first segment lets the system hold unread parcels before release and lets the operator reposition them.
-5. Verify the gated-release flow.
-   - RFID read success should occur before RCS releases/controls the throwing segment belt.
-   - If unread, the package remains on the first segment and can be repositioned.
-   - Retest must cover both read success and throughput against the `1200件/小时` target.
+1. Establish the acquisition boundary.
+   - Correlate tag ID and timestamps across reader output, MQTT, RCS parcel association, hold, and release.
+   - If a valid same-parcel identity exists, leave this branch and inspect downstream transition or conveyor state.
+2. Reproduce static versus dynamic behavior.
+   - Use the same tag and reader configuration for static/top-down placement and controlled horizontal transfer.
+   - Record read count, latency, RSSI when available, antenna/channel, speed, orientation, and package path for every trial.
+3. Split tag and package variables.
+   - Vary tag lot/inlay, side/orientation, edge/height, garment material, metallic or silver-thread content, and package posture one variable at a time.
+4. Inspect reader-field geometry and configuration.
+   - Capture antenna position, angle, distance, power, channel, polling, shielding, and firmware/config before moving hardware.
+   - Map the effective read zone across the actual transfer trajectory; angle alone is not a complete geometry test.
+5. Verify hold-before-release and admission ordering.
+   - Hold an unread parcel in the accessible first/throwing segment.
+   - Release only after the reader event is associated with that parcel.
+   - Admit the next RFID identity only after the current parcel crosses the configured handoff boundary.
+6. Validate capacity and integrity.
+   - Measure read success, latency percentiles, false/duplicate IDs, manual interventions, and sustained throughput with representative prepared feeding.
 
 ### Evidence
 
-- Raw RFID reader logs or vendor software screenshots showing failed/successful reads and latency.
-- RCS/MQTT logs proving whether and when the RFID code was reported.
-- Reader antenna mounting position/angle before and after relocation.
-- Feeder speed, package path, tag side/orientation, and package edge position.
-- Tag sample matrix across tag type, garment material, and silver-thread garments.
-- Throughput test evidence after the relocation, especially whether `1200件/小时` is reached.
+- Raw reader/vendor-software records with tag ID, read count, RSSI, antenna/channel, and failed/successful latency.
+- Aligned MQTT and RCS records for parcel association, first-segment hold/release, handoff, and admission of the next code.
+- Before/after reader position, angle, distance, power, polling, firmware, and configuration snapshots.
+- Controlled repeated matrix across tag lot, orientation, package edge/height, material, metallic content, speed, and transfer path.
+- Post-change read-rate and latency distributions, duplicate/false-read checks, manual-intervention count, and sustained contractual-throughput result.
 
 ### Exclusions
 
-- Do not merge with S321 scan-success/position-threshold failures; this case is about RFID acquisition before reliable scan success.
-- Do not diagnose robot pickup or mission assignment first when the evidence is unread/delayed RFID acquisition.
-- Do not claim the fixed-delay approach solves the case unless the unread edge/orientation cases become readable and throughput remains acceptable.
-- Do not call closure from the `1060件/小时` result alone because the source records a `1200件/小时` contract target.
+- Do not merge this pre-acquisition branch with scan-success/`0x02`/position-threshold failures.
+- Do not call RCS scheduling the primary cause before proving that the reader acquired and associated a code.
+- Do not accept fixed dwell as a repair if edge/orientation cases remain unreadable or throughput falls.
+- Do not promote tag quality, garment material, or silver thread to root cause without a controlled sample matrix.
+- Do not generalize one unsuccessful reader-angle change; capture effective geometry and field coverage for the installation.
+- Do not infer RFID state, exact delay, speed, or read success from package motion or operator contact alone.
+- Do not call closure from an operationally improved source statement or a throughput result below the contractual target.
 
 ### Examples
 
-- `s321-pt-0138`: a `5cm x 3cm` small RFID label on a transparent garment bag read successfully when placed top-down on the reader belt, but often delayed during horizontal belt-to-belt transfer. Tilting the reader did not solve the issue. The operationally useful fix was moving the RFID read gate to the throwing/first segment so unread packages stay accessible until RFID read success.
+- `s321-pt-0138`: the source reports static/top-down success and delayed horizontal transfer, an unsuccessful angle change, and improved containment after moving the read gate to the first/throwing segment. This supports the read-window and hold-before-release workflow, not a confirmed physical root cause.
 
-- `s321-pt-0138`: raw RFID/RCS/MQTT logs, reader configuration, controlled tag/material tests, and formal post-change `1200件/小时` throughput proof are missing.
+- `s321-pt-0138`: tag/inlay quality, material coupling, effective field geometry, exact read latency, MQTT/RCS ordering, post-change reliability, and the `1200 items/hour` target remain unproven.

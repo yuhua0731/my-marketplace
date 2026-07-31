@@ -1,93 +1,110 @@
 # S321 RFID Small Tag Belt Transfer Read Window
 
 source_set: `s321-pt-0138`
-case_count: 1 S321 RFID acquisition/read-window case
-status: runtime routing rules for low RFID read-rate on small garment labels during dynamic feeder transfer
+case_count: 1
+status: runtime guidance for delayed or missing RFID acquisition during dynamic two-segment feeder transfer
+
+## Scope And Routing
+
+- Product line: OmniSort / 慧仓闪电播.
+- Project context: S321 two-segment feeder with RFID identity before parcel release.
+- Use this branch when RFID reads are missing or delayed before a reliable parcel identity exists.
+- If a same-parcel RFID/barcode event already exists and the parcel then fails to cross the scan/loading boundary, use `omnisort.s321.loading_belt_scan_stop_position_overlap` instead.
+- Specialists: `vision-media`, `hardware`, `embedded-software`, `scheduler-traffic`.
 
 ## Symptoms
 
-- Project/site: `S321`.
-- Product line: OmniSort / 慧仓闪电播.
-- A small RFID label paper is attached inside or onto a transparent plastic garment bag.
-- During feeder tests, one tag type often cannot be read while the parcel passes through the feeder.
-- The operator must press or hold the item for about 2 seconds before read-success sound is heard.
-- Test feeder speed: `0.6m/s`.
-- Low-read-rate label size: `5cm x 3cm`.
-- Static/top-down placement on the belt with the RFID reader can read successfully, but horizontal belt-to-belt transfer often needs several seconds before a successful read.
+- A small garment RFID label reads in static/top-down placement but is delayed or missed during horizontal belt-to-belt transfer.
+- Read success changes with package orientation, edge position, motion path, or manual repositioning.
+- Fixed dwell is proposed to gain read time, but unread orientations remain possible and throughput is at risk.
+- The system needs to prevent an unidentified parcel from leaving the operator-accessible segment.
+
+## Evidence Boundary
+
+- Direct media from the source confirms only a printed retail label under/against translucent material and one short feeder event with sustained operator contact.
+- The media does not expose the RFID inlay, tag quality, reader field, reader UI, tag ID, MQTT/RCS state, measured belt speed, or an unambiguous read-success instant.
+- Static/top-down success, dynamic/horizontal delay, the unsuccessful angle change, first-segment relocation, operational improvement, `1060 items/hour`, and the `1200 items/hour` target are source-reported claims.
+- Vendor comments about tag quality and silver-thread garments are hypotheses until controlled tests and per-read telemetry support them.
 
 ## Fault Tree
 
-1. Confirm whether the fault is before or after scan acquisition.
-   - This branch is for low read-rate or delayed RFID acquisition.
-   - If logs already show `RFID-mqtt` receive and `parcel receive scan barcode`, use the scan-state/position branch instead.
-2. Compare static and dynamic read behavior.
-   - Static/top-down placement success but dynamic horizontal transfer delay points to read-window geometry.
-   - Investigate antenna field exposure time, tag orientation, package edge position, and transfer speed before blaming RCS scheduling.
-3. Inspect tag/package variables.
-   - Small `5cm x 3cm` tag.
-   - Transparent garment bag, folds, glare, and tag near the package surface/edge.
-   - Supplier feedback says RFID tag quality varies and some garments contain silver thread that may affect reads.
-4. Evaluate mitigation candidates.
-   - Tilting the RFID reader did not solve the low read-rate in this case.
-   - A fixed wait after unread scan can reduce efficiency and still fail when the tag is outside the readable field.
-   - Moving the RFID reader/read gate to the throwing/first segment lets the system hold unread parcels before release and lets the operator reposition them.
-5. Verify the gated-release flow.
-   - RFID read success should occur before RCS releases/controls the throwing segment belt.
-   - If unread, the package remains on the first segment and can be repositioned.
-   - Retest must cover both read success and throughput against the `1200件/小时` target.
+1. Establish the acquisition boundary.
+   - Correlate tag ID and timestamps across reader output, MQTT, RCS parcel association, hold, and release.
+   - If a valid same-parcel identity exists, leave this branch and inspect downstream transition or conveyor state.
+2. Reproduce static versus dynamic behavior.
+   - Use the same tag and reader configuration for static/top-down placement and controlled horizontal transfer.
+   - Record read count, latency, RSSI when available, antenna/channel, speed, orientation, and package path for every trial.
+3. Split tag and package variables.
+   - Vary tag lot/inlay, side/orientation, edge/height, garment material, metallic or silver-thread content, and package posture one variable at a time.
+4. Inspect reader-field geometry and configuration.
+   - Capture antenna position, angle, distance, power, channel, polling, shielding, and firmware/config before moving hardware.
+   - Map the effective read zone across the actual transfer trajectory; angle alone is not a complete geometry test.
+5. Verify hold-before-release and admission ordering.
+   - Hold an unread parcel in the accessible first/throwing segment.
+   - Release only after the reader event is associated with that parcel.
+   - Admit the next RFID identity only after the current parcel crosses the configured handoff boundary.
+6. Validate capacity and integrity.
+   - Measure read success, latency percentiles, false/duplicate IDs, manual interventions, and sustained throughput with representative prepared feeding.
 
 ## Evidence Needed
 
-- Raw RFID reader logs or vendor software screenshots showing failed/successful reads and latency.
-- RCS/MQTT logs proving whether and when the RFID code was reported.
-- Reader antenna mounting position/angle before and after relocation.
-- Feeder speed, package path, tag side/orientation, and package edge position.
-- Tag sample matrix across tag type, garment material, and silver-thread garments.
-- Throughput test evidence after the relocation, especially whether `1200件/小时` is reached.
+- Raw reader/vendor-software records with tag ID, read count, RSSI, antenna/channel, and failed/successful latency.
+- Aligned MQTT and RCS records for parcel association, first-segment hold/release, handoff, and admission of the next code.
+- Before/after reader position, angle, distance, power, polling, firmware, and configuration snapshots.
+- Controlled repeated matrix across tag lot, orientation, package edge/height, material, metallic content, speed, and transfer path.
+- Post-change read-rate and latency distributions, duplicate/false-read checks, manual-intervention count, and sustained contractual-throughput result.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/s321/0138-A0newitntiPz15kb8o3cAA3OnAe-2026-05-09-S321-RFID扫码成功率较低-影响供包作业.md`.
-- Image: `assets/s321-pt-0138/retry-image-001-KEh2b0sqAovkCyxmUIKcyUENnmg.jpg`.
-  - Shows the small label on transparent/semi-transparent bag material.
-  - Shows barcode text `00015310447`, QR code, glare/fold/edge conditions, and small target size.
-- Video: `assets/s321-pt-0138/retry-source-V6yrbkF82olzC6xLRQZc6Vc9n4g.mp4`.
-  - Local metadata: MP4, H.264/AAC, about `5.2s`, size `3048069` bytes.
-  - Representative frames show an operator feeding a plastic-wrapped garment package into the feeder/throwing belt, with the small label visible on the package.
-- Search terms: `s321-pt-0138`, `S321`, `RFID扫码成功率较低`, `RFID标签纸`, `透明塑料服装袋`, `5cm`, `3cm`, `0.6m/s`, `小标签`, `手摁两秒`, `皮带与皮带交互`, `水平进入`, `投包段`, `RCS控制投包段皮带`, `MQTT`, `1060件/小时`, `1200件/小时`.
+- Reader/vendor-software export containing tag IDs, per-read timestamps, antenna/channel, RSSI or equivalent signal data, and read counts.
+- MQTT broker/client records and RCS logs covering the same tag, parcel association, hold, release, handoff, and next-code admission window.
+- Reader configuration and firmware export plus measured before/after antenna position, angle, distance, power, and shielding.
+- Trial sheet keyed by tag lot, inlay, material, orientation, edge/height, speed, read latency, result, and manual intervention.
+- Continuous-feed acceptance report with read reliability, false/duplicate IDs, latency percentiles, interventions, and sustained throughput.
 
 ## Likely Causes
 
-- The small RFID tag does not stay long enough or correctly oriented inside the antenna read field during dynamic belt-to-belt transfer.
-- The label is near the package face/edge on transparent garment packaging, so folds, bag surface geometry, and package posture affect coupling.
-- Tag quality variation and garment material, including possible silver-thread interference, may add read latency.
-- The original reader/read gate placement allows unread packages to leave the operator-accessible correction zone.
+- Insufficient or inconsistent field exposure during the actual horizontal transfer trajectory.
+- Tag orientation, package posture, edge/height, inlay variation, or material coupling that changes effective readability.
+- Reader position/configuration that leaves part of the transfer path outside the reliable read zone.
+- Hold/release or next-code admission ordering that allows an unidentified or ambiguously associated parcel to advance.
+- These are fault branches to test, not confirmed causes for the seed case.
 
 ## Diagnostic Rules
 
-- When static placement reads but dynamic transfer does not, investigate read field geometry and tag exposure time before software scheduling.
-- A fixed wait is weak if the package can be outside the reader field or at an unreadable orientation; it may reduce throughput without improving success rate.
-- Prefer a hold-before-release gate: place the reader where unread packages remain accessible, then release the next belt only after RFID read success.
-- Verify both read-rate and throughput; improved read success is not sufficient when the target is `1200件/小时`.
-- Treat supplier comments about tag quality/material as hypotheses until reader logs and controlled tag/material tests confirm them.
+- Static success plus dynamic failure prioritizes exposure time, orientation, coupling, and transfer trajectory, but does not by itself prove antenna geometry.
+- A fixed wait does not repair a tag that remains outside the effective field or in a non-readable orientation; validate geometry before trading throughput for dwell.
+- When parcel identity is uncertain, hold the parcel in an accessible first segment and release only after positive read-to-parcel association.
+- Do not admit a new RFID identity until the current parcel crosses the handoff boundary; verify reader, MQTT, and RCS ordering as one timeline.
+- Isolate tag, material, orientation, geometry, speed, and software variables with repeated per-read telemetry.
+- Accept a mitigation only when read reliability and sustained throughput both pass, including false/duplicate-ID and manual-intervention criteria.
+- Keep vendor opinions and source-reported improvements as hypotheses or operational claims until controlled evidence corroborates them.
 
 ## Exclusion Checks
 
-- Do not merge with S321 scan-success/position-threshold failures; this case is about RFID acquisition before reliable scan success.
-- Do not diagnose robot pickup or mission assignment first when the evidence is unread/delayed RFID acquisition.
-- Do not claim the fixed-delay approach solves the case unless the unread edge/orientation cases become readable and throughput remains acceptable.
-- Do not call closure from the `1060件/小时` result alone because the source records a `1200件/小时` contract target.
+- Do not merge this pre-acquisition branch with scan-success/`0x02`/position-threshold failures.
+- Do not call RCS scheduling the primary cause before proving that the reader acquired and associated a code.
+- Do not accept fixed dwell as a repair if edge/orientation cases remain unreadable or throughput falls.
+- Do not promote tag quality, garment material, or silver thread to root cause without a controlled sample matrix.
+- Do not generalize one unsuccessful reader-angle change; capture effective geometry and field coverage for the installation.
+- Do not infer RFID state, exact delay, speed, or read success from package motion or operator contact alone.
+- Do not call closure from an operationally improved source statement or a throughput result below the contractual target.
 
 ## Confirmed Examples
 
-- `s321-pt-0138`: a `5cm x 3cm` small RFID label on a transparent garment bag read successfully when placed top-down on the reader belt, but often delayed during horizontal belt-to-belt transfer. Tilting the reader did not solve the issue. The operationally useful fix was moving the RFID read gate to the throwing/first segment so unread packages stay accessible until RFID read success.
+- `s321-pt-0138`: the source reports static/top-down success and delayed horizontal transfer, an unsuccessful angle change, and improved containment after moving the read gate to the first/throwing segment. This supports the read-window and hold-before-release workflow, not a confirmed physical root cause.
 
 ## Unresolved Examples
 
-- `s321-pt-0138`: raw RFID/RCS/MQTT logs, reader configuration, controlled tag/material tests, and formal post-change `1200件/小时` throughput proof are missing.
+- `s321-pt-0138`: tag/inlay quality, material coupling, effective field geometry, exact read latency, MQTT/RCS ordering, post-change reliability, and the `1200 items/hour` target remain unproven.
+
+## Search Terms
+
+`S321`, `RFID扫码成功率较低`, `RFID标签纸`, `小标签`, `静态读取`, `水平进入`, `皮带与皮带交互`, `读窗`, `边缘位置`, `等待x秒`, `投包段`, `第一段`, `读到码后放行`, `RCS`, `MQTT`, `1060件/小时`, `1200件/小时`.
 
 ## Specialist Routing
 
-- Start with `vision-media` for tag size, bag material, edge placement, and feeder transfer posture.
-- Add `embedded-software` for RFID reader integration, MQTT reporting, and RCS belt-release gating.
-- Add `scheduler-traffic` for package admission sequencing when the first/throwing segment holds unread items.
+- `vision-media`: establish package trajectory, tag-facing side, edge/height, hand contact, and what the media cannot prove.
+- `hardware`: map antenna/read-field geometry, coupling, shielding, power, tag/inlay, and material branches.
+- `embedded-software`: correlate reader output, MQTT events, parcel association, and controller hold/release state.
+- `scheduler-traffic`: verify first-segment admission, handoff, current-parcel ownership, and next-code ordering.

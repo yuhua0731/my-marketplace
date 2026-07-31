@@ -1,6 +1,6 @@
 {
   "name": "troubleshooter",
-  "version": "1.2.4-beta",
+  "version": "1.2.7",
   "description": "Team-specific fault-tree troubleshooting across projects and product lines.",
   "author": {
     "name": "Huayu"
@@ -18,8 +18,9 @@
       "CAN/NXP/log evidence routing",
       "HC Robotics product-line context",
       "Corpus-specific knowledge lookup",
+      "Release and deployment provenance",
       "Missing-asset intake"
     ],
-    "defaultPrompt": "Use Troubleshooter to diagnose this issue packet. Identify the corpus/project/product line when possible, then separate observed facts, claims, inference, confirmed causes, excluded branches, and missing assets."
+    "defaultPrompt": "Diagnose this issue with Troubleshooter. Separate facts, claims, inference, causes, exclusions, unknowns, and missing assets."
   }
 }

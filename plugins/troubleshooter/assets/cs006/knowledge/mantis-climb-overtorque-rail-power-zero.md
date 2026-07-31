@@ -1,72 +1,97 @@
-# Mantis Climb Overtorque From Zero Rail Power
+# Mantis Climb Overtorque With Missing Rail Power
 
 ## Symptoms
 
-- Mantis/spider climbs upward with heavy load, for example `35kg`, and emergency-brakes/stops.
-- NXP or drive log shows repeated `NODE402 OVERTORQUE`, `following error`, and transition into `FaultReaction`.
-- Supercapacitor voltage drops during upward climb.
-- The same speed/acceleration may pass during descent but fail during upward climb.
+- A loaded Mantis/spider upward climb emergency-brakes or stops with repeated `NODE402 OVERTORQUE`, `following error` and fault reaction.
+- Capacitor/DC-link voltage declines while motor current rises or fluctuates.
+- Descent may pass while upward loaded motion fails; these directions are not equivalent power tests.
+- A field source may report cabinet neutral, series-supply polarity or rail-power wiring defects, but preserve those as source claims until endpoint measurements and as-found wiring evidence exist.
 
 ## Fault Tree
 
-1. Confirm the load and motion profile.
-   - Record load, direction, speed, acceleration, vertical distance, and whether capacitor lead-out or test wiring changed.
-   - Upward climb under load is a stronger rail-power stress condition than descent.
-2. Check external/rail power before motor replacement.
-   - Measure rail-power voltage at the cabinet, rail, pickup, module input, and during climb.
-   - Inspect cabinet neutral line, supply polarity, series-supply wiring, and rail pickup/contact.
-   - If actual rail supply is `0V`, overtorque/following error is likely a consequence of supply collapse and capacitor depletion.
-3. Correlate supercapacitor voltage with motor fault timing.
-   - If capacitor voltage drops while current rises and motor reports overtorque/following error, treat power feed as the first branch.
-   - Use raw NXP/CAN and waveform data when available to align voltage dip, torque warning, and fault reaction.
-4. Verify after correction.
-   - Correct neutral/polarity/rail-power wiring.
-   - Repeat the same loaded upward climb and record rail voltage, capacitor voltage/current, and NXP/CAN logs.
+1. External energy path unavailable.
+   - Cabinet neutral/reference conductor open or misconnected.
+   - Series supplies have wrong topology, polarity orientation, reference or grounding.
+   - Cabinet output, rail conductor, pickup/contact, cable or module input is open/high resistance.
+   - Static voltage is present but collapses during loaded upward motion.
+2. Onboard energy path cannot cover the demand.
+   - Supercapacitor state, connection, boost/DC-link path or protection is insufficient when rail input is absent or low.
+3. Mechanical demand is excessive.
+   - Load, rail/guide friction, skew, binding, interference or pickup contact raises motor torque.
+4. Dual-motor control or feedback diverges.
+   - Following error can be a consequence of energy/torque loss or a primary synchronization/feedback issue.
+5. Instrumentation changes the test.
+   - Added lead-out harness, probe reference, burden or grounding changes the setup or misrepresents the measured boundary.
+6. CAN/communication.
+   - Keep secondary unless raw bus/drive evidence precedes the energy, torque or motion symptom.
+
+## Check Order
+
+1. Preserve load, direction, speed, acceleration, full travel, exact height, pickup position, wiring and instrumentation before changing anything.
+2. De-energize and lock out. Verify each supply independently, intended series topology and polarity, neutral/reference, grounding, continuity and absence of backfeed.
+3. Measure voltage and current at each boundary: each supply, combined output, cabinet output, rail, pickup, module input and capacitor/DC link.
+4. Repeat those measurements during the actual upward loaded profile; a static pass does not exclude loaded collapse or intermittent pickup contact.
+5. Synchronize raw waveform, NXP/drive log, motor target/actual position, current/torque and motion height to one clock.
+6. If the energy path remains stable, inspect mechanical drag/alignment and dual-motor synchronization before replacing hardware.
+7. Change one safe variable at a time and repeat the same full-height loaded climb.
+
+## Evidence Boundaries
+
+- A capacitor voltage drop proves energy is being drawn from the measured node; it does not prove external rail input is `0V` or identify where supply is lost.
+- A cropped log screen can establish visible event order, not the complete initiating sequence or CAN semantics.
+- `OVERTORQUE` and following error are drive symptoms. They do not independently distinguish supply loss, excessive mechanical demand, feedback mismatch or motor/drive failure.
+- Descent success does not clear upward-load supply margin because gravity and regeneration change the energy flow.
+- Corrective adjustment followed by no reported recurrence is strong operational evidence, but it does not attribute neutral versus polarity/topology or prove durable closure without same-condition telemetry.
+- Source text `6600m` conflicts with the explicit `0-6600mm` motion parameter; preserve the discrepancy and use the explicit parameter only.
 
 ## Evidence Needed
 
-- Raw NXP log around overtorque/following error.
-- CAN/drive pcap/candump or fault frames around the climb fault.
-- Oscilloscope waveform export for capacitor voltage/current and rail supply.
-- Cabinet/rail wiring photos before and after correction.
-- Measured rail-power voltage at cabinet output, rail, pickup, and module input.
-- Same-condition retest after wiring correction: load, speed, acceleration, direction, voltage/current, and fault status.
+- Raw NXP/drive log around overtorque, following error and fault reaction.
+- Raw waveform export with channel/probe endpoints, calibration, trigger, absolute timestamp and synchronized event marker.
+- Cabinet neutral/reference and series-supply topology/polarity photos before and after correction.
+- De-energized continuity/polarity records and staged static/loaded measurements at every energy-path boundary.
+- Load proof, motion height, pickup/contact condition, mechanical drag/alignment and both motors' target/actual/current/torque.
+- Capacitor/boost/DC-link model, state, limits and added lead-out harness schematic/burden.
+- One-variable correction record and repeated same-condition loaded upward-climb results.
 
 ## Logs And Files To Inspect
 
-- `cases/accepted/cs006/0001-QcQrwHHa8iWFokkDenmcERXsnRf-2026-04-03-CS006-001-螳螂负载-35kg-向上爬升过程中爬升电机报错.md`
-- `assets/cs006-pt-0001/001-image-0c8cb7188a8f.png`
-- `assets/cs006-pt-0001/002-image-61ab55807a09.jpg`
-- `assets/cs006-pt-0001/003-image-b268cbcdbed5.jpg`
-- Search terms: `NODE402 OVERTORQUE`, `dual402 following error`, `FaultReaction`, `超级电容`, `导轨供电`, `零线未连接`, `29v`, `0v`, `35kg`, `1.5m/s`, `6600mm`.
+- NXP/drive log: search `NODE402 OVERTORQUE`, `dual402 following error`, `FaultReaction`, motor ID, target/actual and recovery state.
+- Electrical records: individual 29 V outputs, combined output, neutral/reference, rail, pickup, module input, capacitor/DC link and ground potential.
+- Mechanical records: load, height, direction, guide/rail drag, skew and pickup contact.
+- Search terms: `CS006-001`, `35kg`, `1.5m/s`, `1.0m/ss`, `导轨供电`, `零线未连接`, `串联29v`, `正负极连接方向相反`, `实际供电为0v`, `电容引出线束`.
 
 ## Likely Causes
 
-- Cabinet neutral line not connected, disabling or destabilizing rail power.
-- Two series `29V` rail supplies wired with opposite positive/negative directions, yielding actual rail supply `0V`.
-- Mantis climbs from supercapacitor energy only; capacitor voltage falls under heavy upward load and drive reports overtorque/following error.
-- Secondary contributors can include rail pickup/contact or added capacitor lead-out harness, but source evidence points first to cabinet/rail-power wiring.
+- Cabinet neutral/reference not connected.
+- Incorrect polarity or topology in combined 29 V supplies.
+- Rail/pickup/module-input discontinuity or loaded voltage collapse.
+- Supercapacitor/boost/DC-link unable to sustain the upward load without rail input.
+- Mechanical drag or dual-motor mismatch as competing branches when rail power is stable.
 
 ## Exclusion Checks
 
-- Do not replace climbing motor, drive, or controller before verifying rail power and cabinet wiring.
-- Do not treat `NODE402 OVERTORQUE` as proof of mechanical overload if rail supply is absent.
-- Do not conclude CAN root cause from fault reaction screenshots without CAN frames.
-- Do not use descent success to clear power-feed risk; upward loaded climb has different energy demand.
-- Do not close without same-condition loaded upward climb retest after wiring correction.
+- Do not replace motor, drive or controller before verifying the full external and onboard energy path under load.
+- Do not infer rail `0V` from capacitor sag; measure named endpoints.
+- Do not call a cabinet neutral or series-polarity defect independently confirmed from field prose alone.
+- Do not classify CAN as root cause from fault-state text without raw bus evidence.
+- Do not use descent success as an equivalent upward-climb acceptance test.
+- Do not ignore or blame an added measurement harness without a controlled comparison.
+- Do not claim durable closure from an unspecified adjustment and no-recurrence statement.
 
 ## Confirmed Examples
 
-- `cs006-pt-0001`: CS006-001 tested a 35kg Mantis at `1.5m/s`, acceleration `1.0m/ss`, vertical displacement `0~6600mm`. Descent on `2026-04-02` did not show the issue; upward climb on `2026-04-03` emergency-braked and NXP reported motor following error. Local log screenshot shows repeated `NODE402 OVERTORQUE`, `dual402 following error`, and `FaultReaction`. Oscilloscope photo supports capacitor voltage dropping during climb. Source resolution found G-floor CS006 cabinet neutral not connected and two series `29V` rail supplies wired in opposite positive/negative directions, making actual rail power `0V`; after adjustment, later testing had no abnormality.
+- `cs006-pt-0001`: current-source revision 327 reports a 35 kg CS006-001 upward test at maximum `1.5m/s`, acceleration `1.0m/ss` and explicit `0-6600mm` range. The original log image shows repeated `NODE402 OVERTORQUE`, a `dual402 id:2 following error` at `2026-04-03T04:12:56Z`, and `FaultReaction`. The scope image shows voltage cursors at `56.20V` and `42.20V` across `2.960s` with a changing current trace. The source reports an unconnected cabinet neutral and opposite polarity orientation of two series 29 V supplies, says actual rail power was `0V`, and reports no abnormality after adjustment. The exact wiring, endpoint measurement, correction attribution and repeated retest remain unverified.
 
 ## Unresolved Examples
 
-- `cs006-pt-0001`: no raw NXP log, CAN/drive trace, waveform export, wiring photos, exact rail voltage measurement record, or same-condition post-fix retest log is local.
+- `cs006-pt-0001`: no raw log/waveform, probe endpoints, cabinet/rail/pickup wiring originals, staged voltage/current measurements, exact correction split, mechanical/dual-motor evidence or same-condition repeated closure record is available.
 
 ## Specialist Routing
 
-- `mantis-handling`: climbing mechanism, load, direction, rail contact, physical test condition.
-- `embedded-software`: NXP `NODE402 OVERTORQUE`, following error, and fault-state transitions.
-- `can-bus`: drive/CAN fault frames and motor state if available.
-- `vision-media`: log screenshot, field wiring/photo context, oscilloscope trace.
-- `boost-module`: only if boost/supercapacitor or rail-power module data is needed.
+- `hardware`: cabinet neutral/reference, series-source topology/polarity, grounding, staged rail/pickup/input measurements and electrical safety.
+- `mantis-handling`: loaded climb, guide/rail drag, skew, pickup contact and full-height retest.
+- `boost-module`: supercapacitor, boost/DC-link state, voltage/current capture and energy-path boundary.
+- `embedded-software`: NXP/drive event order, targets/actuals, current/torque and fault-state transition.
+- `vision-media`: original log, setup, wiring and waveform images.
+- `can-bus`: only when raw bus/drive frames and an object dictionary exist.

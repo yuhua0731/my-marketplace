@@ -1,83 +1,94 @@
-# Locked-Sowing Full-Box Abnormal-Mouth Forced Refresh Increases Count
+# Locked-Sowing Full-Box Abnormal-Mouth Post-Recovery Count Excess
 
 source_set: `minisort-test-pt-0051`
-case_count: 1 locked-sowing full-grid abnormal-mouth count-refresh case
-status: runtime routing rules for Mini Plus locked-sowing mode where a full-grid exception sends a parcel to the abnormal mouth, forced locked-sowing refresh changes station count from expected `0/60` to `1/60`, and the fix is to avoid refresh during feeder first-belt to lift transition
+case_count: 1 locked-sowing full-grid abnormal-mouth count case
+status: evidence-gated runtime guidance; post-event UI count is observed, while the forced-refresh mechanism and remedy remain source claims
 
 ## Symptoms
 
-- Mini Plus production mode has two stations in locked-sowing mode.
-- Station 2's target grid becomes full.
-- After the operator handles the full-grid error, the robot sends the parcel to the abnormal mouth.
-- Expected station 2 locked count remains `0/60`.
-- Actual station 2 locked count becomes `1/60`.
-- Source analysis says forced locked-sowing refresh during abnormal-mouth delivery can make total delivery count increase.
+- Mini Plus production mode; two feeder stations use locked sowing for the same SKU.
+- Station 2 reports a full target grid and follows an abnormal-mouth recovery path.
+- The source expects station 1 `0/59` and station 2 `0/60` after recovery, but reports station 2 `1/60`.
+- The source-visible video starts with station 1 `0/59` and station 2 `1/60`. A popup says the grid is unavailable because it is full, naming robot `M004L`, wall `B-0`, grid `第1排2列`, and time `2026-03-31 14:32:38`.
+- The clip does not show the count transition, parcel travel, feeder/lift state, abnormal-mouth acknowledgement, total-delivery-count change, or a post-fix result.
 
 ## Fault Tree
 
-1. Confirm the locked-sowing full-grid precondition.
-   - Case `minisort-test-pt-0051` source says both stations are in locked-sowing mode.
-   - Source says station 2's target grid is full.
-2. Confirm the count symptom, not robot speed.
-   - Expected station counts are `0/59` and `0/60`.
-   - Video frames show station 1 `0/59` and station 2 `1/60`.
-   - There is no local evidence that the robot moved slowly; this is not the `0052` motion-speed branch.
-3. Inspect abnormal-mouth delivery and refresh timing.
-   - Source says the parcel is delivered to the abnormal mouth after full-grid handling.
-   - Source analysis says if a parcel has just passed the first feeder belt but has not reached the lift module, forced locked-sowing refresh causes data abnormality and increases total delivery count.
-4. Preserve intermediate physical/software state.
-   - Track feeder first-belt, lift-module, robot, abnormal-mouth, and station locked-count state separately.
-   - Do not collapse them into a single deliverable count during recovery.
-5. Apply the resolution rule.
-   - Do not force-refresh locked-sowing quantity in this state.
-   - After abnormal-mouth delivery completes, prompt the operator and recover by retrieving abnormal-mouth quantity and rescanning.
+1. Confirm the post-event UI symptom.
+   - Preserve station, SKU, locked-sowing state, popup reason, robot, wall/grid, count vector, and source timestamp.
+   - A `1/60` screenshot proves the displayed post-state, not how it was produced.
+2. Reconstruct the full recovery transaction.
+   - Correlate full-grid detection, popup creation, operator recovery, parcel-state changes, abnormal-mouth acknowledgement, quantity reconciliation, projection refresh, commit, cache publication, and UI refresh.
+   - Use station, parcel, exception, and operation IDs plus state versions.
+3. Check parcel membership exactly once.
+   - Separate first belt, lift, robot, abnormal mouth, completed, recoverable, locked, and total-delivery memberships.
+   - Derive counters from parcel identities rather than independently incrementing projections.
+4. Test premature projection and reconciliation order.
+   - The source attributes the excess to forced locked-sowing refresh while another parcel is between first belt and lift.
+   - Retain that as a high-value hypothesis until logs, state snapshots, or code prove the refresh and membership used.
+5. Test duplicate, retry, and stale-version branches.
+   - Recovery and refresh must be operation-ID idempotent.
+   - Reject or reconcile stale versions and retries after partial commit.
+6. Check publication-layer divergence.
+   - Compare persisted ledger, service cache, API response, and browser state before calling the counter fixed.
 
 ## Diagnostic Rules
 
-- If a full-grid abnormal-mouth path changes locked count from expected `0/60` to `1/60`, inspect forced refresh timing before scanner, full-box sensor, or robot movement.
-- Treat the first-belt-to-lift window as a count consistency hazard.
-- Total delivery count must not increase because a parcel is being moved to the abnormal mouth.
-- Add a UI/operator prompt only after separating it from the core counter invariant: the durable rule is no forced refresh until abnormal-mouth delivery is reconciled.
-- Keep this branch separate from full-box trigger sensor configuration and exception-mouth slow-run movement.
+- Treat full-grid exception handling, abnormal-mouth movement, quantity reconciliation, and locked-count refresh as one correlated transaction.
+- While any parcel is non-terminal between feeder and lift, or abnormal-mouth recovery is unreconciled, block or version-gate projections that assume terminal membership.
+- Assert station count, aggregate total, parcel-owner/state set, and version before and after popup handling, abnormal-mouth acknowledgement, and refresh.
+- A one-unit excess requires identity-ledger checks for double membership before scanner, sensor, or robot-motion diagnosis.
+- Label first-belt/lift timing, forced refresh, and total-delivery-count increase as source claims until direct execution evidence confirms them.
+- A Toast is operator guidance only; it does not prove transaction completion, counter reconciliation, deployment, or fix effectiveness.
+- Regression must cover no extra parcel, a parcel at each feeder/lift boundary, duplicate callback, stale version, and retry after partial commit.
 
 ## Evidence Needed
 
-- Frontend/backend logs for full-grid popup, error handling click, abnormal-mouth delivery, locked-sowing refresh, and Toast.
-- Cache/DB snapshots for station locked quantity, total delivery quantity, feeder first-belt state, lift-module state, robot state, abnormal-mouth quantity, and `siteUuid`.
-- Source diff showing forced-refresh suppression and Toast behavior.
-- Post-fix retest showing station 2 remains `0/60` until abnormal-mouth quantity is intentionally retrieved/rescanned.
+- Frontend/backend logs for the popup, recovery action, parcel transition, abnormal-mouth acknowledgement, reconciliation, refresh, commit, cache publication, and UI update.
+- Operation, exception, station, parcel, robot, wall/grid, and version identifiers across those events.
+- DB/cache snapshots and a parcel ledger for first-belt, lift, robot, abnormal-mouth, completed, recoverable, locked, and total-delivery memberships.
+- Authoritative numerator/denominator and total-delivery-count field definitions.
+- Source diff, deployed build identity, and proof of any Toast behavior.
+- An end-to-end post-fix retest proving station 2 remains `0/60`, aggregate totals are correct, and every parcel is counted exactly once.
 
 ## Logs And Files To Inspect
 
-- Case body: `cases/accepted/minisort-test/0051-LDywwU8sqiuRehkl5VmczBm1nOg-2026-03-31-Mini-Plus-扫描同一SKU锁定播种模式下满箱去了异常口后其锁定数与其他异常处理逻辑不一致.md`.
-- Local video: `assets/minisort-test-pt-0051/001-source-KAifbyNMUowNO1xbP4qcMCPWnBh.mp4`, 8.3317s H.264 MP4, 2872x1792, 30.3 MB.
-- Extracted frames: `/tmp/minisort-test-pt-0051-frames/frame-00.5s.jpg`, `frame-07.5s.jpg`, and `contact-sheet.jpg`.
-- Search terms: `minisort-test-pt-0051`, `满箱去了异常口`, `锁定数与其他异常处理逻辑不一致`, `0/59`, `0/60`, `1/60`, `第一段皮带`, `未上提升模组`, `强制刷新锁定播种`, `总投递次数会变多`, `Toast提示`.
+- `minisort-test-pt-0051`, `Mini Plus`, `扫描同一SKU`, `锁定播种`
+- `格口满箱`, `异常口`, `检查完成并恢复`, `M004L`, `B-0`, `第1排2列`
+- `0/59`, `0/60`, `1/60`, `锁定数`, `总投递次数`
+- `第一段皮带`, `未上提升模组`, `强制刷新`, `异常口数量`, `Toast`
+- `parcel_id`, `operation_id`, `version`, `idempotency`, `reconciliation`
 
-## Likely Causes
+## Likely Causes To Test
 
-- Forced locked-sowing refresh runs while a parcel is between feeder first belt and lift module.
-- The refresh path treats that intermediate parcel as available or newly deliverable, increasing station count from `0/60` to `1/60`.
-- Abnormal-mouth delivery quantity is not reconciled before locked-sowing count refresh.
+- A projection includes one parcel in both a non-terminal feeder/lift state and a deliverable/locked state.
+- Locked-count refresh publishes before abnormal-mouth quantity is reconciled.
+- A duplicate recovery callback, retry, stale version, or partial commit adds one unit.
+- Browser state, service cache, and persisted parcel ledger diverge.
+
+These are diagnostic branches, not confirmed root causes.
 
 ## Exclusion Checks
 
-- Do not route to `full_box_exception_unload_delayed_move_slow_run` unless the symptom is robot speed toward the abnormal mouth.
-- Do not route to full-box trigger-number CAN gateway mapping unless the failure is missing/failed trigger-count configuration.
-- Do not diagnose scanner hardware when the visible issue is locked-count semantics after abnormal-mouth handling.
-- Do not accept UI Toast as the root cause; it is an operator guard after the counter-refresh rule is fixed.
-- Exclude this branch only after proving no forced refresh occurred or no parcel was in the first-belt-to-lift intermediate state.
+- Do not route to `full_box_exception_unload_delayed_move_slow_run` unless physical robot speed toward the abnormal mouth is the symptom.
+- Do not route to full-box trigger-count configuration unless the failure is missing or failed trigger-number configuration.
+- Do not diagnose scanner hardware from same-SKU/barcode text without scanner I/O evidence.
+- Do not claim the video shows a first-belt/lift parcel, forced refresh, abnormal-mouth delivery, total-count increase, or the `0/60 -> 1/60` transition.
+- Do not treat popup disappearance or a Toast as backend commit/reconciliation proof.
+- Do not call refresh suppression, abnormal-mouth retrieval, and rescan a verified fix without code, deployed-build, and post-fix evidence.
 
 ## Confirmed Examples
 
-- `minisort-test-pt-0051`: station 2 full-grid handling sends a parcel to the abnormal mouth. Expected locked count stays `0/60`, but video evidence shows station 2 at `1/60`. Source analysis says forced refresh while a feeder parcel has passed the first belt but has not reached the lift module makes data abnormal and increases total delivery count. Resolution is to avoid forced refresh and prompt the operator after abnormal-mouth delivery.
+- `minisort-test-pt-0051`: the current source-visible video directly shows the full-grid-unavailable popup and the post-event count vector `0/59 + 1/60`; `1/60` remains stable after the popup disappears.
 
 ## Unresolved Examples
 
-- `minisort-test-pt-0051`: local video does not show the full transition from pre-error `0/60` through full-grid handling; raw logs, DB/cache snapshots, source diff, and post-fix retest are not local.
+- The source expects `0/60` after abnormal-mouth recovery and attributes `1/60` to forced refresh while another parcel is between first belt and lift.
+- The source proposes suppressing refresh, retrieving abnormal-mouth quantity, rescanning, and adding a Toast.
+- The actual writer, formula, event order, parcel membership, total-count change, code change, deployment identity, and post-fix outcome are unknown.
 
 ## Specialist Routing
 
-- Start with `scheduler-traffic` for locked-sowing count semantics, full-grid exception handling, and abnormal-mouth recovery.
-- Add `embedded-software` for forced-refresh code path, frontend/backend cache updates, and Toast behavior.
-- Add `vision-media` for UI frame confirmation.
+- Start with `scheduler-traffic` for transaction correlation, parcel ownership/membership, reconciliation order, idempotency, and versions.
+- Add `embedded-software` for refresh writers, state projections, persistence/cache/UI publication, and Toast implementation.
+- Add `vision-media` to preserve the UI evidence boundary and verify any future end-to-end recording.

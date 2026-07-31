@@ -13,7 +13,8 @@ Use this as the human-readable entrypoint before specialist routing.
 
 ## Route Order
 
-- Reboot, shutdown, charging, low voltage: embedded-software first, then can-bus/scheduler/network.
+- Reboot, shutdown, or low voltage without a charger context: embedded-software first, then direct power/CAN/network evidence.
+- Robot stationary at a charging coordinate while battery falls: hardware contact/power and embedded telemetry first, then vision-media; scheduler and boost/CAN remain evidence-conditional.
 - Shutdown blocked after robot lock/manual lock: scheduler-traffic first, then embedded state-machine only if logs show command/state failure.
 - DM code loss, deviation, angle, collision precursor: robot-motion first, then embedded/can-bus/media.
 - Disconnect, AP, MQTT, Kafka, RVS, site-wide service symptoms: network-infra first.
@@ -29,42 +30,47 @@ Knowledge file: `docs/test-floor-traffic/knowledge/ant-charging-pile-docking-or-
 
 ### First Checks
 
-1. Confirm the stationary drain pattern.
-   - Read robot-side logs for `robotLabel`, `bat_percentage`, `current_x`, `current_y`, and motor velocity.
-   - If battery decreases to `0` while `current_x/current_y` remain fixed and `motor_1_vel = 0, motor_2_vel = 0`, treat it as a stationary drain-at-charger problem.
-2. Split the charger branch.
-   - Mechanical docking/contact failure: duckbill did not enter the charging port, height/alignment changed, connector travel is blocked, or contacts are worn.
-   - Charger power/trip failure: breaker/switch is off or tripped, AC input is absent, plug/socket is loose, charger output relay/contactor is off, or the pile was manually powered down.
-3. Check scheduler only after charger contact/power.
-   - Scheduler may route the robot to the charger, but it does not explain continued drain at a stationary charger coordinate unless logs show wrong-pile assignment, early charge release, or no charging task.
-4. Exclude boost/CAN stale-battery branch unless there is direct CAN/boost evidence.
-   - Require CANopen `7F`, `0x8110`, PDO loss, boost voltage/SOC collapse, or RMS-vs-robot telemetry mismatch before using the boost-module stale-battery pattern.
+1. Establish arrival and stationary drain.
+   - Align robot identity, final command, expected/actual coordinate, command completion, last nonzero motor state, battery sequence, and uptime.
+   - A stationary decline confirms failed charging after arrival, not why charging failed.
+2. Test mechanical contact.
+   - Check pile height, robot/pile datum, duckbill insertion depth and travel, spring/pusher force, lateral/yaw alignment, contact wear/contamination, obstruction, and recent bracket/height work.
+   - Preserve before-state measurements before adjustment; compare with a known-good pile/robot under the same pose.
+3. Test charger power delivery.
+   - Preserve as-found breaker reference/state, AC input, plug/socket, protection, relay/contactor, charger output voltage/current, fault/trip history, and operator actions.
+   - A breaker photo or source report is not a timestamped trip event or cause.
+4. Test robot-side acceptance and telemetry.
+   - Correlate charger output with pack current/voltage, BMS charge permission, contactor, SOC, boost/power path, and robot-versus-RMS telemetry.
+   - Use CAN/boost branches only when direct telemetry, error, or divergence exists.
+5. Check scheduler only when the charge lifecycle is abnormal.
+   - Require wrong-pile assignment, no/aborted charge task, premature release, reservation conflict, or map/config mismatch. Successful final motion makes traffic a secondary branch.
+6. Add runtime protection.
+   - After arrival, require contact plus current/voltage or bounded SOC response. Alarm and stop indefinite dwell when SOC continues falling without charging proof.
 
 ### Evidence
 
-- Robot ID and charger ID from source, photo, or label.
-- Robot-side battery sequence and last stationary pose.
-- Charging-pile physical photo: robot position, duckbill, charging port, pile height/alignment.
-- Charger power photo or log: breaker/switch, AC input, plug/socket, relay/output status.
-- Charger telemetry: charging current, voltage, state, relay, fault/trip record.
-- Monitoring video only if it can show the docking/undocking sequence or power event.
-- Human operation record if trip or manual power action is suspected.
+- Robot ID, charger ID, authoritative coordinate/pile mapping, final command, pose, motor state, uptime, and battery timeline.
+- Charger/robot datums, measured height and insertion depth, pusher travel/force, contact surface, and timestamped before/after photos.
+- Breaker as-found state with reference marks, AC input, charger output voltage/current, relay/contactor/contact-sensor state, fault/trip event, and operator history.
+- Pack current/voltage, BMS charge permission/contactor, SOC response, boost/CAN evidence, and RMS comparison where relevant.
+- Monitoring video with readable identity and complete docking/power-loss window; synchronize robot, charger, scheduler, and camera clocks.
+- Post-fix charging curve, controlled A/B test, exact intervention, repeated cycles, and recurrence-free duration.
 
 ### Exclusions
 
-- Do not classify as scheduler traffic only because the archive `system_area` is `scheduler_traffic`.
-- Do not classify as CAN/boost stale battery from low battery alone.
-- Do not infer active charging from physical proximity to a pile.
-- Do not infer breaker trip cause from a breaker photo without event logs or operator records.
-- Do not treat photos as charging-current proof.
-- Do not treat wide-angle monitoring video as insertion/trip proof unless labels, connector state, breaker movement, or indicator state are visible.
-- Do not treat a generic charging-pile green-light route as sufficient when the fault is battery drain from docking or charger power loss.
+- Do not classify as scheduler traffic only because archive `system_area` says `scheduler_traffic`.
+- Do not infer contact, current, or battery acceptance from charging-coordinate arrival or physical proximity.
+- Do not infer breaker trip state or cause from a static breaker photo without reference, event record, or measurements.
+- Do not infer shutdown solely from battery value `0`.
+- Do not use `PowerFsm` strings as charger-state evidence.
+- Do not classify as boost/CAN stale battery from low SOC alone.
+- Do not claim fixed from an intervention statement without post-fix charging telemetry and recurrence evidence.
 
 ### Examples
 
-- `test-floor-traffic-pt-0110`: A3763 was found dead in front of `J33A50CS`; source says the duckbill did not insert after charger height was changed, and charging returned to normal after height correction. Photos show A3763/J33A50CS and the duckbill mechanism. Log identifies `robotLabel: A3763`, battery drops from `49` to repeated `0`, and tail pose stays near `current_x = 100000.601562`, `current_y = 114998.796875` with motor velocity zero. Direct charger-current telemetry is missing, so the reusable confirmed pattern is mechanical docking/contact failure from source plus stationary drain evidence.
+- `test-floor-traffic-pt-0110`, A3763/J33A50CS: the final MOVE to `(100000,115000)` completes at `09:57:26Z`; the robot is stationary near `(100000.6,114998.8)` by `09:57:31Z`, and battery falls from about 24% to first 0 at `11:40:03Z`. Source says a previous-day pile-height change prevented duckbill insertion, then height correction restored normal charging. This is an operationally sufficient mechanical contact resolution, but lacks pre-failure measurements, charger current, and post-fix charging curve.
 
-- `test-floor-traffic-pt-0110`: A2055 was found dead near `2442F09CS`; source says the pile tripped for unknown reason and may have been human-caused. Photos show A2055/2442F09CS and the Schneider breaker/power connector. Log identifies `robotLabel: A2055`, battery drops to repeated `0`, and tail pose stays near `current_x = 108001.601562`, `current_y = 114999.796875` with motor velocity zero. Direct charger-side trip telemetry and operator-action records are missing, so the power/trip branch is likely but not electrically confirmed.
+- `test-floor-traffic-pt-0110`, A2055/2442F09CS: the final MOVE to `(108000,115000)` completes at `11:32:23Z`; the robot is stationary near `(108001.6,114999.8)` by `11:32:27Z`, and battery falls from about 24% to first 0 at `13:24:08Z`. Logging continues at 0 through `13:29:54Z`. Source says the pile tripped for an unknown reason and may have been affected by human action; no breaker event, AC/output telemetry, operator record, or shutdown edge confirms that branch.
 
 ## Ant Reboot Command Cancel Collision Chain
 
@@ -72,11 +78,12 @@ Knowledge file: `docs/test-floor-traffic/knowledge/ant-reboot-command-cancel-col
 
 ### First Checks
 
-- Robot-controller/NXP restart while the command set was active.
-- Reset initiator: firmware/watchdog/hard fault, battery/boost/power, controller hardware, operator action, or impact-induced reset.
+- Runtime discontinuity by owning layer: Wormhole/Linux host, NXP/motion controller, downstream CAN node, or service-only recovery.
+- Reset initiator: planned firmware/operator action versus unexplained watchdog/hard fault, battery/boost/power, storage/resource pressure, controller hardware, or impact-induced reset.
 - Scheduler stale-occupancy/reservation handling after heartbeat loss.
 - Physical participant mapping, clock alignment, and first-contact order.
 - Network visibility loss versus actual controller reset.
+- CAN logging/resource branch: capture volume, retention lock ownership, free space, I/O latency, CPU/memory pressure, and controlled logging-on/off comparison.
 - DM/localization and CAN branches only when event-local evidence appears.
 
 ### Evidence
@@ -95,6 +102,9 @@ Knowledge file: `docs/test-floor-traffic/knowledge/ant-reboot-command-cancel-col
 - Do not call reboot the proven collision initiator until heartbeat/reset and collision clocks establish order; impact-induced reset remains possible.
 - Do not classify DM camera/link loss from recurrent NoRead warnings or unrelated earlier GVCP timeouts without event-local `DM LOST`, future-state mismatch, or link evidence.
 - Do not classify CAN root cause from archive metadata or post-restart `CANopenStack starting`; require raw frames, CANopen errors, node heartbeat loss, motor faults, or power evidence.
+- Do not classify CAN logging as reset cause from rotation counts, retention-lock skips, or later continuous uptime after logging stopped; require resource metrics, the exact stop command, and controlled recurrence comparison.
+- Do not treat MQTT reconnect, robot-label recovery, or CAN-capture restart as proof that NXP motion, localization, heartbeat, reservation, or safe follower admission recovered.
+- Do not classify `rsyslogd` startup alone as host reboot when the uptime counter does not roll back.
 - Do not identify A3766 or first contact from unlabeled video or an unmapped post-event whiteboard.
 - Do not call scheduler fault confirmed without reservation/occupied-segment/route-release evidence.
 - Do not claim a fix without corrective action and recurrence-free replay.
@@ -102,109 +112,143 @@ Knowledge file: `docs/test-floor-traffic/knowledge/ant-reboot-command-cancel-col
 ### Examples
 
 - `test-floor-traffic-pt-0108`: active A3766 command plus a later uptime reset/log discontinuity and delayed `CANCELLED / Rebooted` outcome. This proves restart during a missing interval, not reset cause or collision direction.
-- `test-floor-traffic-pt-0009`: low-uptime Wormhole startup, MQTT/control resubscription, CAN/BRLAN capture restart, and A3767 label recovery support a robot-runtime restart family; reset cause and collision order remain open.
+- `test-floor-traffic-pt-0009`: `UPTIME:3405 -> 31` plus the Wormhole/Linux startup sequence confirms a host-layer restart near local `16:47:13`; later MQTT/control, CAN-capture, and A3767-label recovery prove service visibility only. The NXP/controller state, reset trigger, scheduler safety state, and collision order remain open.
 
 - `test-floor-traffic-pt-0108`: exact reset time/cause, raw heartbeat edge, participant mapping, scheduler reservation behavior, impact order, corrective action, and recurrence result remain unavailable.
-- `test-floor-traffic-pt-0009`: no reset reason, raw scheduler reservations, label-readable synchronized collision sequence, component fix, or recurrence acceptance is available.
+- `test-floor-traffic-pt-0009`: no NXP/reset-reason evidence, resource telemetry, exact logging-disable command audit, raw scheduler reservations, label-readable synchronized collision sequence, controlled A/B replay, component fix, or recurrence acceptance is available.
 
-## Ant Rotation Motion Timeout NXP Firmware Skew Collision
+## Ant Rotation Timeout With Unverified Collision Escalation
 
 Knowledge file: `docs/test-floor-traffic/knowledge/ant-rotation-motion-timeout-nxp-firmware-skew-collision.md`
 
 ### First Checks
 
-1. Start from the first stopped robot and command failure.
-   - The initiating evidence is `A2044` rotation timeout, not only "撞车".
-   - Pull the failed command label, robot task, command type, target angle/pose, planned duration, motor state, and DIFF402/MOVER_MOTOR detail.
-2. Separate motion-control timeout from network visibility.
-   - `DIFF402_ERROR#MOVER_MOTOR#motion timeout` points to robot-side motion/drive/firmware branch.
-   - Ping loss on `A2044` and `A3778` IP pairs is a supporting network-quality clue, but source also says IPC-to-Wormhole/AP network had no packet loss in the same window.
-   - Do not diagnose AP backbone/topology first unless shared AP/switch/router loss or MQTT latency is proven.
-3. Check NXP firmware/version skew.
-   - Screenshot evidence highlights `A2044` and `A2046` with older NXP version `v0.7.0-20-ga0d677d` while surrounding robots show `v0.7.0-22-g4268900`.
-   - Source resolution updates two Ant NXP firmwares to `v0.7.0-22-g4268900`.
-   - Treat firmware update as a strong mitigation/resolution clue, but still require retest or firmware diff to call root cause confirmed.
-4. Check traffic protection after the first robot stalls.
-   - Once `A2044` is motion-timeout/stalled, scheduler should hold its occupied/conflict segment and prevent following or front-side robots from entering collision space.
-   - Review heartbeat, reservation, occupied segment, command status propagation, and route-release policy.
-5. Keep neighboring collision order explicit.
-   - `A2048` and `A3778` are affected collision participants; do not assume they initiated the fault unless their logs show an earlier timeout, reboot, DM loss, or route violation.
+1. Establish one timebase before joining evidence.
+   - Record timezone, clock owner, offset, and uncertainty for command JSON, camera overlay, narrative, ping logger, scheduler, Wormhole/NXP, and screenshot.
+   - Determine whether `10:16` is collision time, report time, a rounded value, or a clock offset from the `10:12` command/video evidence.
+2. Diagnose the first concrete command failure.
+   - Start from A2044 `COMPLETE_FAILURE` and `DIFF402_ERROR#MOVER_MOTOR#motion timeout`, not from generic collision or packet loss.
+   - Recover target/current angle, pose, trajectory, rotation start, encoder, motor current/torque, drive state, alarm, timeout threshold, obstacle, traction, mechanical resistance, and controller state.
+   - A terminal command record proves an outcome at that layer; it does not identify motor, drive, NXP firmware, mechanics, or command-delivery ownership.
+3. Test firmware/version causality with a cohort.
+   - Compare A2044 and A2046 on `v0.7.0-20-ga0d677d` against A2048/A3778 and same-workload known-good robots on `v0.7.0-22-g4268900`.
+   - A2046 is a same-version non-incident control unless its workload or logs show an equivalent timeout.
+   - Require exact firmware diff, effective configuration, rollout identity, pre/post timeout rates, and same-path controlled retest.
+4. Recompute network visibility in the event window.
+   - Count sent, received, missing, duplicate, and late ping samples from raw logs instead of copying a repeated aggregate percentage.
+   - Align robot-interface ping, Wormhole/NXP heartbeat, MQTT enqueue/QoS, broker ingress, and RCS/RMS consumption.
+   - Continuous ICMP replies do not prove MQTT or scheduler-state health; an aggregate loss field does not prove loss during displayed successful rows.
+5. Verify the stalled-robot traffic barrier.
+   - From first physical non-completion or terminal failure, preserve A2044 occupancy and every conflict segment until a conservative, evidence-backed release.
+   - Trace command status generation/delivery, heartbeat freshness, reservation ownership, route release, conflicting dispatch, stop/bumper events, and safe recovery for A2044/A2048/A3778.
+6. Reconstruct physical collision order independently.
+   - Use label-mapped synchronized video or robot pose/bumper/command logs.
+   - Treat the whiteboard labels and rear/front narrative as source claims until corroborated.
+7. Keep alternate timeout branches open.
+   - Obstruction, wheel slip/traction, drive or motor fault, encoder/angle divergence, controller overload, CAN state, localization, and mechanical interference remain evidence-gated alternatives.
 
 ### Evidence
 
-- A2044 NXP/drive log around `2026-03-25T02:11:58Z` to `02:12:20Z`: command receive, rotation start, DIFF402 state, MOVER_MOTOR status, encoder/angle, current/torque, motor alarm, and timeout threshold.
-- A2044, A2048, and A3778 scheduler/RMS logs around local `10:11:58` to `10:16:30`: command status propagation, heartbeat, route reservation, occupied/conflict segment, and collision/safety-stop events.
-- Robot-side ping/MQTT/heartbeat evidence for both wireless interfaces; distinguish robot-link packet loss from AP/backbone loss.
-- NXP firmware inventory before and after update, plus firmware changelog or diff for rotation timeout / motor control fixes.
-- Post-update retest under the same 2F dense-traffic rotation scenario.
-- Label-readable video or synchronized event reconstruction proving collision order.
+- Raw A2044 command/NXP/drive logs spanning at least local `10:11:50-10:16:30`: command receive, state transitions, target/current angle, encoder, current/torque, drive alarm, timeout threshold, position, obstruction, and recovery.
+- Authoritative mapping from command UTC, camera overlay, ping logger, scheduler/RMS, Wormhole/NXP, and narrative clocks, including timezone and offset.
+- Raw ping invocation and complete logs with counter start/reset semantics and missing-reply rows, plus robot-side heartbeat/MQTT and packet capture where available.
+- Scheduler/RMS command-status, occupancy, reservation, conflicting-route admission, bumper/stop, and recovery records for A2044, A2048, and A3778.
+- NXP `v0.7.0-20-ga0d677d -> v0.7.0-22-g4268900` changelog/diff, package/config identity, A2046 comparison, rollout record, and pre/post timeout statistics.
+- Label-readable or independently mapped camera frames covering the first stop and each impact.
+- Controlled post-update rotation, dense-traffic, forced-timeout, reservation-retention, and recurrence test report.
 
 ### Exclusions
 
-- Do not route to AP topology rollback unless there is AP relocation, router/switch topology change, shared synchronized outage, or source resolution says topology rollback fixed recurrence.
-- Do not route to reboot branch unless UPTIME reset, `Rebooted`, heartbeat disappearance/reconnect, or Wormhole startup logs are present.
-- Do not route to DM camera/link-loss collision unless `DM LOST`, `FUTURE_STATE_NOT_MATCH`, GVSP/GVCP, or camera link-flap evidence appears before the collision.
-- Do not call packet loss the root cause from ping alone; the command failure is a robot-side motion timeout and the AP ping is clean.
-- Do not call NXP firmware root cause confirmed without post-update retest, firmware diff, or repeated timeout disappearance under the same scenario.
-- Do not use unlabeled monitoring video as proof of which robot hit first.
+- Do not call `44% loss` the `10:16:00-10:17:00` window loss when all 61 displayed seconds contain replies and counter semantics are missing.
+- Do not use continuous ping replies to exclude MQTT, heartbeat, command-status, or reservation-visibility faults.
+- Do not call AP/backbone failure from robot-row aggregate fields when the AP excerpt is continuous and no shared carrier/topology event exists.
+- Do not call NXP firmware the root cause or the upgrade a fix without diff, same-workload controls, and post-update recurrence evidence.
+- Do not identify robots or collision order from the unlabeled monitoring clip.
+- Do not promote whiteboard text labels or generated alt text to independent identity, timestamp, or causal evidence.
+- Do not assume the `10:12` command/video and `10:16` narrative/ping evidence are synchronized.
+- Do not route to reboot, DM-camera loss, CAN, or pure scheduler cause without their own preceding evidence.
+- Do not invent a minimum cycle count, soak duration, or zero-recurrence confidence from this case; the source contains no acceptance threshold.
+- Do not claim the case repaired, verified, or closed.
 
 ### Examples
 
-- None. `test-floor-traffic-pt-0007` confirms a reusable diagnostic pattern and source mitigation, but local evidence does not prove the exact firmware defect or post-update recurrence result.
+- None. The case confirms a rotation-command terminal failure pattern and a required stalled-robot containment workflow, not a confirmed component root cause.
 
-- `test-floor-traffic-pt-0007`: A2044 failed rotation command `A2044-S42323-2026-03-25T02:11:58.570Z-command-label-3` at `2026-03-25T02:12:19.720Z` with `DIFF402_ERROR#MOVER_MOTOR#motion timeout`; A2048/A3778/A2044 collision followed in 2F dense traffic. Ping snippets show 44% loss on A2044/A3778 IP pairs but clean AP ping, and device-list screenshot highlights older NXP version on A2044/A2046. Source resolution updated two Ant NXP firmwares to `v0.7.0-22-g4268900`. Missing drive logs, scheduler reservations, firmware diff, label-readable collision video, and retest keep root cause partially unresolved.
+- `test-floor-traffic-pt-0007`: source reports an A2044 stall and A2048/A3778/A2044 collision chain. A2044's structured command record ends in motion timeout after `21.150s`; video overlaps that command interval but not the reported `10:16` time, and source-visible media does not prove collision order. The displayed ping rows are continuous despite repeated aggregate loss fields. A2044 and A2046 share the older NXP build, and no firmware diff or post-update result is present.
 
-## AP Topology Cascade Latency Collision
+## AP Topology, Command Overrun, And Collision
 
 Knowledge file: `docs/test-floor-traffic/knowledge/ap-topology-cascade-latency-collision.md`
 
 ### First Checks
 
-1. Start with topology change.
-   - Preserve the exact before/after AP, router, PoE switch, server, and robot subnet paths.
-   - If the issue appears after AP relocation or electrical-cabinet network changes, do not start from single-robot hardware.
-2. Quantify MQTT/control-plane latency.
-   - Compare command status publish times, command set creation, and robot state freshness.
-   - Look for `receive time is too long`, delayed `robot/command/status/*`, and stale `robot/state/*`.
-   - If ping logs exist, group `timed out` windows by second across robot IPs; synchronized multi-device windows are stronger shared-infrastructure evidence than single-host loss.
-3. Inspect cascaded network devices.
-   - Extra router/NAT or cascaded PoE switch can add asymmetric routing, buffering, broadcast isolation, or unstable AP uplink behavior.
-   - Check whether MQTT broker paths cross multiple subnets such as robot `10.0.64.x`, server `192.168.2.x`, and container `172.24.x.x`.
-   - Repeating two-pulse outages, such as a 5-6 second disconnect followed shortly by a 7-8 second disconnect once per hour, should trigger checks for router/switch/AP scheduled jobs, STP/loop reconvergence, ARP/DHCP behavior, watchdogs, or uplink resets.
-4. Check scheduler collision protection as the second layer.
-   - Delayed robot state can make scheduler reservations stale.
-   - Verify whether route/occupancy protection holds segments when robot state is late or disconnected.
-5. Validate by rollback/simplification.
-   - Restore known-good AP topology, remove added router/switch cascade, and rerun the same multi-robot traffic.
-   - Closure requires no recurrence plus latency/disconnect counters returning to normal.
+1. **Robot action or local completion is genuinely slow**
+   - Compare expected motion distance/angle with robot trajectory, motor, localization, CPU, and Wormhole timestamps.
+   - Determine whether physical completion was slow or only the completion publish was late.
+   - Treat a later `motion timeout` as cause, consequence, or separate event according to chronology, not wording alone.
+2. **Wireless/AP/uplink path delays or drops visibility**
+   - Map FAT AP, router, PoE switch, broker, server NIC, NAT, container, and robot/Wormhole segments.
+   - Inspect AP roaming/RSSI/retries/disconnect reason, port flap/STP/queue counters, DHCP/ARP, and MQTT reconnect/QoS behavior.
+   - A server-side pcap cannot measure loss or delay before a frame reaches that server.
+3. **RCS/server processing delays status propagation**
+   - Align receive, lock wait, persistence, and Kafka publish for the same command label.
+   - Compare measured lock/service time with the reported multi-second delay before blaming Redis or RCS.
+4. **Scheduler uses stale planned departure or releases occupancy too early**
+   - Check whether the preceding command exceeded its planned duration.
+   - Verify that occupied/reserved nodes remain protected until observed completion or a conservative timeout.
+   - Locate the conflicting robot's command authorization relative to the late robot's actual state.
+5. **Shared topology change affects fleet scope**
+   - Prefer this branch when several robots or collision clusters fail together or synchronized ping/MQTT loss exists.
+   - Preserve exact before/after topology and device roles; an InHand router with DHCP disabled and used as a switch is still a named path element.
+6. **Single-robot or unrelated noise**
+   - Separate reboot, DM loss, motion timeout, and layout warnings by robot ID and event time.
+   - Repeated warnings for other robot IDs are not causal without a shared resource bottleneck.
 
 ### Evidence
 
-- Before/after network topology diagram, including AP uplink, InHand router, TP PoE switch, broker/server, and robot subnet.
-- AP controller logs: client roaming, RSSI, retries, disconnect reason, channel utilization.
-- Switch/router logs: port flaps, loops, NAT/firewall, DHCP, ARP, packet drops, queue/buffer stats.
-- Pcap decoded by robot ID/topic, including publish-to-consume latency for `robot/state`, `robot/command/status`, and `robot/commandSet/create`.
-- Scheduler reservation/route logs around collision.
-- Physical collision photos/video and exact robot IDs involved.
+- Versioned before/after topology: AP physical placement, uplink ports, InHand/TL-SF1005/TP switch roles, VLAN/NAT/DHCP mode, broker and server NICs.
+- AP controller and client telemetry: RSSI, roam, retries, disconnect reason, channel use, association history.
+- Router/switch telemetry: link flaps, STP/loop events, drops, errors, queue/buffer, DHCP/ARP, CPU, watchdog/reboot.
+- Robot/Wormhole/NXP evidence: physical trajectory timestamps, command receive/start/end, MQTT reconnect/QoS, CPU/load, localization and motor state.
+- RCS/RMS evidence: command-set creation, MQTT publish, status receive, lock wait, Kafka publish, planned leave, reservation/occupancy release, conflicting dispatch.
+- Pcap at more than one observation point when possible; deduplicate captures and calculate same-label ingress-to-consumer latency.
+- Dynamic-label-to-physical-robot mapping and synchronized video for collision order.
+- Post-change loaded repeat duration, fleet size, disconnect count, latency distribution, warning count, and reservation violations.
 
 ### Exclusions
 
-- Do not blame DM camera/link loss unless robot-local DM/GVSP/GVCP/link-flap evidence exists before collision.
-- Do not blame reboot unless UPTIME reset, reset reason, or heartbeat disappearance proves it.
-- Do not blame a single Ant if many robot topics show latency or network topology rollback removes recurrence.
-- Do not blame a single Ant if multiple robot/device IPs time out in the same seconds.
-- Do not include hosts that are unreachable for the whole capture as evidence of synchronized outage.
-- Do not treat physical collision photos as proof of initiating order.
-- Do not call the network fix proven by topology change alone; verify latency/disconnect counters and repeat traffic.
+- Do not call `PROCESSING -> COMPLETE_*` duration MQTT wire latency without physical-completion evidence.
+- Do not blame RCS/Redis when measured service and lock waits are orders of magnitude smaller than the delay.
+- Do not promote unrelated robot layout/command warnings to the collision root cause.
+- Do not join an earlier `Rebooted` event to a later collision without synchronized reset and impact chronology.
+- Do not infer initiating order from static photos.
+- Do not name an InHand router, TL-SF1005, TP switch, or FAT AP as failed from rollback correlation alone.
+- Do not treat server-side pcap visibility as proof that the wireless path before capture was healthy.
+- Do not use duplicated multi-interface packet counts as unique-message statistics.
+- Do not treat a post-impact motion timeout as an initiating fault unless the timeline places it before contact.
 
 ### Examples
 
-- `test-floor-traffic-pt-0059`: second-floor dispatch test environment collision case. Source says after `2026-03-23 14:28`, topology was restored to match the state before AP relocation, and the InHand router plus cascaded TP PoE switch were removed; disconnection had not recurred. Local assets include collision/blocked-scene photos, Wireshark screenshots where A3775 command status goes from `PROCESSING` at `18:01:32.599666` to `COMPLETE_SUCCESS` at `18:01:48.727407`, terminal `receive time is too long` warnings, RCS logs with repeated A2036/A4883 layout warnings, and a pcap carrying MQTT robot state/command traffic.
+The observations below are confirmed; the exact failed component is not.
 
-- `test-floor-traffic-pt-0006`: second-floor dispatch test collision involving `A3767`, `A3775`, and `A2048`. Source says after `2026-03-23 14:28`, topology was restored to the pre-AP-move state and the InHand router plus cascaded TP PoE switch were removed; no disconnection had appeared at source time. Local ping logs show five devices (`10.0.64.126`, `.127`, `.134`, `.135`, `.145`) all timed out in eight synchronized groups: `10:22:04/21`, `11:22:49/23:06`, `12:23:34/23:51`, and `13:24:19/24:36`, with roughly 6-second then 8-second outages. `10.0.64.136` was excluded because it was unreachable from the beginning. The `processing_logic` screenshot shows `A3775` and `A3767` command `leave time is too long` warnings around the same event family.
+### `test-floor-traffic-pt-0059`
 
-- `test-floor-traffic-pt-0059`: exact topology diagram, AP/switch/router logs, per-robot pcap latency statistics, and scheduler reservation logs are not local; collision order remains unproven from photos alone.
-- `test-floor-traffic-pt-0006`: exact topology diagram, AP/router/switch logs, DHCP/ARP/STP/link counters, robot logs, scheduler reservation logs, and post-rollback monitoring logs are not local; ping logs prove shared outage timing but not which infrastructure device caused it.
+- A3775 SPIN label `A3775-S35362-2026-03-18T10:01:29.281Z-command-label-1` is captured `PROCESSING` at `18:01:32.599666` and `COMPLETE_SUCCESS` at `18:01:48.727407`, a `16.127741s` lifecycle.
+- RCS sees those states at `18:01:32.608` and `18:01:48.761`; target lock waits are 14ms and 2ms. Across 846 inspected lock samples, maximum wait is 149ms.
+- The following A3775 MOVE is reported `12536.722412109375ms` late against planned leave, then later fails with `motion timeout`. This proves a command overrun chain, not which layer made the SPIN slow.
+- The pcap records the same logical packets on multiple server interfaces and shows microsecond local forwarding for target frames. It cannot evaluate pre-server wireless delay.
+- Photos show several contact/queue clusters. A source claim links non-recurrence to topology simplification, but exact device failure and scheduler reservation behavior remain unproven.
+
+### `test-floor-traffic-pt-0006`
+
+- Full parsing of 91,440 lines and 78,652 logical ping records shows five reachable devices (`10.0.64.126`, `.127`, `.134`, `.135`, `.145`) timing out in eight two-pulse groups: `10:22:04/21`, `11:22:49/23:06`, `12:23:34/23:51`, and `13:24:19/24:36`.
+- First-pulse starts recur every 3,645 seconds. Four hosts align exactly; `.145` is one second later, leaving all-five overlap of 5 then 7 seconds while the fleet-wide union is 6 then 8 seconds.
+- `10.0.64.136` is excluded because all 13,108 logical probes time out and 12,788 lines report `ICMP Host Unreachable from 10.0.64.108`; it is a continuously unreachable baseline, not part of the recurrence cluster.
+- The application warning screenshot is `04:23` while ping evidence is `12:23`; the source calls the latter Beijing time, but the application-log timezone is absent, so the apparent UTC/CST alignment remains unconfirmed.
+- Synchronized multi-device loss supports shared infrastructure more directly than a single command's long lifecycle, but the exact AP/router/switch cause still needs device telemetry.
+
+- `test-floor-traffic-pt-0059`: exact SPIN overrun cause, physical collision order, reservation release, pre-server wireless behavior, device-specific topology fault, motion-timeout chronology, and bounded loaded post-change validation remain unresolved.
+- `test-floor-traffic-pt-0006`: exact topology/port state, AP/router/switch telemetry, DHCP/ARP/STP/link counters, robot logs, scheduler reservation logs, and bounded post-rollback monitoring remain unresolved.
 
 ## Boost Module Protection With CANopen Pre-op And Stale Battery
 
@@ -307,9 +351,13 @@ Knowledge file: `docs/test-floor-traffic/knowledge/dm-camera-link-loss-collision
   - At `2026-05-05T16:30:01Z`, A3778 fails future-state check: `CoordY` expected `102000`, actual `103721.218750`.
   - At `2026-05-05T16:30:01Z`, A3778 reports `COMPLETE_FAILURE` for `DIFF402_ERROR#MOVER_MOTOR#DM code lost` plus `FUTURE_STATE_NOT_MATCH#CoordY`; the following spin command is cancelled.
   - A Wormhole screenshot at `2026-05-06T00:29:58+0800` shows `lan1: Link is Down` and `br-lan: port 1(lan1) entered disabled state`, aligning the robot-local DM timeout with the NXP-Wormhole physical link branch.
+  - The `1.560s` `Trajectory_completed` line immediately before failure is the DM-loss braking/short-stop trajectory near `CoordY=103721`, not successful completion of the requested MOVE to `CoordY=102000`.
+  - Current revision `241` exposes a recovered whiteboard: its post-event photograph labels `J37A71AN`, `J37A75AN`, `J37A69AN`, and `J37A78AN` in one lineup. It supports final identity/geometry only.
+  - The 51.534-second monitoring video was sampled every five seconds and every 0.5 seconds from local `00:30:26-00:30:31`; no labeled or unambiguous collision is visible, so it cannot confirm or refute the source-reported `00:30:28` A3769/A3778 impact.
 - Confirmed branch: MQTT/control-plane visibility can lag the robot-side failure.
-  - In `test-floor-traffic-pt-0107`, A3778 logs `MQTT client disconnected -116` at `2026-05-05T16:30:06Z`, reconnects at `16:30:38Z`, then reports `Missing block(s)` and `NoRead status ongoing`.
-  - The command-status screenshot shows external `COMPLETE_FAILURE` visible at local `2026/5/6 00:30:39`, after robot-side failure at `00:30:01`.
+  - In `test-floor-traffic-pt-0107`, A3778 generates local `COMPLETE_FAILURE` at `16:30:01Z`, logs `MQTT client disconnected -116` at `16:30:06Z`, fails 19 reconnect attempts in the inspected window, and reconnects at `16:30:38Z`.
+  - The external status payload is timestamped `16:30:38.993Z` and RCS processes it at `16:30:39.022`; therefore the source statement that A3778 failed only after the local `00:30:28` impact conflates local terminal generation with upstream visibility. The attached robot log does not prove whether the first terminal payload reached the broker before disconnect.
+  - After reconnect, eight `Missing block(s)` warnings, eight `ENET_GetRxFrameSize return: 4001` errors, and heartbeat responses coexist with the same `NoRead` episode that began at uptime `545756189ms`. No matching recovery appears before the four-hour log ends at `985300` occurrences.
 - Likely branch: scheduler/traffic logic must be checked as the secondary safety layer.
   - The direct initiating fault is A3772 localization/link loss, but A3767 still received or continued a route into the occupied conflict area.
   - Determine whether scheduler knew A3772 was failed near `N3`, whether reservation/future-state occupancy was released incorrectly, and whether the blind spot/route segment had conflict protection.
@@ -319,6 +367,8 @@ Knowledge file: `docs/test-floor-traffic/knowledge/dm-camera-link-loss-collision
   - These narrow samples do not establish a whole-site/AP outage and do not prove the robot-local camera Ethernet segment healthy.
   - This does not exclude DM camera local link failure on A3772 `lan1`.
 - Media boundary for this case: the local video is useful as 2F test-area scene/time evidence, but the source says the collision point is a monitoring blind spot. The recovered whiteboards show post-collision lineup and source-reported route geometry; neither proves dynamic order or scheduler state by itself.
+- Boundary rule for terminal timing: a robot-local `COMPLETE_FAILURE` line proves status generation, not broker/RCS delivery. Keep local sensor/motion failure, MQTT delivery/ack, upstream processing, scheduler occupancy, and physical contact on separate clocks.
+- Boundary rule for recovery: `Trajectory_completed`, `MQTT client connected!`, heartbeat response, and `Missing block(s)` each prove only their named layer. Require valid barcode coordinates plus a matching NoRead recovery and successful requested motion before calling localization recovered.
 
 ### Evidence
 
@@ -327,6 +377,7 @@ Knowledge file: `docs/test-floor-traffic/knowledge/dm-camera-link-loss-collision
 - A3767 command timeline and scheduler decision logs around `2026-04-08T17:59:37Z` to confirm when the route to `N3` was issued.
 - A3778 robot logs before first stop: `A3778-S55772`, DM/barcode, `lan1`, MQTT disconnect/reconnect, future-state, and command status.
 - A3769 command timeline and scheduler decision logs around local `2026-05-06 00:30:01` to `00:30:39` to confirm why it entered A3778's stopped/conflict area.
+- Broker ingress/QoS acknowledgement and RCS/RMS receipt timestamps for the A3778 terminal payload generated locally at `16:30:01Z`.
 - RCS/RMS/SAS reservation state for `N1`, `N2`, `N3`, and the relevant corridor before and after A3772 failure.
 - Full camera coverage of the blind spot if physical collision sequence matters; recovered whiteboards provide only post-collision layout and a source-authored route sketch.
 - Hardware swap results: DM camera cable, camera, Wormhole board, switch port, and whether the fault follows the robot or component.
@@ -337,62 +388,79 @@ Knowledge file: `docs/test-floor-traffic/knowledge/dm-camera-link-loss-collision
 - Do not use successful ping to robot IPs to exclude DM camera link loss; inspect robot-local `lan1`, barcode heartbeat, GVSP/GVCP, and DM read logs.
 - Do not blame scheduler first if robot logs show `DM LOST` and `FUTURE_STATE_NOT_MATCH` before the collision; scheduler is the secondary collision-prevention branch.
 - Do not treat `MQTT client connected!` after recovery as proof the movement was safe; compare failure time, reconnect time, and command-status publish time.
-- Do not treat `Missing block(s)` after reconnect as root cause by itself; it is usually recovery/stale stream evidence after local link loss.
+- Do not treat `Missing block(s)`, heartbeat response, or MQTT reconnect as camera/localization recovery. In pt-0107, the same NoRead episode persists to the end of the attached log despite all three signals.
+- Do not treat a local `COMPLETE_FAILURE` as proof the broker or scheduler saw it at that time; require publish/QoS acknowledgement and broker/RCS timestamps.
+- Do not treat a short braking trajectory's `Trajectory_completed` as completion of the requested MOVE; compare its endpoint with the original target and future-state check.
 - Do not claim physical link root cause from one event alone; confirm with cable/camera/board swaps and whether lan1 flapping follows the component.
 - Do not use blind-spot video or post-collision whiteboards as proof of dynamic collision order; use robot and scheduler timelines, while media supports scene and geometry only.
 
 ### Examples
 
 - `test-floor-traffic-pt-0008`: A3772 reports DM loss and future-state mismatch at `2026-04-08T17:59:36Z` to `17:59:37Z`; A3767 then collides with the stopped robot near `N3` according to the source analysis.
-- `test-floor-traffic-pt-0107`: A3778 reports `DM LOST` at `2026-05-05T16:29:59Z`, `FUTURE_STATE_NOT_MATCH#CoordY` and `COMPLETE_FAILURE` at `16:30:01Z`, MQTT disconnect at `16:30:06Z`, reconnect at `16:30:38Z`, then `Missing block(s)`/`NoRead` after reconnect. Source says A3769 hit A3778 during this stale/failure window.
+- `test-floor-traffic-pt-0107`: A3778 reports `DM LOST` at `2026-05-05T16:29:59Z`, short-stops and generates `FUTURE_STATE_NOT_MATCH#CoordY` / `COMPLETE_FAILURE` at `16:30:01Z`, disconnects MQTT at `16:30:06Z`, and reconnects at `16:30:38Z`; external status appears around `16:30:39Z`, while the same NoRead episode remains active to the `20:00:07Z` file end. Source says A3769 hit A3778 around `16:30:28Z`, but current video does not visibly confirm that impact.
 
 - `test-floor-traffic-pt-0008`: A3772 `lan1` continues to flap after DM camera cable swap, and A3778/A3772 Wormhole board swap was planned. Final component-level root cause is not confirmed in the visible case.
-- `test-floor-traffic-pt-0107`: final component-level cause of A3778 `lan1` down is not confirmed; scheduler/RCS logs for A3769 are still needed to prove the secondary collision-prevention failure.
+- `test-floor-traffic-pt-0107`: final component-level cause of A3778 `lan1` down is not confirmed; broker-delivery proof and scheduler/RCS logs for A3769 are still needed to explain delayed visibility and prove the secondary collision-prevention failure; no valid localization recovery or loaded acceptance is present.
 
-## IPC enp2s0 Carrier Drop Unmanaged Switch Collision
+## C111 enp2s0 Carrier Drop With Unverified Collision Causality
 
 Knowledge file: `docs/test-floor-traffic/knowledge/ipc-enp2s0-carrier-drop-unmanaged-switch-collision.md`
 
 ### First Checks
 
-1. Treat IPC port carrier loss as the first branch.
-   - `enp2s0 Lost carrier -> Gained carrier` exactly brackets the ping outage and severe command delay window.
-   - This is stronger than a generic robot reboot or single-robot motion fault.
-2. Scope the outage.
-   - If AP and multiple robot/device IPs time out in the same seconds, the interruption is upstream/shared, not a single Ant.
-   - Compare AP ping, robot ping, MQTT status delay, and RCS `leave time is too long` timestamps.
-3. Bound the downstream device cause.
-   - Source says the IPC downstream device is an unmanaged switch, so switch logs and port-state transitions are unavailable.
-   - Possible branches remain switch reboot, switch power interruption, cable/connector bounce, physical link flap, or external power instability.
-4. Check traffic safety during link loss.
-   - Scheduler should hold reservations/occupied segments when command status/state visibility is delayed by link loss.
-   - Review whether route release or follower admission occurred during `08:51:01-08:51:11`.
-5. Improve observability for recurrence.
-   - Replace unmanaged switch with managed switch or add IPC-side link-state and switch-reachability monitoring.
-   - Closure requires recurrence-free monitoring plus port/link counters or logs.
+1. Establish timebase, topology, and identity.
+   - Convert UTC scheduler/command timestamps to local time and record timestamp precision.
+   - Map C111 `enp2s0`, switch port, AP uplink, J20A48AN dual addresses, broker/RCS path, and all six whiteboard physical labels.
+2. Localize the confirmed link-state failure.
+   - Preserve C111 kernel/netlink, driver, PHY, negotiation, ethtool, interface, routing, and power evidence.
+   - The confirmed node is C111 local carrier loss, not an unmanaged-switch root cause.
+3. Discriminate the physical initiator.
+   - Test C111 NIC/PHY or driver reset, cable/connector intermittence, peer port fault, switch reboot/watchdog, switch power loss, shared power disturbance, loop/STP behavior, and AP/uplink effects.
+   - Require managed-port counters, switch uptime/reset reason, power telemetry, controlled swaps, or safe fault injection.
+4. Trace layered recovery after `Gained carrier`.
+   - Verify link negotiation, IP and ARP/routing reachability, AP reachability, broker/MQTT session, robot-state freshness, and scheduler reservation reconciliation.
+   - Carrier-up alone must not release protected traffic.
+5. Decompose scheduler lateness.
+   - For each warning, record planned leave, command `PROCESSING`/terminal states, next-command creation/publish, MQTT/broker/RCS receipt, occupancy release, reservation ownership, and conflicting dispatch.
+   - Test whether warnings reflect pre-drop lateness, disconnect accumulation, reconnect backlog, physical command overrun, or another scheduler bottleneck.
+6. Reconstruct each collision site independently.
+   - Map the three source-annotated pairs to pose, command, bumper, stop, route, reservation, and synchronized media.
+   - Do not merge separate sites into one collision chain or infer impact direction from final geometry.
+7. Verify fail-closed traffic protection.
+   - While robot state is stale or unreachable, retain occupied and conflict reservations and block conflicting admissions.
+   - Reconcile physical state and all reservations before recovery dispatch.
 
 ### Evidence
 
-- IPC `enp2s0` link-state history, NIC driver logs, ethtool counters, and interface flap monitoring around `08:51`.
-- Managed-switch port logs/counters if available: link up/down, PoE/power, errors, STP/loop, DHCP/ARP, and reboot/uptime.
-- Power quality or external supply evidence for IPC/switch/AP chain.
-- Pcap/MQTT latency evidence for `robot/state`, `robot/command/status`, and `robot/commandSet/create` during `08:51:01-08:51:12`.
-- Scheduler reservation/route logs around the collision and command-delay window.
-- Post-change observation after managed switch or link monitoring is added.
+- Authoritative topology and interface map from C111 `enp2s0` through switch, AP, robot WLAN, broker, RCS/RMS, and scheduler.
+- Full C111 kernel/journal/netlink logs, NIC driver/firmware, ethtool counters, negotiation state, routes, CPU/I/O state, and power/reset evidence.
+- Managed-switch port state, CRC/drop/error counters, speed/duplex negotiation, STP/loop events, uptime, reset reason, watchdog, configuration, and power telemetry.
+- AP uptime, reboot reason, uplink/downlink counters, client association, and power evidence.
+- Raw ping invocation, complete cadence, observer/interface, sequence semantics, and pre/post event windows.
+- MQTT/pcap/broker/RCS timestamps for robot state, command status, reconnect, backlog drain, and state freshness.
+- Per-site logs for all six annotated robots: command, pose, velocity, bumper/stop, heartbeat, terminal outcome, reservation, occupied segment, conflicting route, and recovery.
+- Timestamped collision video or fixed-camera evidence that independently maps robot identity and impact sequence.
+- Controlled cable, port, switch-power/reboot, NIC-reset, and carrier-loss isolation tests performed under a safe traffic plan.
+- Post-change recurrence report with actual event count, carrier-drop count, explicit timeout count, scheduler lateness, conflict admissions, collisions, workload, observation window, and known-good controls.
 
 ### Exclusions
 
-- Do not route to robot reboot merely because source mentions possible switch reboot; no robot UPTIME reset or `Rebooted` command result is present.
-- Do not route to single-robot motion timeout unless a robot-side `DIFF402_ERROR`, motor timeout, or motion log precedes the collision.
-- Do not route to DM camera/link-loss unless `DM LOST`, `FUTURE_STATE_NOT_MATCH`, GVSP/GVCP, or robot camera-link evidence exists.
-- Do not call the unmanaged switch the confirmed root cause without switch logs, power evidence, or a recurrence test.
-- Do not ignore scheduler protection; link loss explains state delay, but traffic safety still depends on reservation/occupancy handling.
+- Do not call the unmanaged switch the root cause from C111 `Lost carrier` alone.
+- Do not treat a finished cable statement as exclusion of intermittent cable, connector, or peer-port failure.
+- Do not describe the J20A48AN dual-address ping as multi-robot ping evidence.
+- Do not copy repeated `1%`, `30%`, or `0%` fields as event-window loss rates; use explicit timeout rows.
+- Do not call `leave time is too long` wire, MQTT, or status latency without layer-specific timestamps.
+- Do not say the carrier-down interval exactly brackets every warning; one precedes it and most large warnings are emitted after carrier recovery.
+- Do not call `Gained carrier` full service or scheduler recovery.
+- Do not infer collision order, hitter identity, or causality from whiteboard labels and static contact photos.
+- Do not call monitoring installation, managed-switch substitution, non-recurrence, repair, or closure without controlled comparison and recorded acceptance criteria.
+- Do not route to robot reboot, motion timeout, DM-camera loss, or embedded/CAN cause without preceding robot-side evidence.
 
 ### Examples
 
-- None. `test-floor-traffic-pt-0010` confirms link-loss fault localization but not the downstream physical root cause.
+- None. The case confirms a local carrier-loss pattern and an associated multi-layer investigation, not a confirmed component root cause or collision cause.
 
-- `test-floor-traffic-pt-0010`: multi-Ant collision around `08:50-08:51`; RCS logs show many `leave time is too long` warnings, robot/AP ping snippets time out, and C111 `enp2s0` loses carrier at `08:51:01` then recovers at `08:51:11`. Source confirms IPC-to-switch cable is a finished cable and basic physical connection is normal, but the downstream switch is unmanaged, so switch reboot/power/link cause remains unconfirmed.
+- `test-floor-traffic-pt-0010`: C111 loses `enp2s0` carrier at local `08:51:01` and regains it at `08:51:11`; explicit J20A48AN and AP ping timeouts overlap. Scheduler planned-leave warnings span before and after the carrier interval, and three source-annotated static scenes show close-contact robot pairs. The unmanaged peer, physical initiator, recovery ladder, scheduler containment, collision bridge, repair, and closure remain unverified.
 
 ## Wormhole MQTT PUBREC Delay Collision
 
@@ -401,41 +469,52 @@ Knowledge file: `docs/test-floor-traffic/knowledge/wormhole-mqtt-pubrec-delay-co
 ### First Checks
 
 1. Separate physical motion from control-plane visibility.
-   - Compare RMS/Kafka command timestamps with robot-side `PROCESSING`, `COMPLETE_SUCCESS`, and `Trajectory_completed`.
-   - If `elapsed_minus_planned` is near zero, do not treat the primary fault as slow drive execution.
-2. Confirm the delayed completion/status publish.
-   - Look for `timeout or error during PUBREC wait`, `failed to mqtt publish. qos: 2`, `ret: -1`, and increasing `retries`.
-   - Check whether the delayed publish is for the completion of the prior command that gates the next command set.
-3. Check Wormhole/NXP load or time drift.
-   - A frozen external timestamp while internal log time advances is evidence of logging/time-reporting stall.
-   - Prioritize Wormhole CPU/load, MQTT client work queue, broker path, QoS2 inflight/ack handling, and pcap/broker logs.
+   - Align RMS creation, robot receipt, `Trajectory_completed`, local terminal generation, QoS2 acknowledgement, broker/RCS visibility, scheduler occupancy, and video.
+   - If MOVE `elapsed_minus_planned` is near zero, reject slow drive execution as the primary explanation for a long upstream status interval.
+   - Identify every command in the set. A later SPIN or handling action may gate completion even when the first MOVE is normal.
+2. Confirm the delayed QoS2 completion path.
+   - Search the exact terminal payload for PUBLISH, PUBREC, PUBREL, PUBCOMP, message IDs, retry count, inflight queue, and acknowledgement bursts.
+   - `PUBREC wait` timeout plus increasing retries proves completion-visibility risk, but does not by itself identify broker, network, client queue, or CPU ownership.
+   - A later PUBCOMP burst is queue/ack-backlog evidence; correlate each ID with broker pcap before assigning root cause.
+3. Check Wormhole processing and clock behavior.
+   - Compare outer/Wormhole timestamp, UPTIME, and NXP internal bracket timestamp across the exact wait.
+   - Cross-clock divergence with continuing heartbeat and position logs prioritizes communication work queue, logging, scheduling, and time-source checks rather than motion tuning.
+   - Require measured CPU/load/thread/queue evidence before calling high CPU confirmed.
 4. Check scheduler stale-state safety.
-   - Delayed completion replies can leave upstream systems with stale occupancy or processing state.
-   - Verify reservation hold/release policy when command completion is late and whether following robots were routed based on optimistic theoretical execution time.
-5. Exclude robot-local initiating faults.
-   - DM/barcode link loss needs `DM LOST`, `gvsp/gvcp poll timeout`, `FUTURE_STATE_NOT_MATCH`, or `lan1` evidence before the event.
-   - Reboot needs UPTIME reset, boot banner, reset reason, or `failureReason: Rebooted`.
-   - Power/CAN needs voltage, boost, CANopen, or heartbeat evidence.
+   - Delayed terminal status can leave upstream occupancy unknown while the robot is physically in or near a conflict segment.
+   - Retain reservation/occupancy and block conflicting admission until trusted completion and physical clearance are confirmed.
+   - Verify whether a follower was admitted from actual reservation state, optimistic theoretical timing, stale status, or another independent fault.
+5. Align physical contact and identity.
+   - Use video for visible contact and timing, and whiteboards/photos for post-event geometry only.
+   - Require readable dynamic labels or an independently verified dynamic-to-physical serial map before assigning participants or first-contact order.
+6. Separate post-impact consequences from initiating faults.
+   - Expected-state mismatch, orientation displacement, or NoRead beginning after visible contact is downstream state/recovery evidence.
+   - Search the remaining log for explicit episode recovery; do not promote a post-contact localization symptom into the initiating DM branch.
 
 ### Evidence
 
-- Robot NXP/Wormhole log covering command receive, motion completion, status publish, MQTT retries, and next command receive.
-- RMS/Kafka command-status screenshots or exported records for the same command labels.
-- MQTT broker log or pcap for QoS2 `PUBLISH/PUBREC/PUBREL/PUBCOMP` timing.
-- Wormhole CPU/load/work-queue metrics if available.
-- Scheduler/RCS reservation and route logs for the follower robot during the stale-state window.
-- Monitoring video or photos for physical collision timing; do not use them alone to identify robot IDs.
+- Robot NXP/Wormhole log spanning command receipt, each action, local terminal generation, QoS2 retries/acks, next command receipt, and post-event state.
+- RMS/Kafka/RCS exported status records for the same command labels, with payload and processing timestamps.
+- Raw pcap and broker/client logs for exact QoS2 PUBLISH/PUBREC/PUBREL/PUBCOMP message IDs.
+- Wormhole CPU/load/thread scheduling, MQTT work-queue, inflight, queued, and dropped-message metrics.
+- Scheduler/RCS/SAS reservation, occupancy, conflict-zone, route-release, and follower-admission trace.
+- Both robots' command/pose logs, dynamic-to-physical identity mapping, and synchronized monitoring video.
+- Post-event pose/barcode recovery, corrective action, loaded traffic rerun, and recurrence result.
 
 ### Exclusions
 
-- Do not classify as motion slowness if robot-side trajectory elapsed time matches planned time.
-- Do not classify as DM camera/link loss without local DM/GVSP/GVCP/future-state evidence before the collision.
-- Do not classify as AP topology cascade unless multi-device outage, topology change, or rollback evidence exists.
-- Do not prove collision order from video alone when robot labels are not visible.
-- Do not call Wormhole CPU high load confirmed unless CPU/load metrics exist; without metrics, keep it as likely communication-side load/stall.
+- Do not classify as motion slowness when reviewed MOVE elapsed time matches plan.
+- Do not call Wormhole CPU high load confirmed without CPU/load metrics.
+- Do not name broker, network, or MQTT client as root cause from client-side PUBREC timeout alone.
+- Do not call scheduler fault confirmed without reservation/admission evidence.
+- Do not identify collision participants or order from unreadable video or an unmapped post-event whiteboard.
+- Do not classify initiating DM-camera/link loss from NoRead or state mismatch that starts after physical contact.
+- Do not claim recovery from MQTT acknowledgement alone; require valid pose/localization, end-to-end timing, traffic-safety validation, and recurrence-free replay.
 
 ### Examples
 
-- `test-floor-traffic-pt-0106`: A3771 command set `A3771-S54981-2026-04-22T00:27:51.612Z` in the 2F test environment. Local NXP log shows `command-label-1` trajectory completed in `3.170s` vs planned `3.162s`, then `command-label-2` completion/status hit two MQTT QoS2 PUBREC waits with retries `1` and `2`. `command-label-3` was received only after the retry window. Source text says A3766 hit A3771 because A3771's command completion was too late. Video frames confirm the scene and abnormal adjacent robots around camera time `08:29:09` to `08:29:14`, but do not label the robots.
+- `test-floor-traffic-pt-0106`: A3771 label-1 and label-3 MOVE each complete locally in `3.170s` versus `3.162s`. Label-2 is a SPIN and completes in `2.110s` versus `2.000s`, then two QoS2 PUBREC waits fail for message IDs `39896` and `47964` with retries one/two.
+- `test-floor-traffic-pt-0106`: PUBCOMP work items for the timed-out IDs and three additional IDs arrive in a burst at internal `21:14:51.198-51.289`; label-3 is parsed later. Upstream label-3 remains incomplete until `00:29:10.511Z`, while video shows unlabeled physical contact around camera `08:29:05`.
+- `test-floor-traffic-pt-0106`: after the contact window, A3771 reports expected-orientation mismatch and the same NoRead episode continues to log end at `220250` occurrences without recovery.
 
-- `test-floor-traffic-pt-0106`: no A3766 scheduler/reservation log, no broker-side pcap/log, and no Wormhole CPU metric are local. The reusable conclusion is a PUBREC/status visibility-lag collision pattern, not a confirmed hardware CPU root cause.
+- `test-floor-traffic-pt-0106`: no A3766 command/pose log, scheduler reservation/admission trace, raw pcap, broker log, MQTT queue metric, CPU/load metric, or dynamic identity map is available. The proven result is QoS2 completion-visibility lag plus physical contact in the same window; end-to-end collision causation and component ownership remain unconfirmed.

@@ -1,72 +1,96 @@
-# Lift Belt Coefficient And Roller Diameter Mismatch
+# Lift-Belt Physical-Speed Scaling And Minimum-Parcel Short Transfer
 
 ## Symptoms
 
-- OmniSort / M145 has abnormal small-parcel feeding or throwing logic.
-- The lift-module belt stops or finishes early while feeding a minimum-size parcel.
-- Small parcels may fail to reach the robot, or parcel length measurement becomes biased.
-- The lift-module belt and feeder belt receive the same speed command, but their actual belt speeds differ.
+- OmniSort / M145 minimum parcel advances on the lift/feeder path but stops short of the robot or transfer endpoint.
+- Lift-module feeding appears to end early, or parcel-length measurement is biased.
+- Lift and feeder are reported to receive the same speed command or coefficient, but measured physical belt speeds differ.
+
+## Evidence Boundary From m145-pt-0166
+
+- Direct video observation: one small white parcel advances, is stationary by approximately 4.9 seconds, and remains stationary through the 9.833-second final frame without completing the shown transfer.
+- Direct tachometer pixels: lift `35.525 m/min` (`0.592083 m/s`) and feeder `48.795 m/min` (`0.81325 m/s`). Their ratio is `0.7280`; the lift reading is approximately `27.2%` lower.
+- Source claims, not direct configuration proof: equal speed command, equal configured coefficient, component reducer ratios about `0.7` and `0.71`, lift roller change from `φ38` to `φ30`, and recovery by increasing the lift coefficient across production libraries.
+- The `14:20`/`20:28` chat screenshot does not label which ratio belongs to which component. The `φ38`/`φ30` screenshot is a participant statement, not a mechanical drawing or measurement.
+- No raw command, effective config, aligned tachometer setup, motor RPM, mechanical revision, or post-fix acceptance is available. Exact root cause and repair remain unconfirmed.
 
 ## Fault Tree
 
-1. Confirm the visible feeding symptom with a minimum-size parcel.
-   - Check whether the parcel leaves the lift module too late, stops before reaching the robot, or is measured shorter/longer than expected.
-   - Preserve the command speed, test mode, parcel size, and affected library/site.
-2. Measure actual belt speed instead of trusting the configured coefficient.
-   - Use the same speed command for the lift-module belt and feeder belt.
-   - Measure both belts with a tachometer or equivalent tool and compare in the same unit.
-   - In `m145-pt-0166`, the lift-module reading is `35.525 m/min` (`0.592 m/s`) and the feeder reading is `48.795 m/min` (`0.813 m/s`).
-3. Check whether the difference can be explained by reducer ratio.
-   - Source chat says the lift-module reducer ratio is about `0.7` and the feeder ratio is about `0.71`; another screenshot says `14:20` vs `20:28`.
-   - That small ratio difference does not explain a roughly 25% actual belt-speed gap.
-4. Check roller diameter and mechanical coefficient.
-   - Source chat says the lift-module roller diameter changed from `φ38` before M129 to `φ30` after M131.
-   - Diameter ratio `30/38 = 0.789` is close to the measured speed ratio `35.525/48.795 = 0.728`.
-   - If the lift-module coefficient stayed the same as the feeder coefficient after the roller diameter changed, commanded speed and actual belt speed diverge.
-5. Validate correction at the production-library level.
-   - Increase or recalibrate the lift-module belt coefficient according to mechanical parameters.
-   - Apply the coefficient to all production libraries using this roller configuration.
-   - Re-test minimum-size parcels and length measurement after the coefficient update.
+1. Reconcile the event before comparing evidence.
+   - Preserve site/library, parcel dimensions/mass/surface, task, controller version, command, direction, load, test mode, and synchronized clock.
+   - Confirm the video, tachometer readings, config, and command belong to comparable runs.
+2. Distinguish parcel stop from belt or drive stop.
+   - Add a visible belt marker or encoder overlay and align command, drive state/current/RPM, sensors, and parcel video.
+   - Separate fixed duration/distance end, state-machine cancellation, drive stop/fault, belt moving under a slipping/stuck parcel, sensor stop, and transfer-geometry blockage.
+3. Trace the complete physical-speed chain.
+   - `command/duration -> coefficient -> effective config -> motor RPM -> reducer ratio -> roller/effective radius -> belt surface speed -> parcel displacement -> sensor/transfer endpoint`.
+   - Equal command or equal coefficient does not imply equal surface speed after mechanical geometry changes.
+4. Measure both belts under aligned conditions.
+   - Use the same command, duration, direction, load, operating state, tachometer model/contact point, and repeated sample method.
+   - Normalize units and retain uncertainty. In this case the direct display pair differs by approximately 27.2%, not exactly 25%.
+5. Check coefficient and effective configuration.
+   - Record raw before/after values, units, formulas, file/library path, precedence, mechanical-revision mapping, runtime readback, and reload/restart behavior.
+   - A correct edit in the wrong production library or an uneffective cached value is not a fix.
+6. Check reducer, roller, and transmission mechanics.
+   - Verify reducer component assignment and ratio direction from nameplate/drawing or measured input/output RPM.
+   - Verify roller drawing/revision/effective diameter, belt thickness/tension/slip, load, bearing drag, and parcel-to-belt slip.
+   - A claimed `30/38 = 0.7895` diameter ratio is directionally consistent but does not by itself close the observed `0.7280` ratio.
+7. Validate the cause and rollout.
+   - Re-run repeated minimum, nominal, and worst-supported parcels.
+   - Verify transfer endpoint, belt speed, parcel length, sensor sequence, no overshoot/slip, and unaffected libraries/routes.
+   - Record the exact affected mechanical revisions and production-library rollout, including rollback criteria.
+
+## Diagnostic Rules
+
+- Read instrument pixels directly; generated image descriptions can misread decimal placement.
+- Compare physical speeds only under synchronized command/load/setup and repeated samples.
+- Treat hardware geometry and coefficient as a chain, not interchangeable labels.
+- A roller-diameter change is a high-priority branch, not confirmed cause, until effective config, command/RPM, mechanical evidence, and cause-directed post-fix tests agree.
+- A stationary parcel does not prove a stationary belt; observe belt motion independently.
+- Similar approximate reducer ratios do not eliminate reducer assignment, direction, tolerances, or RPM branches.
+- Source-reported recovery is operational guidance, not durable closure without before/after effective configuration and repeated acceptance.
 
 ## Evidence Needed
 
-- Raw before/after mechanical parameter or coefficient configuration.
-- Controller or scheduler logs showing the commanded speed used for both belts.
-- Tachometer measurement method, calibration, contact point, and repeated readings.
-- Post-fix video/log proving minimum-size parcels reach the robot and length measurement is normal.
-- List of production libraries that share the `φ30` lift-module roller configuration.
+- Raw command value, duration/distance, stop trigger, motor/drive state, RPM/current, sensor state, parcel-length computation, and aligned timestamps.
+- Before/after coefficient names, values, units/formulas, source path/library, precedence, runtime readback, and reload/restart record.
+- Tachometer model/calibration/contact setup, repeated readings, uncertainty, and synchronized lift/feeder measurement conditions.
+- Reducer nameplate/drawing and ratio direction; roller drawing/BOM/revision/physical measurement; belt thickness, tension, slip, load, and bearing-drag checks.
+- Post-change repeated minimum/nominal/worst parcel transfer, parcel-length, sensor, overshoot/slip, regression, and production-library rollout results.
 
 ## Logs And Files To Inspect
 
-- Mechanical parameter/config files for lift-module belt coefficient and feeder belt coefficient.
-- Versioned design/BOM or change records for lift-module roller diameter.
-- Feeding task logs around minimum-size parcels, length measurement, and belt command speed.
-- Search terms: `M145`, `最小包裹`, `供包逻辑异常`, `提升模组`, `供包机`, `皮带系数`, `滚筒直径`, `φ38`, `φ30`, `35.525`, `48.795`, `0.6m/s`, `0.8m/s`, `包裹测长偏差`, `小包裹到不了机器人`.
+- Controller/scheduler feeding timeline, effective parameter dump, drive telemetry, sensor edges, length calculation, and library-loading logs.
+- `M145`, `最小包裹`, `供包提前结束`, `包裹停在转接位`, `提升模组皮带`, `供包机皮带`, `35.525`, `48.795`, `0.728`, `27.2%`, `皮带系数`, `effective config`, `减速比`, `14:20`, `20:28`, `φ38`, `φ30`, `滚筒有效直径`, `belt slip`, `stop trigger`, `测长偏差`, `生产库体`.
 
 ## Likely Causes
 
-- Lift-module roller diameter changed, but the lift-module belt coefficient was not recalibrated.
-- Feeder and lift-module belt coefficients were kept identical even though their roller diameters differ.
-- Production libraries inherited stale mechanical parameters after hardware changes.
+- Mechanical revision changed but coefficient or effective library mapping remained stale.
+- Command scaling, coefficient units/formula, reducer mapping, or effective configuration differs from engineering expectation.
+- Belt/parcel slip, load, tension, drag, or tachometer setup adds residual difference beyond nominal geometry.
+- Fixed duration/distance or sensor/state logic ends feeding before the slower physical path reaches the endpoint.
+- Transfer geometry blocks the parcel while the belt continues moving.
 
 ## Exclusion Checks
 
-- Do not blame feeder logic or scheduler sequencing before verifying actual belt speed under the same command.
-- Do not treat reducer ratio as the root cause when the ratio difference is close to 1:1 and cannot explain the measured speed gap.
-- Do not assume the coefficient is correct because the configuration file uses the same value for lift and feeder belts.
-- Do not call the fix complete until minimum-size parcel delivery and length measurement are re-tested after coefficient update.
-- If only screenshots are available, record missing raw config/log/post-fix evidence.
+- Do not use generated alt text `355.25`; the lift tachometer pixels read `35.525 m/min`.
+- Do not call equal command or equal coefficient observed facts without raw command/config evidence.
+- Do not map `14:20`/`20:28` to components from the screenshot alone.
+- Do not confirm `φ38 -> φ30` or coefficient mismatch as root cause from chat and arithmetic alone.
+- Do not infer belt/drive stop from a stationary parcel without a belt marker, RPM, current, or state evidence.
+- Do not exclude scheduler/state-machine, sensor, slip, or geometry before synchronized evidence separates them.
+- Do not call the coefficient change or fleet rollout complete without effective config and repeated post-fix acceptance.
 
 ## Confirmed Examples
 
-- `m145-pt-0166`: source says M145 minimum-parcel feeding ends early. Under the same speed command, tachometer images show `35.525 m/min` on the lift-module belt and `48.795 m/min` on the feeder belt. Source analysis says the lift-module belt is about 25% slower; reducer ratios are close, but the lift-module roller changed from `φ38` to `φ30`. Resolution is to increase the lift-module belt coefficient and update all production libraries using the affected mechanical parameters.
+- `m145-pt-0166` confirms a stopped-short parcel run and a `35.525` versus `48.795 m/min` displayed-speed pair. It supports the physical-speed-chain diagnostic rule but does not confirm the source-proposed roller/coefficient root cause or repair.
 
 ## Unresolved Examples
 
-- `m145-pt-0166`: raw before/after coefficient config, command logs, tachometer calibration/repeated readings, and post-fix parcel-delivery proof are not present in local assets.
+- `m145-pt-0166` lacks raw command/config, aligned repeated tachometer conditions, motor RPM, mechanical revision proof, stop/sensor timeline, post-change transfer/length results, and production-library rollout evidence.
 
 ## Specialist Routing
 
-- `vision-media`: inspect parcel movement video, tachometer screenshots, and before/after feeding validation.
-- `embedded-software`: inspect belt command speed, parameter loading, and runtime coefficient use.
-- `scheduler-traffic`: inspect feeding sequence only after mechanical speed mismatch is checked.
+- `vision-media`: parcel-versus-belt motion, tachometer pixels/setup, synchronized event window, and post-fix visual acceptance.
+- `embedded-software`: command/scaling/coefficient/effective config, drive state/RPM, sensors, and parameter loading.
+- `scheduler-traffic`: duration/distance, feeding state, transfer endpoint, and task sequence after physical motion is synchronized.

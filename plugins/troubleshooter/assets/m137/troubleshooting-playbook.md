@@ -13,7 +13,8 @@ Use this as the human-readable entrypoint before specialist routing.
 
 ## Route Order
 
-- Reboot, shutdown, charging, low voltage: embedded-software first, then can-bus/scheduler/network.
+- Reboot, shutdown, or low voltage without a charger context: embedded-software first, then direct power/CAN/network evidence.
+- Robot stationary at a charging coordinate while battery falls: hardware contact/power and embedded telemetry first, then vision-media; scheduler and boost/CAN remain evidence-conditional.
 - Shutdown blocked after robot lock/manual lock: scheduler-traffic first, then embedded state-machine only if logs show command/state failure.
 - DM code loss, deviation, angle, collision precursor: robot-motion first, then embedded/can-bus/media.
 - Disconnect, AP, MQTT, Kafka, RVS, site-wide service symptoms: network-infra first.
@@ -23,128 +24,184 @@ Use this as the human-readable entrypoint before specialist routing.
 - Robot ALLCAN-LED or body state lights stuck on initialization color: embedded-software first, then can-bus/media if state-frame or visual evidence exists.
 - WLED/HLED/light strip, workstation sensor/display/operator station: workstation; do not classify as Ant only because an Ant was nearby.
 
-## M137 ALLCAN-DM Center Offset Default After Mainboard Replacement
+## M137 ALLCAN-DM Center Offset After Mainboard Replacement
 
 Knowledge file: `docs/m137/knowledge/allcandm-center-offset-default-after-mainboard-replacement.md`
 
 ### First Checks
 
-1. Check ALLCAN-DM center-offset config first after board replacement.
-   - `m137-pt-0154`: source analysis says mainboard replacement caused robot ALLCAN-DM center-offset config to return to default.
-   - Default center offset made scan failure more likely and caused the robot to oscillate after arrival.
-   - Updating the ALLCAN-DM center-offset config to `10` pixels resolved the issue.
-2. Confirm physical alignment symptom.
-   - Source says station 1 triggered an exception; during forced discharge, the robot moved left a short distance after arriving.
-   - This caused robot and lift module position mismatch.
-3. Separate DM offset from generic dirty-floor/no-read cases.
-   - There is no source evidence of dirty floor code.
-   - The known fix is a center-offset calibration value, not floor-code replacement.
-4. Keep scheduler context for forced-discharge reproduction.
-   - Forced discharge may expose arrival-path and scan-window sensitivity that normal running does not show.
-   - Collect command labels and station/slot context before changing software flow.
+1. Configuration migration or calibration loss after hardware replacement.
+   - Compare the project baseline with the stored and effective ALLCAN-DM center-offset values.
+   - Confirm that the active process and board loaded the intended configuration.
+2. Vision/localization instability.
+   - Align DM frames, decode quality, center error, scan updates, target pose, and actual pose around station arrival.
+   - Determine whether loss or bias caused a corrective motion after arrival.
+3. Forced-discharge command or state transition.
+   - Reconstruct the exception, forced-discharge command, station target, and motion-state sequence.
+   - Separate commanded lateral motion from localization correction.
+4. Physical station or lift alignment.
+   - Measure robot-to-lift geometry and final tolerance only after target pose and effective calibration are known.
+5. Configuration application or communication.
+   - Use embedded/CAN evidence only to verify config loading, ALLCAN-DM telemetry, or communication state; ALLCAN naming alone does not prove a CAN fault.
+6. Media attribution.
+   - Global video motion without a fixed reference can come from camera movement, stabilization, robot/platform motion, or a combination.
 
 ### Evidence
 
-- Before/after ALLCAN-DM center-offset config, including default value and final `10` pixel value.
-- DM image/decode logs around station 1 forced discharge at about `2026-06-11 10:59`.
-- Robot localization/motion logs showing arrival, sideways correction, oscillation, and final pose.
-- RCS/WRS command timeline for exception trigger and forced-discharge path.
-- Mainboard replacement record and config restore checklist.
-- Post-fix video or repeated forced-discharge verification after setting the offset to `10` pixels.
+- Previous calibrated, reset/default, stored, and effective center-offset values plus configuration key/path.
+- DM image/decode logs and scan-failure counters around `2026-06-11 10:59`.
+- Robot target/actual pose, lateral correction, and localization/motion logs.
+- RCS/RMS/WRS exception and forced-discharge command timeline.
+- Mainboard ID, replacement record, software image, and config-restore checklist.
+- Robot-to-lift alignment measurement and allowed tolerance.
+- Fixed-reference pre/post video and repeated post-fix forced-discharge result.
 
 ### Exclusions
 
-- Do not blame lift mechanical alignment before checking robot camera center-offset after mainboard replacement.
-- Do not merge with dirty floor-code loss unless there is image/log evidence of floor-code contamination or low scan count unrelated to center offset.
-- Do not treat `system_area: CAN` as proof of CAN fault; this is primarily vision/localization calibration.
-- Do not close without repeated station-1 forced-discharge verification after the offset is set to `10` pixels.
+- Do not infer dirty floor-code contamination without DM imagery or scan evidence.
+- Do not classify the case as generic CAN failure from stale metadata or the ALLCAN name.
+- Do not mechanically realign the lift before verifying robot target/actual pose and effective DM calibration.
+- Do not publish `10` pixels as a universal product setting.
+- Do not claim the current MOV proves robot-only left movement, repeated oscillation, or its amplitude.
+- Do not treat a source-reported successful setting change as full causal closure without before/after and repeated-run evidence.
 
 ### Examples
 
-- `m137-pt-0154`: M137 station 1 exception forced discharge caused the robot to move left after arrival and misalign with the lift module. Source analysis says mainboard replacement left ALLCAN-DM center offset at default, increasing scan failure and arrival oscillation. Updating center offset to `10` pixels solved the problem.
+- `m137-pt-0154`: the source reports station-1 forced-discharge misalignment after mainboard replacement, attributes it to default ALLCAN-DM center offset, and says changing the setting to `10` pixels resolved the issue. Full-span video review supports a station/conveyor motion event but does not independently prove the configuration cause, robot-only lateral motion, or repeated oscillation.
 
-- `m137-pt-0154`: missing DM images/logs, exact before/after config dump, robot motion logs, forced-discharge command timeline, mainboard replacement record, and post-fix verification video.
+- `m137-pt-0154`: exact previous/default/effective values, DM decode evidence, target/actual pose, measured alignment, camera-motion attribution, semantic audio, and repeated post-fix acceptance remain unavailable.
 
-## M137 Safety-light-curtain Recovery Leaves Robot And Grid Task Occupied
+## M137 Light-curtain Recovery With Stale Logical Ownership
 
 Knowledge file: `docs/m137/knowledge/safety-light-curtain-recovery-task-state-not-cleared.md`
 
 ### First Checks
 
-1. Confirm the abnormal source.
-   - In `m137-pt-0152`, source text says the package triggered a safety-light-curtain error at the lift module around `2026-06-11 09:58`.
-   - This belongs to the "lift module unable to run" class.
-2. Separate feeder-section abnormal from lift-module abnormal.
-   - Existing business logic allowed the lift module to keep running after feeder-section errors.
-   - Source analysis says applying the same behavior to lift-module safety-light-curtain errors conflicts with reality, because the lift module cannot continue.
-3. Inspect stale task and grid-task state after recovery.
-   - Source says after the alarm was cleared, robot current task and grid task were not reset.
-   - The robot stayed occupied and could not receive new package tasks.
-4. Inspect system-level starvation.
-   - When every robot is stale-occupied, the feeder stops because no robot is available.
-   - Restart clears the stale state, but the proper fix is recovery cleanup for lift-module-unable-to-run errors.
-5. Verify the corrected branch.
-   - Source follow-up says verification passed after adding the same cleanup handling for lift-module-unable-to-run errors.
+1. Reconstruct the episode before changing state.
+   - Keep raw light-curtain input, alarm latch, acknowledgement/clear, lift readiness, parcel position, robot task, parcel owner, grid reservation, assignment eligibility, and feeder recovery as separate timestamped facts.
+   - Alarm clear is an operator/software state transition; it is not proof that the obstruction is gone or the lift can move.
+2. Classify the recovery branch.
+   - Retryable feeder-only exception with a runnable lift: retain the same ownership generation and resume only after all resume guards pass.
+   - Lift-unavailable or unsafe physical state: freeze new assignments and enter an abort/compensation branch.
+   - The reviewed source describes these branches ambiguously; do not copy “same processing flow” without defining the different terminal outcome.
+3. Reconcile physical and logical ownership.
+   - Capture one incident tuple: site, lift, robot, parcel/barcode, current task, grid task/reservation, state versions, and recovery generation.
+   - Determine whether the parcel remains on the robot, belt, lift, or an exception location before releasing logical resources.
+4. Audit compensation atomicity and replay.
+   - In the abort branch, reconcile robot task, parcel ownership, grid task/reservation, station/lift state, and pending scheduler event as one idempotent operation.
+   - Record each entity's before/after version. Reject stale callbacks and rerun reconciliation after partial commit, timeout, or process restart.
+5. Audit starvation propagation.
+   - A fleet with no eligible robot may be downstream of one or more unreconciled incidents.
+   - Group occupied robots by incident generation and named rejection reason instead of clearing all occupancy blindly.
+6. Audit restart behavior.
+   - Compare volatile cache, persisted task/parcel/grid rows, controller readiness, and physical parcel position before and after restart.
+   - Restart success can hide a missing cleanup branch or leave split-brain state.
 
 ### Evidence
 
-- RCS/scheduler logs around `2026-06-11 09:58`, including safety-light-curtain alarm, recovery command, robot assignment, and task cleanup.
-- Feeder/lift controller logs confirming the lift-module safety-light-curtain trigger and whether the lift was runnable.
-- Robot current-task table before alarm, after alarm cleared, and after fix.
-- Grid-task / wall-task table before alarm, after alarm cleared, and after fix.
-- Code diff showing the cleanup branch for lift-module-unable-to-run errors.
-- Post-fix retest proving the same alarm can be recovered and the robot accepts a new package without device restart.
+- Raw light-curtain input, alarm latch, acknowledgement, clear, obstruction, lift state, readiness, and motion-permit transitions.
+- RCS/scheduler event timeline with site, lift, robot, parcel/barcode, current task, grid task/reservation, operation ID, recovery generation, and per-robot eligibility reason.
+- Before/after database and cache snapshots for robot task, parcel ownership, grid reservation, station/lift state, and pending events.
+- Physical parcel position or disposition at trigger, recovery decision, cleanup commit, and resource release.
+- Recovery code diff plus build, configuration, deployment, and active-process identity.
+- Repeated acceptance runs with a declared workload, event permutations, pass criteria, and results.
 
 ### Exclusions
 
-- Do not replace the safety-light-curtain sensor just because it triggered; first determine whether it was a real obstruction and whether recovery cleanup ran.
-- Do not solve by normalizing restart as the recovery action; restart only proves state can be cleared globally.
-- Do not route to M137 shutdown-disabled-grid logic unless the symptom is shutdown stuck and disabled layers/grid state are involved.
-- Do not route to M137 ALLCAN-DM center offset unless forced-discharge position offset, scan failure, or sideways motion appears.
-- Do not use feeder-section continuation logic when the abnormal says the lift module itself cannot run.
+- Do not clear robot, parcel, or grid ownership before physical parcel disposition and lift readiness are known.
+- Do not treat alarm clear, popup dismissal, or a green UI indicator as lift readiness.
+- Do not replace the light-curtain sensor solely because it triggered; first establish whether the obstruction was real and whether recovery state converged.
+- Do not normalize restart as the fix or infer persisted-state correctness from restart success.
+- Do not treat a source note such as `已验证通过` as code, deployment, or repeat-acceptance proof.
+- Do not interpret “same processing flow” literally when source wording also requires a different ownership outcome.
+- Do not route to disabled-grid shutdown or ALLCAN-DM calibration unless their defining symptoms and evidence are present.
 
 ### Examples
 
-- `m137-pt-0152`: around `2026-06-11 09:58`, a package at the lift module triggered a safety-light-curtain alarm. After recovery, robot current task and grid-task state were not reset; the robot stayed occupied and could not accept new package tasks. When all robots were occupied, the feeder stopped and required restart. Source analysis says lift-module-unable-to-run errors must run the same cleanup handling needed to clear robot package/task state, and follow-up says verification passed.
+- No root cause or corrected implementation is independently confirmed by raw logs, state snapshots, code, and repeated acceptance evidence.
 
-- `m137-pt-0152`: local evidence lacks raw scheduler logs, feeder/lift controller logs, before/after task table snapshots, code diff, and post-fix retest logs. Video frames confirm field UI/equipment context but not exact popup text or task-table values.
+- One reviewed M137 field record reports a light-curtain event followed by stale robot/grid occupancy, fleet starvation, and restart recovery. Its video confirms the M137-SITE-1 field context, a parcel/tray at the equipment, an unreadable dialog, and a robot/grid overview, but it does not prove exact alarm text, task IDs, cleanup, or recovery. The source's proposed cleanup and `已验证通过` follow-up remain source claims.
 
-## M137 Shuttle-mode Shutdown Blocked By Disabled Grids And Load-complete State Gate
+## M137 Shutdown Convergence With Disabled Grids And Load-complete State
 
 Knowledge file: `docs/m137/knowledge/shuttle-mode-shutdown-disabled-grids-load-complete-state-gate.md`
 
 ### First Checks
 
-1. Confirm shutdown is waiting on robot arrival state.
-   - Source says shutdown completes only when all robots are `到达站点`.
-   - Local UI image at `2026-06-10 13:15:24` shows M137 `系统状态: 正在关机`.
-2. Inspect layer/grid availability.
-   - Source says the two robots' layers have grids disabled and only corresponding abnormal grids are open.
-   - Local chat screenshot says layers 37 and 38 were disabled because the project only needed the middle three layers.
-3. Inspect mode-specific robot state transition.
-   - In test robot mode, after a robot reaches a grid, the state is checked as `装货完成`, not directly `到达格口` / `到达站点`.
-   - During shutdown, disabled grids prevent the robot state from transitioning from `装货完成` to `到达站点`.
-4. Apply the source fix branch.
-   - In shutdown flow, only under test robot mode, convert robots that are `装货完成` and have no task directly to `到达站点`.
-   - This lets robots on disabled-grid layers finish shutdown.
+1. Reconstruct the shutdown convergence barrier.
+   - Capture shutdown request/generation, coordinator state, required terminal
+     predicate, and one blocker reason for every robot.
+   - Identify the exact robots that fail the barrier; do not infer them from a
+     workstation package counter.
+2. Check destination eligibility and topology.
+   - Snapshot effective normal/abnormal grid enablement, robot layer, assigned
+     shutdown target, candidate rejection reasons, and whether an abnormal
+     grid is a legal shutdown destination.
+   - Separate “no eligible destination” from “destination exists but arrival
+     state is not normalized.”
+3. Check mode-specific state semantics.
+   - Verify the event-time mode and the robot/coordinator state contract for
+     `装货完成`, `到达格口`, and `到达站点`.
+   - Determine whether `装货完成` is a physical terminal condition, an
+     operational task state, or merely a transient status in this build.
+4. Check task, command, and physical safety state.
+   - Prove no active/pending task, no command or acknowledgement in flight, no
+     payload/ownership ambiguity, and a safe stationary physical pose.
+   - A status field alone must not authorize an arrived-state substitution.
+5. Check snapshot freshness and ownership.
+   - Compare config version, mode, task ownership, robot telemetry, scheduler
+     projection, and UI time. A stale or split snapshot can create either a
+     false blocker or an unsafe false completion.
+6. Check transition implementation and convergence.
+   - Prefer an explicit shutdown-terminal equivalence predicate over mutating
+     the robot's operational state solely to satisfy the coordinator.
+   - If a state transition is required, scope it to the current shutdown
+     generation and make it guarded, idempotent, auditable, and reversible on
+     abort/restart.
+7. Retain independent branches.
+   - Robot offline, motion failure, power loss, network loss, emergency state,
+     lock/reservation, and target rejection remain branches until their direct
+     signals are checked.
 
 ### Evidence
 
-- Shutdown/RCS logs around `2026-06-10 13:13` to `13:15`, including robot IDs, target shutdown positions, and state transitions.
-- Grid/layer configuration showing layers 37 and 38 disabled and abnormal grids still enabled.
-- Robot task table proving the two affected robots have no active task when in `装货完成`.
-- State-machine code or logs for test robot mode shutdown, especially `装货完成` -> `到达站点`.
-- Post-fix shutdown retest with disabled layers still configured.
+- Shutdown/RCS logs from before the `13:13` request through terminal outcome,
+  including request/generation ID, robot IDs, target selection/rejections,
+  state transitions, and blocker reasons.
+- Event-time effective mode and grid/layer configuration, including layers 37
+  and 38, normal/abnormal grid semantics, version, consumer, and load time.
+- Per-robot task/command/reservation/payload snapshot and physical position at
+  one timestamp.
+- Deployed state-machine contract and exact code/build/deployment evidence for
+  any `装货完成` / `到达站点` equivalence.
+- Post-change tests for enabled and disabled grids, idle and active tasks,
+  commands in flight, unsafe/wrong positions, stale snapshots, duplicate
+  shutdown requests, restart/reconnect, mixed robot states, backend/UI
+  convergence, and recurrence.
 
 ### Exclusions
 
-- Do not diagnose power, reboot, or battery shutdown failure unless logs show robot power loss, low voltage, or reboot.
-- Do not diagnose robot motion hardware before checking whether the target layer's grids are disabled.
-- Do not treat open abnormal grids as equivalent to normal shutdown positions; verify the shutdown state gate.
-- Do not apply the `装货完成` -> `到达站点` shortcut outside test robot mode or while the robot still has an active task.
+- Do not read the UI `0/2` supply counter as a two-robot arrival counter.
+- Do not treat the chat statement as effective configuration or proof that the
+  two blocking robots occupied layers 37 and 38.
+- Do not diagnose power, reboot, network, or motion hardware without matching
+  telemetry, command, heartbeat, voltage, or reset evidence.
+- Do not equate an open abnormal grid with a legal shutdown position.
+- Do not infer “no task” from `装货完成`; inspect active, pending, reserved, and
+  in-flight ownership.
+- Do not rewrite `装货完成` to `到达站点` outside the exact guarded shutdown
+  context or before physical safety and state freshness are proven.
+- Do not call the source proposal implemented, deployed, effective, safe,
+  closed, or release-ready without code/build identity and post-change tests.
 
 ### Examples
 
-- `m137-pt-0076`: M137 shuttle-mode shutdown failed at about `2026-06-10 13:13`; two robots did not reach specified shutdown positions. Source analysis says their layers' grids were disabled and only abnormal grids were open. In test robot mode, disabled grids blocked transition from `装货完成` to `到达站点`, so shutdown stayed in progress. The fix makes no-task robots in `装货完成` become `到达站点` during shutdown only in test robot mode.
+- `m137-pt-0076`: direct evidence confirms that M137 still displayed
+  `正在关机` at `13:15:24`, and a chat participant stated that two layers were
+  disabled for project configuration. The source reports two robots missing
+  shutdown positions and proposes a test-mode `装货完成` terminal equivalence;
+  those causal and fix claims are not independently confirmed.
 
-- `m137-pt-0076`: local evidence lacks raw shutdown logs, affected robot IDs, grid config export, robot task table, state-machine code diff, and post-fix shutdown retest. The local evidence is source text plus UI/chat screenshots.
+- `m137-pt-0076`: blocking robot IDs, effective configuration, runtime mode,
+  target candidates, task/command state, physical pose, transition logs, code
+  change, deployed build, shutdown outcome, and post-change retest are absent.

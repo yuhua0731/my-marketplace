@@ -1,0 +1,6 @@
+interface:
+  display_name: "个股诊断"
+  short_description: "全方位复核单只A股，并区分事实、估算与推断"
+  default_prompt: "使用 $stock-diagnosis 对指定A股做趋势、量价、板块、筹码代理、基本面、估值和消息面的完整诊断。"
+policy:
+  allow_implicit_invocation: true

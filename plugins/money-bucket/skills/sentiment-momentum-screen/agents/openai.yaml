@@ -1,0 +1,6 @@
+interface:
+  display_name: "情绪动量选股"
+  short_description: "按竞价后、14点和盘后三个窗口筛短线强势候选"
+  default_prompt: "使用 $sentiment-momentum-screen 按当前时段筛选情绪动量候选，列明技术命中、风险否决、执行触发与失效条件。"
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,6 @@
+interface:
+  display_name: "大盘资金与板块轮动"
+  short_description: "拆解市场资金口径并生成条件化次日板块观察"
+  default_prompt: "使用 $market-rotation 分析今天的大盘资金、板块轮动及明日条件化观察方向。"
+policy:
+  allow_implicit_invocation: true

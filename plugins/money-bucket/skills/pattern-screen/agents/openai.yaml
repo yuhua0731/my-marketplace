@@ -1,0 +1,6 @@
+interface:
+  display_name: "形态选股"
+  short_description: "按固定数学口径扫描五类A股技术形态"
+  default_prompt: "使用 $pattern-screen 扫描指定股票池的技术形态，分别报告形成、待确认和失效状态。"
+policy:
+  allow_implicit_invocation: true

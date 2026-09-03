@@ -1,0 +1,23 @@
+{
+  "name": "money-bucket",
+  "version": "0.3.0+codex.20260903182724",
+  "description": "Yu 的 A 股与 ETF 分析技能集合：大盘情绪总控、诊股、技术阶段、尾盘、形态与情绪动量选股、板块与轮动、ETF 波段系数。",
+  "author": {
+    "name": "Yu & 毛球"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "多多冒头",
+    "shortDescription": "A股总控、诊断、选股、板块轮动与ETF波段分析",
+    "longDescription": "把 Yu 常用的九类市场分析拆成可独立调用的技能，并统一数据时点、证据等级、触发条件、失效纪律与每日收盘HTML。",
+    "developerName": "Yu & 毛球",
+    "category": "Finance",
+    "capabilities": [
+      "Analysis"
+    ],
+    "composerIcon": "./assets/bull-icon.png",
+    "logo": "./assets/bull-icon.png",
+    "logoDark": "./assets/bull-icon.png",
+    "defaultPrompt": "请根据我的问题选择多多冒头中最合适的技能，标明数据时点、证据、触发与失效条件；每日收盘总结使用统一HTML。"
+  }
+}

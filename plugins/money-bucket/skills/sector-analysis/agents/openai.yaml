@@ -1,0 +1,6 @@
+interface:
+  display_name: "板块分析"
+  short_description: "拆解板块强度、核心龙头与情绪接力梯队"
+  default_prompt: "使用 $sector-analysis 分析指定A股板块的宽度、相对强度、龙头分层、连板梯度和接力条件。"
+policy:
+  allow_implicit_invocation: true

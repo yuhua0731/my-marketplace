@@ -1,0 +1,6 @@
+interface:
+  display_name: "尾盘选股"
+  short_description: "按尾盘量价与板块共振生成次日观察池"
+  default_prompt: "使用 $close-screen 按截至当前时点的数据筛选A股次日观察池，并列出触发与失效条件。"
+policy:
+  allow_implicit_invocation: true

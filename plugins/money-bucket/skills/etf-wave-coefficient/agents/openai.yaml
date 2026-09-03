@@ -1,0 +1,6 @@
+interface:
+  display_name: "ETF波段系数"
+  short_description: "结合日线与120分钟系数生成当前仓位信号"
+  default_prompt: "使用 $etf-wave-coefficient 分析我的ETF波段系数、当前信号和成本修复计划。"
+policy:
+  allow_implicit_invocation: true

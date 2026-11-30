@@ -581,7 +581,7 @@ def main() -> None:
         help="CSV produced by scan_bottom_volume.py",
     )
     parser.add_argument("--min-amount", type=float, default=100_000_000)
-    parser.add_argument("--max-lot-cost", type=float, default=4000)
+    parser.add_argument("--max-lot-cost", type=float, default=0)
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
 

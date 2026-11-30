@@ -79,10 +79,10 @@
 ```bash
 python3 ../../scripts/scan_bottom_volume.py daily.csv --output bottom.csv
 python3 ../../scripts/screen_candidates.py candidates.csv \
-  --bottom-signals bottom.csv --max-lot-cost 4000 --output ranked.csv
+  --bottom-signals bottom.csv --output ranked.csv
 python3 ../../scripts/screen_candidates.py --self-test
 ```
 
-`--max-lot-cost 0`表示关闭预算过滤。供应商“主力净流入”口径不统一，不是必填字段或评分项。
+默认关闭预算过滤。已确认单只试仓上限时，用`--max-lot-cost`传入金额（元）；传入`0`也表示关闭。供应商“主力净流入”口径不统一，不是必填字段或评分项。
 
 预算过滤按Yu当前股票买入佣金万0.9免五估算；税费及其他费用以最新规则和券商交割单为准。

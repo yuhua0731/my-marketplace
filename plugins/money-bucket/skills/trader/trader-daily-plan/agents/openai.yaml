@@ -1,0 +1,4 @@
+interface:
+  display_name: "交易员 · 全自动交易计划"
+  short_description: "按北京时间串联盘前、开盘、盘中、收盘与复盘的个人交易清单"
+  default_prompt: "使用 $trader-daily-plan 按我的持仓、预算和纪律生成下一交易日的分时清单，含不交易和取消条件。"

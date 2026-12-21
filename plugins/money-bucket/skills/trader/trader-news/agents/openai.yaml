@@ -1,0 +1,4 @@
+interface:
+  display_name: "交易员 · 新闻转交易"
+  short_description: "核验新闻时间和预期差，分析短长期影响、波动区间与仓位边界"
+  default_prompt: "使用 $trader-news 核实这条消息，分别评估短期行情与长期盈利影响，给出验证条件和风险上限。"

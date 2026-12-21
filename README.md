@@ -34,6 +34,8 @@ Adds GitHub Copilot CLI with a Claude model as a second local code reviewer when
 ### money-bucket
 Yu 的 A 股与 ETF 分析插件，包含大盘情绪总控、诊股、阶段、尾盘/形态/情绪动量选股、板块轮动、ETF 波段系数和统一 HTML 收盘总结。
 
+[交易员](plugins/money-bucket/skills/trader)分类提供 7 项技能，覆盖交易想法、技术分析、新闻解读、策略回测、组合风控、交易日志和每日交易计划。仅辅助决策，不自动下单。
+
 ```bash
 codex plugin add money-bucket@my-marketplace
 ```

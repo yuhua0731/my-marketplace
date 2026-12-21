@@ -1,0 +1,4 @@
+interface:
+  display_name: "交易员 · 策略回测器"
+  short_description: "用历史行情验证策略，扣除费用并比较胜率、盈亏比和最大回撤"
+  default_prompt: "使用 $trader-backtest 回测指定标的和时间段的策略，列出逐笔成交、基准、最大回撤及样本外改进。"

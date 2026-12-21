@@ -1,0 +1,4 @@
+interface:
+  display_name: "交易员 · 交易日志分析器"
+  short_description: "复盘最近二十笔已平仓交易，按计划偏差统计损益并提出三条规则"
+  default_prompt: "使用 $trader-journal 复盘我最近20笔完整交易，把策略失误和执行偏差分开，给三条能验证的改进规则。"

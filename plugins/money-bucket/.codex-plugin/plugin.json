@@ -1,15 +1,15 @@
 {
   "name": "money-bucket",
-  "version": "0.3.1",
-  "description": "Yu 的 A 股与 ETF 分析技能集合：大盘情绪总控、诊股、技术阶段、尾盘、形态与情绪动量选股、板块与轮动、ETF 波段系数。",
+  "version": "0.4.0",
+  "description": "Yu 的 A 股与 ETF 分析工具，包含 9 项市场分析和 7 项交易员技能。",
   "author": {
     "name": "Yu & 毛球"
   },
   "skills": "./skills/",
   "interface": {
     "displayName": "多多冒头",
-    "shortDescription": "A股总控、诊断、选股、板块轮动与ETF波段分析",
-    "longDescription": "把 Yu 常用的九类市场分析拆成可独立调用的技能，并统一数据时点、证据等级、触发条件、失效纪律与每日收盘HTML。",
+    "shortDescription": "市场分析、交易计划、策略回测、组合风控与交易日志复盘",
+    "longDescription": "保留大盘、板块、个股、选股与 ETF 分析，新增交易员分类。可生成交易想法、技术方案、新闻解读和每日清单，复算策略表现、组合风险与交易日志。只作决策辅助，不自动下单。",
     "developerName": "Yu & 毛球",
     "category": "Finance",
     "capabilities": [

@@ -1,0 +1,4 @@
+interface:
+  display_name: "交易员 · 自动化技术分析师"
+  short_description: "把日线和周线的趋势、关键位和动量转成分步交易条件与失效规则"
+  default_prompt: "使用 $trader-technical 把这只股票的日线和周线拆成观察、买入、持有、减仓和退出条件。"

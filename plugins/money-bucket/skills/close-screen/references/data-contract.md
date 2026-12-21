@@ -47,12 +47,15 @@
 
 ## 底部状态合并字段
 
+直接计算 D0 时需提供同一复权口径的 `open`（今开）与 `price`（14:30 截止价）。仅 `price > open` 算收阳，等于开盘价不通过。`pct_change` 仍用于基础轻筛。缺失或无效的今开返回 `needs_confirmation_data`，不以昨收代替。仅做六项评分、合并已预计算状态或复核 D1–D3 时无需额外填写今开。
+
 可传入`../../scripts/scan_bottom_volume.py`生成的：
 
 - `bottom_volume_state`, `bottom_volume_reasons`
 - `bottom_signal_date`, `bottom_confirm_date`, `bottom_confirmation_age_days`
 - `bottom_signal_low`, `bottom_signal_high`
-- `volume_ratio_5d`, `drawdown_from_20d_high_pct`
+- `projected_volume_ratio_5d`, `volume_1430_share_median_20d`
+- `projected_volume`, `volume_ratio_5d`, `drawdown_from_20d_high_pct`
 
 合并后`bottom_pool_status=review`表示已确认且通过轻筛；`observe`表示仍在确认窗口；`blocked`表示基础条件或否决项不合格；`inactive`表示失效、过期或拒绝。它与尾盘`screen_status`相互独立。
 
@@ -63,11 +66,12 @@
 | 字段 | 含义 |
 |---|---|
 | `date`, `code`, `name` | 交易日、代码、简称 |
-| `open`, `high`, `low`, `close` | 同一复权口径OHLC |
-| `volume` | 成交量，不得用成交额替代 |
-| `turnover_rate` | 换手率，百分点 |
+| `open`, `high`, `low`, `close` | 同一复权口径OHLC。D0 用截至14:30的高、低和截止价判定收阳（`close > open`），历史回放禁止使用之后的价格 |
+| `volume` | 已完成交易日的全天成交量；当前日收盘前可暂填累计量，后续必须回补全天量 |
+| `volume_1430` | 同一数据源的14:30累计成交量 |
+| `turnover_rate_1430` | 14:30累计换手率，百分点 |
 
-每只股票至少21个连续交易日。代码和日期可乱序，脚本会排序。
+每只股票至少21个连续交易日。脚本以此前20日`volume_1430/volume`中位数反推D0预计全天量；历史回测不得读取D0的实际收盘量。代码和日期可乱序，脚本会排序。
 
 ## 推荐流程
 

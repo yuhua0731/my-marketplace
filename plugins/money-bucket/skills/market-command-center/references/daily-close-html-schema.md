@@ -82,6 +82,6 @@
 ## 完整性
 
 - 必需：`date`、`generated_at`、`data_as_of`、`headline`以及四个状态对象。
-- `metrics`应有4–8项，`sectors`不超过6项，`scenarios`不超过3项。
+- `metrics`应有4–8项，`sectors`默认6项但不设硬上限，`scenarios`不超过3项。
 - 数组可为空，但必须在`data_gaps`解释原因。
 - 缺字段时渲染器显示`—`；分析端不得因此伪造默认值。

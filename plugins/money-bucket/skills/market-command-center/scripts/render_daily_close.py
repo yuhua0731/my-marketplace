@@ -30,8 +30,10 @@ def tone(value: Any) -> str:
     return value if value in ALLOWED_TONES else "neutral"
 
 
-def items(value: Any, limit: int) -> list[Any]:
-    return value[:limit] if isinstance(value, list) else []
+def items(value: Any, limit: Optional[int] = None) -> list[Any]:
+    if not isinstance(value, list):
+        return []
+    return value[:limit] if limit is not None else value
 
 
 def require_report(report: dict[str, Any]) -> None:
@@ -86,7 +88,7 @@ def fact(label: str, value: Any) -> str:
 
 def render_sectors(report: dict[str, Any]) -> str:
     cards = []
-    for sector in items(report.get("sectors"), 6):
+    for sector in items(report.get("sectors")):
         if not isinstance(sector, dict):
             continue
         cards.append(
@@ -181,7 +183,7 @@ def render_body(report: dict[str, Any]) -> str:
     </section>
 
     <section>
-      <div class="section-head"><h2>板块阶段</h2><span class="section-note">当前信号，可直接跳转，不是强制状态机</span></div>
+      <div class="section-head"><h2>板块阶段</h2><span class="section-note">共{sum(isinstance(sector, dict) for sector in items(report.get('sectors')))}个 · 当前信号，可直接跳转，不是强制状态机</span></div>
       <div class="sector-grid">{render_sectors(report)}</div>
     </section>
 

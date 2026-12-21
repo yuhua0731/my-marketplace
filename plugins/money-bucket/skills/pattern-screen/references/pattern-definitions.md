@@ -37,18 +37,22 @@ normalized_gap = (slow-fast) / max(P90(diff_20)-P10(diff_20), epsilon) <= 0.10
 
 ## 底部三倍放量
 
-对候选D0，用不包含D0的历史窗口：
+默认截止时点为14:30。对候选D0，用不包含D0的历史窗口：
 
 ```text
+completion_fraction = median(volume_1430 / volume_full_day, D-20 ... D-1)
+projected_volume_D0 = volume_1430_D0 / completion_fraction
+projected_turnover_D0 = turnover_1430_D0 / completion_fraction
 drawdown = 1 - close_D0 / max(high_D-20 ... high_D-1)
-volume_ratio = volume_D0 / mean(volume_D-5 ... volume_D-1)
+volume_ratio = projected_volume_D0 / mean(volume_D-5 ... volume_D-1)
 close_location = (close_D0-low_D0)/(high_D0-low_D0)
 upper_shadow_ratio = (high_D0-max(open_D0,close_D0))/(high_D0-low_D0)
 ```
 
-D0需满足`drawdown>=0.15`、`2.5<=volume_ratio<=3.5`、`1<=turnover_rate<=12`、`close>open`、`close_location>=0.75`、`upper_shadow_ratio<=0.25`。
+20个参考日必须同时具备同口径的14:30累计量和全天量，且只能使用D0以前的数据。少于20个有效参考日时不产生信号。D0需满足`drawdown>=0.15`、`2.5<=volume_ratio<=3.5`、`1<=projected_turnover_D0<=12`、`close>open`、`close_location>=0.75`、`upper_shadow_ratio<=0.25`。
 
-- `formed`：D1–D3未跌破D0低点，且先出现`volume_Di/volume_D0<=0.75`，随后或同日`close_Dj>D0 high`。
+- `signal`：14:30盘中预测条件全部满足；只表示D0候选，不表示形态确认。
+- `formed`：D1–D3未跌破D0低点，且先出现`volume_Di/actual_volume_D0<=0.75`，随后或同日`close_Dj>D0 high`。确认阶段使用收盘后已知的D0实际全天量，不继续使用预测量。
 - `pending`：D0成立，当前仍在D0–D3且未形成或失效。
 - `invalid`：D1–D3任一`low<D0 low`，或过D3未形成。
 

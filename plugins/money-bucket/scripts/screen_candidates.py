@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import math
 import sys
 from pathlib import Path
 from typing import Any, Iterable
@@ -29,6 +30,11 @@ DEEP_FIELDS = {
 }
 BOTTOM_OPTIONAL_FIELDS = {
     "volume_ratio_5d",
+    "projected_volume_ratio_5d",
+    "volume_1430_share_median_20d",
+    "projected_volume",
+    "projected_turnover_rate",
+    "bottom_signal_turnover_rate",
     "drawdown_from_20d_high_pct",
     "bottom_signal_age_days",
     "bottom_signal_low",
@@ -226,14 +232,23 @@ def bottom_volume_state(row: dict[str, Any]) -> tuple[str, list[str]]:
 
     if age <= 0:
         reasons: list[str] = []
-        volume_ratio = optional_float(row, "volume_ratio_5d")
+        volume_ratio = optional_float(row, "projected_volume_ratio_5d")
+        projected_turnover = optional_float(row, "projected_turnover_rate")
+        if projected_turnover is None:
+            projected_turnover = optional_float(row, "bottom_signal_turnover_rate")
         drawdown = optional_float(row, "drawdown_from_20d_high_pct")
         if volume_ratio is None or not 2.5 <= volume_ratio <= 3.5:
-            reasons.append("五日量比不在2.5–3.5")
+            reasons.append("14:30预计五日量比不在2.5–3.5")
+        if projected_turnover is None or not 1 <= projected_turnover <= 12:
+            reasons.append("14:30预计换手率不在1%–12%")
         if drawdown is None or drawdown > -15:
             reasons.append("距20日高点回撤不足15%")
-        if as_float(row, "pct_change") <= 0:
-            reasons.append("信号日未上涨")
+        price = as_float(row, "price")
+        opening = as_float(row, "open")
+        if not (math.isfinite(price) and math.isfinite(opening) and price > 0 and opening > 0):
+            raise ValueError(f"D0 价格必须为正且有限，price={price}, open={opening}")
+        if price <= opening:
+            reasons.append("信号日截止价未高于开盘价")
         if as_float(row, "close_location") < 0.75:
             reasons.append("收盘位置不足0.75")
         if as_float(row, "upper_shadow_ratio") > 0.25:
@@ -459,12 +474,26 @@ def self_test() -> None:
     bottom_signal = dict(
         base,
         code="600007",
-        volume_ratio_5d="2.9",
+        open="19.80",
+        projected_volume_ratio_5d="2.9",
+        projected_turnover_rate="4",
         drawdown_from_20d_high_pct="-22",
         bottom_signal_age_days="0",
         close_location="0.82",
         upper_shadow_ratio="0.12",
     )
+    # A low open can produce a bullish candle even below the previous close.
+    assert bottom_volume_state(dict(bottom_signal, pct_change="-0.5"))[0] == "signal"
+    for opening in ("20", "20.10"):
+        state, reasons = bottom_volume_state(dict(bottom_signal, open=opening))
+        assert state == "rejected" and "信号日截止价未高于开盘价" in reasons
+    no_open = dict(bottom_signal)
+    del no_open["open"]
+    for invalid in (no_open, dict(no_open, open="0"), dict(no_open, open="nan")):
+        check = evaluate([invalid], min_amount=100_000_000, max_lot_cost=4000)[0]
+        assert check["bottom_volume_state"] == "needs_confirmation_data"
+        assert "open" in check["bottom_volume_reasons"]
+    assert bottom_volume_state(dict(base, open="19.80")) == ("", [])
     bottom_long_shadow = dict(
         bottom_signal,
         code="600793",

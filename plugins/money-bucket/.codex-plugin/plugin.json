@@ -1,6 +1,6 @@
 {
   "name": "money-bucket",
-  "version": "0.3.0+codex.20260903182724",
+  "version": "0.3.1",
   "description": "Yu 的 A 股与 ETF 分析技能集合：大盘情绪总控、诊股、技术阶段、尾盘、形态与情绪动量选股、板块与轮动、ETF 波段系数。",
   "author": {
     "name": "Yu & 毛球"

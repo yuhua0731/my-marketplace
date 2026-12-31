@@ -1,8 +1,18 @@
 # Engineering Workflow
 
-团队研发流程的 Codex 插件。当前版本只提供插件骨架和开发工具，尚未导入团队规范，也没有可调用的业务 Skill。
+团队研发流程的 Codex 插件。使用 [issue-create](skills/issue-create/SKILL.md) 按[工作项规范](standards/work-items.md)生成简短草稿，集中确认后再创建。
+
+例如，“在 hc 的 Zephyr 里起草一个 Issue，排查相机重连后偶尔停止上报的问题”。负责人默认取目标组织的当前用户。
 
 插件标识为 `engineering-workflow@my-marketplace`，由仓库根目录的 `.agents/plugins/marketplace.json` 统一注册。
+
+## AI 安装与首次配置
+
+可直接告诉 AI “帮我安装 engineering-workflow，检查 hc 的 Zephyr 项目能否访问。”
+
+1. 确认已添加本仓库的插件市场。缺少插件时运行 `codex plugin add engineering-workflow@my-marketplace`，已有安装直接复用。
+2. 按[访问指引](standards/devops-access.md)检查指定组织和项目。仅在缺少或需要调整凭据时，引导用户在本机配置个人 PAT。
+3. 用户配置后重试只读检查，说明当前账号、项目访问结果和未验证的权限。只需离线起草时跳过授权。
 
 ## 三个环节
 

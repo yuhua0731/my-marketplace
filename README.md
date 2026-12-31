@@ -41,7 +41,7 @@ codex plugin add money-bucket@my-marketplace
 ```
 
 ### [engineering-workflow](plugins/engineering-workflow/README.md)
-团队研发流程插件骨架，提供脚本校验、AI 审查和人工确认的通用模板。团队规范和具体 Skill 待接入。
+通过 `issue-create` 起草、拆分和创建 Azure DevOps 工作项，集中确认后再写入。
 
 ```bash
 codex plugin add engineering-workflow@my-marketplace

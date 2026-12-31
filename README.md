@@ -40,6 +40,13 @@ Yu 的 A 股与 ETF 分析插件，包含大盘情绪总控、诊股、阶段、
 codex plugin add money-bucket@my-marketplace
 ```
 
+### [engineering-workflow](plugins/engineering-workflow/README.md)
+团队研发流程插件骨架，提供脚本校验、AI 审查和人工确认的通用模板。团队规范和具体 Skill 待接入。
+
+```bash
+codex plugin add engineering-workflow@my-marketplace
+```
+
 ## Codex
 
 Native Codex marketplace metadata lives at `.agents/plugins/marketplace.json`.

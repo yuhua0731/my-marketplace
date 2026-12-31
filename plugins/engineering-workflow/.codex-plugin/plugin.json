@@ -1,6 +1,6 @@
 {
   "name": "engineering-workflow",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "团队研发流程框架，按脚本校验、AI 审查和人工确认组织工作。",
   "skills": "./skills/",
   "interface": {

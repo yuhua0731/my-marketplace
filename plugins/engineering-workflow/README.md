@@ -2,7 +2,7 @@
 
 团队研发流程的 Codex 插件。使用 [issue-create](skills/issue-create/SKILL.md) 按[工作项规范](standards/work-items.md)生成简短草稿，集中确认后再创建。
 
-例如，“在 hc 的 Zephyr 里起草一个 Issue，排查相机重连后偶尔停止上报的问题”。负责人默认取目标组织的当前用户。
+例如，“在 hc 的 Zephyr 里起草一个 Issue，排查相机重连后偶尔停止上报的问题”。优先指派给用户指定的人，其次根据分工和相关开发记录选择明确的负责人，无法判断时才指派给当前用户。
 
 插件标识为 `engineering-workflow@my-marketplace`，由仓库根目录的 `.agents/plugins/marketplace.json` 统一注册。
 
